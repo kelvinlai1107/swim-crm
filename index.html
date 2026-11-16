@@ -438,7 +438,7 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
     <span class="tag t-gy" style="cursor:pointer">北屯館</span>
   </div>
   <span id="sp-sync-status" class="sp-sync-status" title="SharePoint 同步狀態，點擊可手動同步">☁ 同步狀態</span>
-  <div class="u-area"><div class="av">李M</div><span>李門市</span><span style="color:var(--tx3);font-size:11px">門市老師</span></div>
+  <div class="u-area"><div class="av">李M</div><span>李門市</span><span id="u-role-label" style="color:var(--tx3);font-size:11px">門市老師</span></div>
 </div>
 <div class="sidebar">
   <div class="nl">學員管理</div>
@@ -909,6 +909,11 @@ function applyRoleUI(role, email, name){
   var nameEl = document.querySelector(".u-area span");
   if(avEl)   avEl.textContent  = (name||"?").slice(0,2);
   if(nameEl) nameEl.textContent = name || email;
+  var roleLabelEl = document.getElementById("u-role-label");
+  if(roleLabelEl){
+    var _rlDef = (typeof PERM_ROLES !== "undefined" && PERM_ROLES[role]) || {};
+    roleLabelEl.textContent = _rlDef.label || role || "";
+  }
 
   var uArea = document.querySelector(".u-area");
   if(uArea){
@@ -1931,6 +1936,11 @@ function applyRoleUI(roleKey, email, name){
   var nameEl = document.querySelector(".u-area span");
   if(avEl)   avEl.textContent  = (name||"?").slice(0,2);
   if(nameEl) nameEl.textContent = name || email;
+  var roleLabelEl = document.getElementById("u-role-label");
+  if(roleLabelEl){
+    var _rlDef = (PERM_ROLES && PERM_ROLES[roleKey]) || {};
+    roleLabelEl.textContent = _rlDef.label || roleKey || "";
+  }
 
   var uArea = document.querySelector(".u-area");
   if(uArea){
