@@ -1633,7 +1633,7 @@ var PERM_FILE = "swim-crm-permissions.json";
 var _permDriveId = null, _permSiteId = null;
 
 function permGetConfig(){
-  var def = { site: "https://lalaso.sharepoint.com/sites/c-level2/", lib: "DocLib3", folder: "Claude/LALASO CRM/JSON" };
+  var def = { site: "https://lalaso.sharepoint.com/sites/c-level2/", lib: "DocLib4", folder: "LALASO CRM/JSON" };
   try{
     var raw = localStorage.getItem("sp_sync_cfg");
     if(raw){
@@ -5540,8 +5540,8 @@ function RVgrid(){
 (function(){
   var SP_DEFAULT_CFG = {
     site: "https://lalaso.sharepoint.com/sites/c-level2/",
-    lib: "DocLib3",
-    folder: "Claude/LALASO CRM/JSON",
+    lib: "DocLib4",
+    folder: "LALASO CRM/JSON",
     file: "swim-crm-data.json"
   };
   var SP_CFG_KEY = "sp_sync_cfg";
