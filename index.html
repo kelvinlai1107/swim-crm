@@ -864,8 +864,21 @@ var _msalApp, _msalRole="none", _msalEmail="", _msalName="";
 
 // ── Init after page fully loaded ─────────────────────────────────────────
 
+// Safari（含 iOS 上所有瀏覽器，一律是 WebKit 引擎）的 Intelligent Tracking
+// Prevention 會把彈出視窗跟主視窗的儲存空間隔開，loginPopup 常常在 Safari
+// 上登入成功卻回報失敗；這類瀏覽器改用整頁導向的 loginRedirect，比較穩定。
+function msalIsSafariLike(){
+  var ua = navigator.userAgent || "";
+  if(/iPad|iPhone|iPod/.test(ua)) return true; // iOS 上所有瀏覽器都算
+  return /^((?!chrome|android|crios|fxios|edgios).)*safari/i.test(ua);
+}
+
 function msalSignIn(){
   document.getElementById("msal-loading").classList.add("show");
+  if(msalIsSafariLike()){
+    _msalApp.loginRedirect({ scopes:["User.Read","openid","profile"] });
+    return;
+  }
   _msalApp.loginPopup({ scopes:["User.Read","openid","profile"] })
     .then(function(resp){
       _msalEmail = (resp.account.username||"").toLowerCase();
@@ -1888,8 +1901,21 @@ var _msalApp, _msalRole="none", _msalEmail="", _msalName="";
 
 // ── Init after page fully loaded ─────────────────────────────────────────
 
+// Safari（含 iOS 上所有瀏覽器，一律是 WebKit 引擎）的 Intelligent Tracking
+// Prevention 會把彈出視窗跟主視窗的儲存空間隔開，loginPopup 常常在 Safari
+// 上登入成功卻回報失敗；這類瀏覽器改用整頁導向的 loginRedirect，比較穩定。
+function msalIsSafariLike(){
+  var ua = navigator.userAgent || "";
+  if(/iPad|iPhone|iPod/.test(ua)) return true; // iOS 上所有瀏覽器都算
+  return /^((?!chrome|android|crios|fxios|edgios).)*safari/i.test(ua);
+}
+
 function msalSignIn(){
   document.getElementById("msal-loading").classList.add("show");
+  if(msalIsSafariLike()){
+    _msalApp.loginRedirect({ scopes:["User.Read","openid","profile"] });
+    return;
+  }
   _msalApp.loginPopup({ scopes:["User.Read","openid","profile"] })
     .then(function(resp){
       _msalEmail = (resp.account.username||"").toLowerCase();
