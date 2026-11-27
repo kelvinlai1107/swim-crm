@@ -798,6 +798,7 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
   <div class="sr" id="dash-summary-renewal"></div>
   <div class="sr" id="dash-summary-cpr"></div>
   <div class="sr" id="dash-summary-incident"></div>
+  <div class="sr" id="dash-summary-teacher-leave"></div>
   <details class="dash-sec">
     <summary class="dash-sec-h">滿班率分析</summary>
     <div class="dash-sec-body" id="dash-capacity-tables"></div>
@@ -838,6 +839,20 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
       <details style="margin-top:14px">
         <summary style="cursor:pointer;font-size:12px;color:var(--tx3);margin-bottom:8px">展開查看上傳紀錄</summary>
         <div id="bf-upload-history"></div>
+      </details>
+    </div>
+  </details>
+  <details class="dash-sec">
+    <summary class="dash-sec-h">老師請假/代課/停課分析</summary>
+    <div class="dash-sec-body">
+      <div class="al al-tl" style="margin-bottom:12px">
+        <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>請假／代課統計由「老師狀態＝代課」自動判斷；備註欄出現「停課」字樣僅供參考（備註可能是多位學員留言串接），需在下方清單逐筆人工確認「是否代表請假」「是否代表真的停課」後才會計入統計。</span>
+      </div>
+      <div id="bf-teacher-table" style="margin-top:14px"></div>
+      <details style="margin-top:14px">
+        <summary style="cursor:pointer;font-size:12px;color:var(--tx3);margin-bottom:8px">展開「停課」字樣人工確認清單</summary>
+        <div id="bf-review-list"></div>
       </details>
     </div>
   </details>
@@ -6631,6 +6646,45 @@ function bookfastSummarize(list){
   };
 }
 
+function bookfastTeacherStats(sessions){
+  var byTeacher = {};
+  function addInstance(teacher, date){
+    if(!teacher) return;
+    if(!byTeacher[teacher]) byTeacher[teacher] = { dates:{}, count:0 };
+    byTeacher[teacher].count++;
+    byTeacher[teacher].dates[date] = true;
+  }
+  sessions.forEach(function(r){
+    if(r.teacherStatus === "代課" && r.teacher){
+      addInstance(r.teacher, r.date);
+    } else if(r.reviewLeave === true && r.teacher){
+      addInstance(r.teacher, r.date);
+    }
+  });
+  var result = [];
+  Object.keys(byTeacher).forEach(function(t){
+    result.push({ teacher:t, days:Object.keys(byTeacher[t].dates).length, count:byTeacher[t].count });
+  });
+  result.sort(function(a,b){ return b.count - a.count; });
+  return result;
+}
+
+function bookfastCancelledStats(sessions){
+  function countFor(list){ return list.filter(function(r){ return r.reviewCancelled === true; }).length; }
+  return {
+    "西屯": countFor(sessions.filter(function(r){ return r.branch==="西屯"; })),
+    "北屯": countFor(sessions.filter(function(r){ return r.branch==="北屯"; })),
+    "合計": countFor(sessions)
+  };
+}
+
+function bookfastPendingReviewRows(sessions){
+  return sessions.filter(function(r){
+    if(!(r.remark && r.remark.indexOf("停課")>=0)) return false;
+    return r.reviewLeave===null || r.reviewLeave===undefined || r.reviewCancelled===null || r.reviewCancelled===undefined;
+  }).sort(function(a,b){ return (b.date||"").localeCompare(a.date||""); });
+}
+
 function bookfastRender(stored){
   var sessions = Object.keys(stored.sessions||{}).map(function(k){ return stored.sessions[k]; });
   function pct(v){ return v==null?"-":v.toFixed(1)+"%"; }
@@ -6684,6 +6738,91 @@ function bookfastRender(stored){
   }
 }
 
+var BOOKFAST_REVIEW_EDITS = {};
+
+function bookfastReviewOnChange(key, field, value){
+  if(!BOOKFAST_REVIEW_EDITS[key]) BOOKFAST_REVIEW_EDITS[key] = {};
+  BOOKFAST_REVIEW_EDITS[key][field] = (value==="yes") ? true : (value==="no") ? false : null;
+}
+
+function bookfastReviewSave(){
+  var btn = document.getElementById("bf-review-save-btn");
+  if(btn){ btn.disabled = true; btn.textContent = "儲存中…"; }
+  var keys = Object.keys(BOOKFAST_REVIEW_EDITS);
+  keys.forEach(function(key){
+    var rec = BOOKFAST_DATA.sessions[key];
+    if(!rec) return;
+    var edit = BOOKFAST_REVIEW_EDITS[key];
+    if("leave" in edit) rec.reviewLeave = edit.leave;
+    if("cancelled" in edit) rec.reviewCancelled = edit.cancelled;
+  });
+  bookfastDataSave(BOOKFAST_DATA).then(function(){
+    BOOKFAST_REVIEW_EDITS = {};
+    bookfastRender(BOOKFAST_DATA);
+    bookfastRenderTeacherSection(BOOKFAST_DATA);
+    if(btn){ btn.disabled = false; btn.textContent = "儲存確認結果"; }
+  }).catch(function(err){
+    if(btn){ btn.disabled = false; btn.textContent = "儲存確認結果"; }
+    alert("儲存失敗："+(err && err.message ? err.message : err));
+  });
+}
+
+function bookfastRenderTeacherSection(stored){
+  var sessions = Object.keys(stored.sessions||{}).map(function(k){ return stored.sessions[k]; });
+  var teacherStats = bookfastTeacherStats(sessions);
+  var cancelled = bookfastCancelledStats(sessions);
+  var pending = bookfastPendingReviewRows(sessions);
+
+  var cards = [
+    { label:"西屯確認停課堂數", value:String(cancelled["西屯"]), cls:"c-rd" },
+    { label:"北屯確認停課堂數", value:String(cancelled["北屯"]), cls:"c-rd" },
+    { label:"合計確認停課堂數", value:String(cancelled["合計"]), cls:"c-rd" },
+    { label:"待人工確認筆數", value:String(pending.length), cls: pending.length ? "c-am" : "c-tl" }
+  ];
+  var cardsEl = document.getElementById("dash-summary-teacher-leave");
+  if(cardsEl) cardsEl.innerHTML = cards.map(dashCardHtml).join("");
+
+  var tblEl = document.getElementById("bf-teacher-table");
+  if(tblEl){
+    if(!teacherStats.length){
+      tblEl.innerHTML = "<div style='color:var(--tx3);font-size:12px'>目前沒有任何請假／代課紀錄</div>";
+    }else{
+      var rows = teacherStats.map(function(t){
+        return "<tr><td>"+t.teacher+"</td><td style='text-align:right'>"+t.days+"</td><td style='text-align:right'>"+t.count+"</td></tr>";
+      }).join("");
+      tblEl.innerHTML = "<div class='tw dash-tbl'><table><thead><tr><th>老師</th><th style='text-align:right'>請假天數</th><th style='text-align:right'>請假堂數</th></tr></thead><tbody>"+rows+"</tbody></table></div>";
+    }
+  }
+
+  var listEl = document.getElementById("bf-review-list");
+  if(listEl){
+    if(!pending.length){
+      listEl.innerHTML = "<div style='color:var(--tx3);font-size:12px'>目前沒有需要人工確認的「停課」紀錄</div>";
+    }else{
+      function selHtml(key, field, cur){
+        var opts = [["","待確認"],["yes","是"],["no","否"]];
+        var curStr = cur===true ? "yes" : (cur===false ? "no" : "");
+        var safeKey = key.replace(/\\/g,"\\\\").replace(/'/g,"\\'");
+        return "<select onchange=\"bookfastReviewOnChange('"+safeKey+"','"+field+"',this.value)\" style='font-size:12px'>"+
+          opts.map(function(o){ return "<option value='"+o[0]+"'"+(o[0]===curStr?" selected":"")+">"+o[1]+"</option>"; }).join("")+
+          "</select>";
+      }
+      var rows = pending.slice(0,150).map(function(r){
+        return "<tr><td>"+r.date+"</td><td>"+r.time+"</td><td>"+r.branch+"</td><td>"+r.courseName+"</td>"+
+          "<td>"+r.teacher+(r.subTeacher?("／代："+r.subTeacher):"")+"</td>"+
+          "<td style='max-width:260px;white-space:normal'>"+r.remark+"</td>"+
+          "<td>算請假："+selHtml(r.key,"leave",r.reviewLeave)+"</td>"+
+          "<td>算停課："+selHtml(r.key,"cancelled",r.reviewCancelled)+"</td></tr>";
+      }).join("");
+      var moreNote = pending.length>150 ? ("<div style='font-size:11px;color:var(--tx3);margin-top:6px'>僅顯示最近 150 筆，其餘 "+(pending.length-150)+" 筆請先確認以上後再展開</div>") : "";
+      listEl.innerHTML = "<div style='font-size:11px;color:var(--tx3);margin-bottom:6px'>備註欄可能是多位學員留言串接，請逐筆確認「是否代表老師請假」與「是否代表該堂真的停課」</div>"+
+        "<div class='tw dash-tbl'><table><thead><tr><th>日期</th><th>時間</th><th>館別</th><th>課程名稱</th><th>老師</th><th>備註</th><th>算請假</th><th>算停課</th></tr></thead><tbody>"+rows+"</tbody></table></div>"+
+        moreNote+
+        "<button class='btn bp sm' id='bf-review-save-btn' style='margin-top:10px' onclick='bookfastReviewSave()'>儲存確認結果</button>";
+    }
+  }
+}
+
 function bookfastHandleUpload(evt){
   var file = evt.target.files[0];
   if(!file) return;
@@ -6708,7 +6847,15 @@ function bookfastHandleUpload(evt){
     status.innerHTML = "<div class='al al-am'>⏳ 正在合併與上傳...</div>";
     bookfastDataLoad().then(function(stored){
       stored.sessions = stored.sessions || {};
-      parsed.forEach(function(rec){ stored.sessions[rec.key] = rec; });
+      parsed.forEach(function(rec){
+        var old = stored.sessions[rec.key];
+        var flagged = !!(rec.remark && rec.remark.indexOf("停課")>=0);
+        if(flagged){
+          rec.reviewLeave = (old && old.reviewLeave!==undefined) ? old.reviewLeave : null;
+          rec.reviewCancelled = (old && old.reviewCancelled!==undefined) ? old.reviewCancelled : null;
+        }
+        stored.sessions[rec.key] = rec;
+      });
       var dates = parsed.map(function(r){ return r.date; }).sort();
       stored.uploads = stored.uploads || [];
       stored.uploads.unshift({
@@ -6726,6 +6873,7 @@ function bookfastHandleUpload(evt){
       BOOKFAST_DATA = stored;
       status.innerHTML = "<div class='al al-tl'>✓ 本次解析 "+parsed.length+" 堂課，已合併儲存。</div>";
       bookfastRender(stored);
+      bookfastRenderTeacherSection(stored);
     }).catch(function(err){
       status.innerHTML = "<div class='al al-rd'>❌ 儲存失敗："+(err&&err.message?err.message:err)+"</div>";
     });
@@ -6737,6 +6885,7 @@ function dashLoadBookfastSection(token){
   return bookfastDataLoad().then(function(stored){
     BOOKFAST_DATA = stored;
     bookfastRender(stored);
+    bookfastRenderTeacherSection(stored);
   }).catch(function(e){
     console.warn("[bookfast] 載入失敗：", e && e.message);
   });
@@ -6749,6 +6898,7 @@ function dashLoad(){
   document.getElementById("dash-summary-renewal").innerHTML = "";
   document.getElementById("dash-summary-cpr").innerHTML = "";
   document.getElementById("dash-summary-incident").innerHTML = "";
+  document.getElementById("dash-summary-teacher-leave").innerHTML = "";
   var token;
   dashResolveSeason().then(function(){
     return dashGetToken();
@@ -6765,6 +6915,7 @@ function dashLoad(){
     document.getElementById("dash-summary-renewal").innerHTML = "";
     document.getElementById("dash-summary-cpr").innerHTML = "";
     document.getElementById("dash-summary-incident").innerHTML = "";
+    document.getElementById("dash-summary-teacher-leave").innerHTML = "";
   });
 }
 
