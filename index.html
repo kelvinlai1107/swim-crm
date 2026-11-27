@@ -6615,17 +6615,18 @@ function bookfastDataSave(data){
 }
 
 function bookfastSummarize(list){
-  var n=list.length, booked=0, attended=0, cash=0, fillSum=0,fillN=0, bookSum=0,bookN=0, attendSum=0,attendN=0;
+  var n=list.length, booked=0, attended=0, cash=0, capacity=0, fillSum=0,fillN=0, bookSum=0,bookN=0, attendSum=0,attendN=0;
   list.forEach(function(r){
     if(r.booked!=null) booked+=r.booked;
     if(r.attended!=null) attended+=r.attended;
     if(r.cashRevenue!=null) cash+=r.cashRevenue;
+    if(r.capacity!=null) capacity+=r.capacity;
     if(r.fillRate!=null){ fillSum+=r.fillRate; fillN++; }
     if(r.bookRate!=null){ bookSum+=r.bookRate; bookN++; }
     if(r.attendRate!=null){ attendSum+=r.attendRate; attendN++; }
   });
   return {
-    count:n, booked:booked, attended:attended, cash:cash,
+    count:n, booked:booked, attended:attended, cash:cash, capacity:capacity,
     avgFill: fillN?(fillSum/fillN):null, avgBook: bookN?(bookSum/bookN):null, avgAttend: attendN?(attendSum/attendN):null
   };
 }
@@ -6636,9 +6637,8 @@ function bookfastRender(stored){
   function num(v){ return v==null?"-":v.toLocaleString("zh-TW"); }
   function rowHtml(label, s, bold){
     return "<tr"+(bold?" style='font-weight:600'":"")+"><td>"+label+"</td><td style='text-align:right'>"+num(s.count)+"</td>"+
-      "<td style='text-align:right'>"+num(s.booked)+"</td><td style='text-align:right'>"+num(s.attended)+"</td>"+
-      "<td style='text-align:right'>"+pct(s.avgBook)+"</td><td style='text-align:right'>"+pct(s.avgAttend)+"</td>"+
-      "<td style='text-align:right'>"+pct(s.avgFill)+"</td><td style='text-align:right'>"+num(s.cash)+"</td></tr>";
+      "<td style='text-align:right'>"+num(s.capacity)+"</td><td style='text-align:right'>"+num(s.booked)+"</td>"+
+      "<td style='text-align:right'>"+pct(s.avgBook)+"</td></tr>";
   }
   var rowsHtml = ["西屯","北屯"].map(function(b){
     return rowHtml(b, bookfastSummarize(sessions.filter(function(r){ return r.branch===b; })), false);
@@ -6658,9 +6658,8 @@ function bookfastRender(stored){
   var sumEl = document.getElementById("bf-summary-table");
   if(sumEl){
     sumEl.innerHTML = "<div class='tw dash-tbl'><table><thead><tr><th>館別</th><th style='text-align:right'>堂數</th>"+
-      "<th style='text-align:right'>預約人數</th><th style='text-align:right'>到課人數</th>"+
-      "<th style='text-align:right'>平均約課率</th><th style='text-align:right'>平均到課率</th>"+
-      "<th style='text-align:right'>平均滿課率</th><th style='text-align:right'>現金收入(元)</th></tr></thead>"+
+      "<th style='text-align:right'>開課名額</th><th style='text-align:right'>預約人數</th>"+
+      "<th style='text-align:right'>平均約課率</th></tr></thead>"+
       "<tbody>"+rowsHtml+"</tbody></table></div>";
   }
   var histEl = document.getElementById("bf-upload-history");
