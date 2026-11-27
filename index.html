@@ -6649,9 +6649,23 @@ function bookfastRender(stored){
     ? ("目前累積資料涵蓋期間："+dates[0]+" ～ "+dates[dates.length-1]+"，共 "+sessions.length+" 堂課紀錄")
     : "尚未上傳任何資料";
 
-  var historyHtml = (stored.uploads||[]).slice(0,10).map(function(u){
-    return "<tr><td>"+new Date(u.at).toLocaleString("zh-TW")+"</td><td>"+u.fileName+"</td>"+
-      "<td style='text-align:right'>"+u.rowCount+"</td><td>"+(u.dateMin||"-")+" ～ "+(u.dateMax||"-")+"</td></tr>";
+  function bfBranchRowHtml(label, s, bold){
+    s = s || {count:0, capacity:0, booked:0, avgBook:null};
+    return "<tr"+(bold?" style='font-weight:600'":"")+"><td>"+label+"</td><td style='text-align:right'>"+num(s.count)+"</td>"+
+      "<td style='text-align:right'>"+num(s.capacity)+"</td><td style='text-align:right'>"+num(s.booked)+"</td>"+
+      "<td style='text-align:right'>"+pct(s.avgBook)+"</td></tr>";
+  }
+  var historyHtml = (stored.uploads||[]).slice(0,10).map(function(u, i){
+    var detailId = "bf-upload-detail-"+i;
+    var bs = u.branchStats || {};
+    var detailRows = bfBranchRowHtml("西屯", bs["西屯"], false) + bfBranchRowHtml("北屯", bs["北屯"], false) + bfBranchRowHtml("合計", bs["合計"], true);
+    var detailHtml = u.branchStats
+      ? "<div class='tw dash-tbl'><table><thead><tr><th>館別</th><th style='text-align:right'>堂數</th><th style='text-align:right'>開課名額</th><th style='text-align:right'>預約人數</th><th style='text-align:right'>平均約課率</th></tr></thead><tbody>"+detailRows+"</tbody></table></div>"
+      : "<div style='color:var(--tx3);font-size:12px'>這筆是舊版上傳，沒有存個別統計快照。</div>";
+    return "<tr style='cursor:pointer' onclick=\"var d=document.getElementById('"+detailId+"');d.style.display=(d.style.display==='table-row'?'none':'table-row');\">"+
+      "<td>"+new Date(u.at).toLocaleString("zh-TW")+"</td><td>"+u.fileName+"</td>"+
+      "<td style='text-align:right'>"+u.rowCount+"</td><td>"+(u.dateMin||"-")+" ～ "+(u.dateMax||"-")+"</td></tr>"+
+      "<tr id='"+detailId+"' style='display:none'><td colspan='4' style='padding:8px 0 12px'>"+detailHtml+"</td></tr>";
   }).join("");
 
   var rangeEl = document.getElementById("bf-range-line"); if(rangeEl) rangeEl.textContent = rangeLine;
@@ -6665,7 +6679,7 @@ function bookfastRender(stored){
   var histEl = document.getElementById("bf-upload-history");
   if(histEl){
     histEl.innerHTML = historyHtml
-      ? "<div class='tw dash-tbl'><table><thead><tr><th>上傳時間</th><th>檔名</th><th style='text-align:right'>堂數</th><th>資料期間</th></tr></thead><tbody>"+historyHtml+"</tbody></table></div>"
+      ? "<div style='font-size:11px;color:var(--tx3);margin-bottom:6px'>點擊任一列可展開查看該次上傳的個別統計</div><div class='tw dash-tbl'><table><thead><tr><th>上傳時間</th><th>檔名</th><th style='text-align:right'>堂數</th><th>資料期間</th></tr></thead><tbody>"+historyHtml+"</tbody></table></div>"
       : "<div style='color:var(--tx3);font-size:12px'>尚無上傳紀錄</div>";
   }
 }
@@ -6699,7 +6713,12 @@ function bookfastHandleUpload(evt){
       stored.uploads = stored.uploads || [];
       stored.uploads.unshift({
         at: new Date().toISOString(), fileName: file.name, rowCount: parsed.length,
-        dateMin: dates[0], dateMax: dates[dates.length-1]
+        dateMin: dates[0], dateMax: dates[dates.length-1],
+        branchStats: {
+          "西屯": bookfastSummarize(parsed.filter(function(r){ return r.branch==="西屯"; })),
+          "北屯": bookfastSummarize(parsed.filter(function(r){ return r.branch==="北屯"; })),
+          "合計": bookfastSummarize(parsed)
+        }
       });
       if(stored.uploads.length > 50) stored.uploads = stored.uploads.slice(0,50);
       return bookfastDataSave(stored).then(function(){ return stored; });
