@@ -6802,9 +6802,21 @@ function bookfastRender(stored){
 
 var BOOKFAST_REVIEW_EDITS = {};
 
-function bookfastReviewOnChange(key, field, value){
+function bookfastReviewPickHtml(key, field, cur){
+  var safeKey = key.replace(/\\/g,"\\\\").replace(/'/g,"\\'");
+  function btn(label, val){
+    var active = (cur === val);
+    var style = active ? "background:var(--pr);color:#fff;border-color:var(--pr)" : "";
+    return "<button type='button' class='btn bs sm' style='"+style+";padding:2px 10px;margin-right:4px' onclick=\"bookfastReviewPick('"+safeKey+"','"+field+"',"+val+")\">"+label+"</button>";
+  }
+  return btn("是", true) + btn("否", false);
+}
+
+function bookfastReviewPick(key, field, value){
   if(!BOOKFAST_REVIEW_EDITS[key]) BOOKFAST_REVIEW_EDITS[key] = {};
-  BOOKFAST_REVIEW_EDITS[key][field] = (value==="yes") ? true : (value==="no") ? false : null;
+  BOOKFAST_REVIEW_EDITS[key][field] = value;
+  var el = document.getElementById("bf-pick-"+encodeURIComponent(key)+"-"+field);
+  if(el) el.innerHTML = bookfastReviewPickHtml(key, field, value);
 }
 
 function bookfastReviewSave(){
@@ -6862,20 +6874,14 @@ function bookfastRenderTeacherSection(stored){
     if(!pending.length){
       listEl.innerHTML = "<div style='color:var(--tx3);font-size:12px'>目前沒有需要人工確認的「停課」紀錄</div>";
     }else{
-      function selHtml(key, field, cur){
-        var opts = [["","待確認"],["yes","是"],["no","否"]];
-        var curStr = cur===true ? "yes" : (cur===false ? "no" : "");
-        var safeKey = key.replace(/\\/g,"\\\\").replace(/'/g,"\\'");
-        return "<select onchange=\"bookfastReviewOnChange('"+safeKey+"','"+field+"',this.value)\" style='font-size:12px'>"+
-          opts.map(function(o){ return "<option value='"+o[0]+"'"+(o[0]===curStr?" selected":"")+">"+o[1]+"</option>"; }).join("")+
-          "</select>";
-      }
       var rows = pending.slice(0,150).map(function(r){
+        var leaveId = "bf-pick-"+encodeURIComponent(r.key)+"-leave";
+        var cancelId = "bf-pick-"+encodeURIComponent(r.key)+"-cancelled";
         return "<tr><td>"+r.date+"</td><td>"+r.time+"</td><td>"+r.branch+"</td><td>"+r.courseName+"</td>"+
           "<td>"+r.teacher+(r.subTeacher?("／代："+r.subTeacher):"")+"</td>"+
           "<td style='max-width:260px;white-space:normal'>"+r.remark+"</td>"+
-          "<td>算請假："+selHtml(r.key,"leave",r.reviewLeave)+"</td>"+
-          "<td>算停課："+selHtml(r.key,"cancelled",r.reviewCancelled)+"</td></tr>";
+          "<td>算請假：<span id='"+leaveId+"'>"+bookfastReviewPickHtml(r.key,"leave",r.reviewLeave)+"</span></td>"+
+          "<td>算停課：<span id='"+cancelId+"'>"+bookfastReviewPickHtml(r.key,"cancelled",r.reviewCancelled)+"</span></td></tr>";
       }).join("");
       var moreNote = pending.length>150 ? ("<div style='font-size:11px;color:var(--tx3);margin-top:6px'>僅顯示最近 150 筆，其餘 "+(pending.length-150)+" 筆請先確認以上後再展開</div>") : "";
       listEl.innerHTML = "<div style='font-size:11px;color:var(--tx3);margin-bottom:6px'>備註欄可能是多位學員留言串接，請逐筆確認「是否代表老師請假」與「是否代表該堂真的停課」</div>"+
