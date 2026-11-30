@@ -374,6 +374,28 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
     </div>
   </div>
 </div>
+<div class="mgmt-ov" id="coursecls-ov">
+  <div class="mgmt-pn" style="width:720px">
+    <div class="mgmt-hd">
+      <svg width="18" height="18" fill="none" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <span style="font-size:15px;font-weight:700">課程分類設定</span>
+      <span id="coursecls-save-status" style="font-size:12px;color:var(--tx3);margin-left:4px"></span>
+      <button style="margin-left:auto;background:none;border:none;cursor:pointer;color:var(--tx3);font-size:18px" onclick="document.getElementById('coursecls-ov').classList.remove('open')">×</button>
+    </div>
+    <div class="mgmt-bd">
+      <div class="al al-tl" style="margin-bottom:16px;font-size:12px">
+        <svg width="14" height="14" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>設定課程名稱裡的關鍵字要歸類到哪一種類別，約課率分析會依此判斷課程/非課程及各班別。由上往下比對，符合第一條規則就採用，比較明確／獨特的關鍵字請排在前面。</span>
+      </div>
+      <div id="coursecls-list" style="margin-bottom:10px"></div>
+      <button class="btn bs sm" onclick="courseClsAddRow()">新增規則</button>
+    </div>
+    <div class="mgmt-ft">
+      <button class="btn bs sm" onclick="document.getElementById('coursecls-ov').classList.remove('open')">關閉</button>
+      <button class="btn bp sm" onclick="courseClsSaveAll()">儲存設定</button>
+    </div>
+  </div>
+</div>
 <!-- SharePoint 同步設定 Panel (admin only) -->
 <div class="mgmt-ov" id="sp-cfg-modal">
   <div class="mgmt-pn">
@@ -799,6 +821,7 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
   <div class="sr" id="dash-summary-cpr"></div>
   <div class="sr" id="dash-summary-incident"></div>
   <div class="sr" id="dash-summary-teacher-leave"></div>
+  <div class="sr" id="dash-summary-course-rate"></div>
   <details class="dash-sec">
     <summary class="dash-sec-h">滿班率分析</summary>
     <div class="dash-sec-body" id="dash-capacity-tables"></div>
@@ -862,6 +885,20 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
       <details style="margin-top:14px">
         <summary style="cursor:pointer;font-size:12px;color:var(--tx3);margin-bottom:8px">展開「停課」字樣人工確認清單</summary>
         <div id="bf-review-list"></div>
+      </details>
+    </div>
+  </details>
+  <details class="dash-sec">
+    <summary class="dash-sec-h">約課率分析</summary>
+    <div class="dash-sec-body">
+      <div class="al al-tl" style="margin-bottom:12px">
+        <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>依課程名稱關鍵字分類「課程／非課程」及各班別，統計區間套用上方「bookfast 預約報表」設定的篩選。若有課程名稱還沒設定分類規則，會列在下方「待分類課程名稱」（不受篩選影響，列出全部累積資料），請洽有帳號管理權限的同仁至右上角「課程分類設定」新增規則。</span>
+      </div>
+      <div id="bf-rate-table" style="margin-top:14px"></div>
+      <details style="margin-top:14px">
+        <summary style="cursor:pointer;font-size:12px;color:var(--tx3);margin-bottom:8px">展開「待分類課程名稱」清單</summary>
+        <div id="bf-unclassified-list"></div>
       </details>
     </div>
   </details>
@@ -2051,6 +2088,12 @@ function applyRoleUI(roleKey, email, name){
     seasonCalBtn.innerHTML = "&#128197; 學期行事曆";
     seasonCalBtn.onclick = seasonCalOpen;
     uArea.appendChild(seasonCalBtn);
+    var courseClsBtn = document.createElement("button");
+    courseClsBtn.className = "btn bs sm";
+    courseClsBtn.style.marginLeft = "4px";
+    courseClsBtn.innerHTML = "&#128203; 課程分類設定";
+    courseClsBtn.onclick = courseClsOpen;
+    uArea.appendChild(courseClsBtn);
   }
 
   PERM_FEATURES.forEach(function(f){
@@ -6720,6 +6763,7 @@ function bookfastSetFilterPreset(kind){
   if(endEl) endEl.value = BOOKFAST_FILTER.end || "";
   bookfastRender(BOOKFAST_DATA);
   bookfastRenderTeacherSection(BOOKFAST_DATA);
+  bookfastRenderRateSection(BOOKFAST_DATA);
 }
 
 function bookfastApplyManualFilter(){
@@ -6731,6 +6775,7 @@ function bookfastApplyManualFilter(){
   };
   bookfastRender(BOOKFAST_DATA);
   bookfastRenderTeacherSection(BOOKFAST_DATA);
+  bookfastRenderRateSection(BOOKFAST_DATA);
 }
 
 function bookfastFilterSessions(sessions){
@@ -6892,6 +6937,224 @@ function bookfastRenderTeacherSection(stored){
   }
 }
 
+// ── 課程分類設定（約課率分析用，Kelvin 自行維護關鍵字規則，不需改程式碼）────
+var BOOKFAST_CLASSIFY_FILE = "swim-crm-course-classify.json";
+var BOOKFAST_CLASSIFY_RULES = []; // [{keyword, resultKey}], 由上往下比對，第一條符合的規則生效
+var BOOKFAST_CLASSIFY_RESULTS = [
+  { key:"formal_couple",  label:"正式班－親子",   group:"course",    classType:"正式班",   age:"親子" },
+  { key:"formal_toddler", label:"正式班－幼兒",   group:"course",    classType:"正式班",   age:"幼兒" },
+  { key:"formal_child",   label:"正式班－兒童",   group:"course",    classType:"正式班",   age:"兒童" },
+  { key:"trial_couple",   label:"體驗班－親子",   group:"course",    classType:"體驗班",   age:"親子" },
+  { key:"trial_toddler",  label:"體驗班－幼兒",   group:"course",    classType:"體驗班",   age:"幼兒" },
+  { key:"trial_child",    label:"體驗班－兒童",   group:"course",    classType:"體驗班",   age:"兒童" },
+  { key:"makeup_couple",  label:"補課專班－親子", group:"course",    classType:"補課專班", age:"親子" },
+  { key:"makeup_toddler", label:"補課專班－幼兒", group:"course",    classType:"補課專班", age:"幼兒" },
+  { key:"makeup_child",   label:"補課專班－兒童", group:"course",    classType:"補課專班", age:"兒童" },
+  { key:"free_swim",      label:"自游時光",       group:"noncourse", classType:"自游時光", age:null },
+  { key:"water_park",     label:"水上樂園",       group:"noncourse", classType:"水上樂園", age:null }
+];
+
+function bookfastResultByKey(key){
+  for(var i=0;i<BOOKFAST_CLASSIFY_RESULTS.length;i++){ if(BOOKFAST_CLASSIFY_RESULTS[i].key===key) return BOOKFAST_CLASSIFY_RESULTS[i]; }
+  return null;
+}
+
+function bookfastClassifyCourse(courseName){
+  courseName = courseName || "";
+  for(var i=0;i<BOOKFAST_CLASSIFY_RULES.length;i++){
+    var rule = BOOKFAST_CLASSIFY_RULES[i];
+    if(rule && rule.keyword && courseName.indexOf(rule.keyword)>=0){
+      var res = bookfastResultByKey(rule.resultKey);
+      if(res) return res;
+    }
+  }
+  return null; // 未分類
+}
+
+function bookfastClassifyLoad(){
+  var cfg = permGetConfig();
+  return permGetToken(false).then(function(token){
+    return permResolveDrive(token, cfg).then(function(driveId){
+      return permGraphFetch(permItemUrl(driveId, cfg, BOOKFAST_CLASSIFY_FILE), token).then(function(r){
+        if(r.status === 404) throw new Error("not_found");
+        return r.json();
+      });
+    });
+  }).then(function(data){
+    return (data && Array.isArray(data.rules)) ? data.rules : [];
+  }).catch(function(err){
+    console.warn("[bookfast] 課程分類規則讀取失敗或尚未設定，暫用空白清單：", err && err.message);
+    return [];
+  });
+}
+
+function bookfastClassifySave(rules){
+  var cfg = permGetConfig();
+  return permGetToken(true).then(function(token){
+    return permResolveDrive(token, cfg).then(function(driveId){
+      var body = JSON.stringify({ rules: rules, savedAt: new Date().toISOString(), savedBy: _msalEmail });
+      return permGraphFetch(permItemUrl(driveId, cfg, BOOKFAST_CLASSIFY_FILE), token, { method:"PUT", headers:{"Content-Type":"application/json"}, body: body });
+    });
+  }).then(function(){ return true; });
+}
+
+function bookfastRateStats(sessions){
+  var byResult = {};
+  BOOKFAST_CLASSIFY_RESULTS.forEach(function(res){
+    byResult[res.key] = { "西屯":{sum:0,n:0}, "北屯":{sum:0,n:0}, "合計":{sum:0,n:0} };
+  });
+  sessions.forEach(function(r){
+    var res = bookfastClassifyCourse(r.courseName);
+    if(!res || r.bookRate==null) return;
+    var bucket = byResult[res.key];
+    if(!bucket) return;
+    if(bucket[r.branch]){ bucket[r.branch].sum += r.bookRate; bucket[r.branch].n++; }
+    bucket["合計"].sum += r.bookRate; bucket["合計"].n++;
+  });
+  return byResult;
+}
+
+function bookfastGroupAverage(byResult, group, branch){
+  var sum=0, n=0;
+  BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.group===group; }).forEach(function(r){
+    var b = byResult[r.key][branch];
+    sum += b.sum; n += b.n;
+  });
+  return n ? (sum/n) : null;
+}
+
+function bookfastUnclassifiedSummary(sessions){
+  var map = {};
+  sessions.forEach(function(r){
+    if(bookfastClassifyCourse(r.courseName)) return;
+    var name = r.courseName || "(空白課程名稱)";
+    if(!map[name]) map[name] = 0;
+    map[name]++;
+  });
+  var out = Object.keys(map).map(function(name){ return { courseName:name, count:map[name] }; });
+  out.sort(function(a,b){ return b.count - a.count; });
+  return out;
+}
+
+function bookfastRenderRateSection(stored){
+  var allSessions = Object.keys(stored.sessions||{}).map(function(k){ return stored.sessions[k]; });
+  var sessions = bookfastFilterSessions(allSessions); // 約課率統計套用區間篩選
+  var byResult = bookfastRateStats(sessions);
+  var unclassified = bookfastUnclassifiedSummary(allSessions); // 待分類清單永遠看全部累積資料，不受篩選影響
+
+  function pct(v){ return v==null?"-":v.toFixed(1)+"%"; }
+
+  var cards = [
+    { label:"課程平均約課率(合計)", value:pct(bookfastGroupAverage(byResult,"course","合計")), cls:"c-bl" },
+    { label:"非課程平均約課率(合計)", value:pct(bookfastGroupAverage(byResult,"noncourse","合計")), cls:"c-pu" },
+    { label:"待分類課程名稱數", value:String(unclassified.length), cls: unclassified.length ? "c-am" : "c-tl" }
+  ];
+  var cardsEl = document.getElementById("dash-summary-course-rate");
+  if(cardsEl) cardsEl.innerHTML = cards.map(dashCardHtml).join("");
+
+  var tblEl = document.getElementById("bf-rate-table");
+  if(tblEl){
+    function rateRow(res){
+      var b = byResult[res.key];
+      return "<tr><td>"+res.classType+"</td><td>"+(res.age||"-")+"</td>"+
+        "<td style='text-align:right'>"+pct(b["西屯"].n?(b["西屯"].sum/b["西屯"].n):null)+"</td>"+
+        "<td style='text-align:right'>"+pct(b["北屯"].n?(b["北屯"].sum/b["北屯"].n):null)+"</td>"+
+        "<td style='text-align:right'>"+pct(b["合計"].n?(b["合計"].sum/b["合計"].n):null)+"</td></tr>";
+    }
+    var courseRows = BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.group==="course"; }).map(rateRow).join("");
+    var noncourseRows = BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.group==="noncourse"; }).map(rateRow).join("");
+    tblEl.innerHTML = "<div class='tw dash-tbl'><table><thead><tr><th>班別</th><th>對象</th>"+
+      "<th style='text-align:right'>西屯約課率</th><th style='text-align:right'>北屯約課率</th><th style='text-align:right'>合計約課率</th></tr></thead>"+
+      "<tbody><tr style='font-weight:700'><td colspan='5' style='padding-top:10px'>課程</td></tr>"+courseRows+
+      "<tr style='font-weight:700'><td colspan='5' style='padding-top:10px'>非課程</td></tr>"+noncourseRows+
+      "</tbody></table></div>";
+  }
+
+  var unclsEl = document.getElementById("bf-unclassified-list");
+  if(unclsEl){
+    if(!unclassified.length){
+      unclsEl.innerHTML = "<div style='color:var(--tx3);font-size:12px'>目前所有課程名稱都已設定分類規則</div>";
+    }else{
+      var rows = unclassified.map(function(u){
+        return "<tr><td>"+u.courseName+"</td><td style='text-align:right'>"+u.count+"</td></tr>";
+      }).join("");
+      unclsEl.innerHTML = "<div style='font-size:11px;color:var(--tx3);margin-bottom:6px'>以下課程名稱尚未命中任何分類規則，約課率分析不會把它們算進課程或非課程裡，請至「課程分類設定」新增對應規則</div>"+
+        "<div class='tw dash-tbl'><table><thead><tr><th>課程名稱</th><th style='text-align:right'>筆數</th></tr></thead><tbody>"+rows+"</tbody></table></div>";
+    }
+  }
+}
+
+function courseClsRender(){
+  var html = "";
+  if(!BOOKFAST_CLASSIFY_RULES.length){
+    html = "<div style='text-align:center;color:var(--tx3);padding:16px;font-size:13px'>尚未設定任何規則，請先新增</div>";
+  }
+  BOOKFAST_CLASSIFY_RULES.forEach(function(rule, idx){
+    html += "<div class='seasoncal-row' data-idx='"+idx+"'>";
+    html += "<input type='text' class='fi2' placeholder='課程名稱關鍵字' value=\""+(rule.keyword||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;")+"\" style='width:220px' onchange='courseClsEdit(this,"+idx+",\"keyword\")'>";
+    html += "<select class='fse' style='width:200px' onchange='courseClsEdit(this,"+idx+",\"resultKey\")'>";
+    BOOKFAST_CLASSIFY_RESULTS.forEach(function(res){
+      html += "<option value='"+res.key+"'"+(rule.resultKey===res.key?" selected":"")+">"+res.label+"</option>";
+    });
+    html += "</select>";
+    html += "<button class='btn bg sm' style='font-size:11px'"+(idx===0?" disabled":"")+" onclick='courseClsMove("+idx+",-1)'>&#8593;</button>";
+    html += "<button class='btn bg sm' style='font-size:11px'"+(idx===BOOKFAST_CLASSIFY_RULES.length-1?" disabled":"")+" onclick='courseClsMove("+idx+",1)'>&#8595;</button>";
+    html += "<button class='btn bg sm' style='font-size:11px;color:var(--rd)' data-idx='"+idx+"' onclick='courseClsRemove(this)'>移除</button>";
+    html += "</div>";
+  });
+  document.getElementById("coursecls-list").innerHTML = html;
+}
+
+function courseClsEdit(el, idx, field){
+  var r = BOOKFAST_CLASSIFY_RULES[idx];
+  if(!r) return;
+  r[field] = el.value;
+}
+
+function courseClsMove(idx, dir){
+  var j = idx + dir;
+  if(j<0 || j>=BOOKFAST_CLASSIFY_RULES.length) return;
+  var tmp = BOOKFAST_CLASSIFY_RULES[idx];
+  BOOKFAST_CLASSIFY_RULES[idx] = BOOKFAST_CLASSIFY_RULES[j];
+  BOOKFAST_CLASSIFY_RULES[j] = tmp;
+  courseClsRender();
+}
+
+function courseClsRemove(btn){
+  var idx = parseInt(btn.dataset.idx, 10);
+  if(!confirm("確定移除這條規則？")) return;
+  BOOKFAST_CLASSIFY_RULES.splice(idx, 1);
+  courseClsRender();
+}
+
+function courseClsAddRow(){
+  BOOKFAST_CLASSIFY_RULES.push({ keyword:"", resultKey: BOOKFAST_CLASSIFY_RESULTS[0].key });
+  courseClsRender();
+}
+
+function courseClsOpen(){
+  if(!((PERM_ROLES[_msalRole]||{}).manage)){ alert("僅限有帳號管理權限的角色使用"); return; }
+  courseClsRender();
+  var st = document.getElementById("coursecls-save-status");
+  if(st) st.textContent = "";
+  document.getElementById("coursecls-ov").classList.add("open");
+}
+
+function courseClsSaveAll(){
+  var invalid = BOOKFAST_CLASSIFY_RULES.some(function(r){ return !r.keyword || !r.keyword.trim(); });
+  if(invalid){ alert("每條規則都要填關鍵字"); return; }
+  var statusEl = document.getElementById("coursecls-save-status");
+  if(statusEl) statusEl.textContent = "儲存中…";
+  bookfastClassifySave(BOOKFAST_CLASSIFY_RULES).then(function(){
+    if(statusEl){ statusEl.textContent = "已儲存"; setTimeout(function(){ statusEl.textContent=""; }, 2500); }
+    bookfastRenderRateSection(BOOKFAST_DATA);
+  }).catch(function(err){
+    console.error("[bookfast] 課程分類規則儲存失敗", err);
+    if(statusEl) statusEl.textContent = "儲存失敗，請再試一次";
+    alert("儲存失敗：" + (err && err.message ? err.message : "請確認網路連線並再試一次。"));
+  });
+}
+
 function bookfastHandleUpload(evt){
   var file = evt.target.files[0];
   if(!file) return;
@@ -6943,6 +7206,7 @@ function bookfastHandleUpload(evt){
       status.innerHTML = "<div class='al al-tl'>✓ 本次解析 "+parsed.length+" 堂課，已合併儲存。</div>";
       bookfastRender(stored);
       bookfastRenderTeacherSection(stored);
+      bookfastRenderRateSection(stored);
     }).catch(function(err){
       status.innerHTML = "<div class='al al-rd'>❌ 儲存失敗："+(err&&err.message?err.message:err)+"</div>";
     });
@@ -6951,10 +7215,12 @@ function bookfastHandleUpload(evt){
 }
 
 function dashLoadBookfastSection(token){
-  return bookfastDataLoad().then(function(stored){
-    BOOKFAST_DATA = stored;
-    bookfastRender(stored);
-    bookfastRenderTeacherSection(stored);
+  return Promise.all([bookfastDataLoad(), bookfastClassifyLoad()]).then(function(results){
+    BOOKFAST_DATA = results[0];
+    BOOKFAST_CLASSIFY_RULES = results[1];
+    bookfastRender(BOOKFAST_DATA);
+    bookfastRenderTeacherSection(BOOKFAST_DATA);
+    bookfastRenderRateSection(BOOKFAST_DATA);
   }).catch(function(e){
     console.warn("[bookfast] 載入失敗：", e && e.message);
   });
@@ -6968,6 +7234,7 @@ function dashLoad(){
   document.getElementById("dash-summary-cpr").innerHTML = "";
   document.getElementById("dash-summary-incident").innerHTML = "";
   document.getElementById("dash-summary-teacher-leave").innerHTML = "";
+  document.getElementById("dash-summary-course-rate").innerHTML = "";
   var token;
   dashResolveSeason().then(function(){
     return dashGetToken();
@@ -6985,6 +7252,7 @@ function dashLoad(){
     document.getElementById("dash-summary-cpr").innerHTML = "";
     document.getElementById("dash-summary-incident").innerHTML = "";
     document.getElementById("dash-summary-teacher-leave").innerHTML = "";
+  document.getElementById("dash-summary-course-rate").innerHTML = "";
   });
 }
 
