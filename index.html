@@ -7094,18 +7094,20 @@ function courseClsRender(){
     html = "<div style='text-align:center;color:var(--tx3);padding:16px;font-size:13px'>尚未設定任何規則，請先新增</div>";
   }
   BOOKFAST_CLASSIFY_RULES.forEach(function(rule, idx){
-    html += "<div class='seasoncal-row' data-idx='"+idx+"'>";
+    html += "<div class='seasoncal-row' data-idx='"+idx+"' ondragover='courseClsDragOver(event,"+idx+")' ondragleave='courseClsDragLeave(event)' ondrop='courseClsDrop(event,"+idx+")'>";
+    html += "<span draggable='true' ondragstart='courseClsDragStart(event,"+idx+")' ondragend='courseClsDragEnd(event)' style='cursor:grab;color:var(--tx3);padding:0 2px;font-size:15px;user-select:none' title='拖曳調整順序'>&#9776;</span>";
     html += "<input type='text' class='fi2' placeholder='課程名稱關鍵字' value=\""+(rule.keyword||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;")+"\" style='width:220px' onchange='courseClsEdit(this,"+idx+",\"keyword\")'>";
     html += "<select class='fse' style='width:200px' onchange='courseClsEdit(this,"+idx+",\"resultKey\")'>";
     BOOKFAST_CLASSIFY_RESULTS.forEach(function(res){
       html += "<option value='"+res.key+"'"+(rule.resultKey===res.key?" selected":"")+">"+res.label+"</option>";
     });
     html += "</select>";
-    html += "<button class='btn bg sm' style='font-size:11px'"+(idx===0?" disabled":"")+" onclick='courseClsMove("+idx+",-1)'>&#8593;</button>";
-    html += "<button class='btn bg sm' style='font-size:11px'"+(idx===BOOKFAST_CLASSIFY_RULES.length-1?" disabled":"")+" onclick='courseClsMove("+idx+",1)'>&#8595;</button>";
     html += "<button class='btn bg sm' style='font-size:11px;color:var(--rd)' data-idx='"+idx+"' onclick='courseClsRemove(this)'>移除</button>";
     html += "</div>";
   });
+  if(BOOKFAST_CLASSIFY_RULES.length){
+    html += "<div ondragover='event.preventDefault();this.style.borderTop=\"2px solid var(--pr)\"' ondragleave='this.style.borderTop=\"\"' ondrop='this.style.borderTop=\"\";courseClsDrop(event,"+BOOKFAST_CLASSIFY_RULES.length+")' style='height:12px'></div>";
+  }
   document.getElementById("coursecls-list").innerHTML = html;
 }
 
@@ -7115,13 +7117,42 @@ function courseClsEdit(el, idx, field){
   r[field] = el.value;
 }
 
-function courseClsMove(idx, dir){
-  var j = idx + dir;
-  if(j<0 || j>=BOOKFAST_CLASSIFY_RULES.length) return;
-  var tmp = BOOKFAST_CLASSIFY_RULES[idx];
-  BOOKFAST_CLASSIFY_RULES[idx] = BOOKFAST_CLASSIFY_RULES[j];
-  BOOKFAST_CLASSIFY_RULES[j] = tmp;
+var COURSECLS_DRAG_IDX = null;
+
+function courseClsDragStart(evt, idx){
+  COURSECLS_DRAG_IDX = idx;
+  if(evt.dataTransfer){
+    evt.dataTransfer.effectAllowed = "move";
+    try{ evt.dataTransfer.setData("text/plain", String(idx)); }catch(e){}
+  }
+}
+
+function courseClsDragOver(evt, idx){
+  evt.preventDefault();
+  if(COURSECLS_DRAG_IDX === null || COURSECLS_DRAG_IDX === idx) return;
+  evt.currentTarget.style.borderTop = "2px solid var(--pr)";
+}
+
+function courseClsDragLeave(evt){
+  evt.currentTarget.style.borderTop = "";
+}
+
+function courseClsDrop(evt, idx){
+  evt.preventDefault();
+  evt.currentTarget.style.borderTop = "";
+  var from = COURSECLS_DRAG_IDX;
+  COURSECLS_DRAG_IDX = null;
+  if(from === null || from === idx) return;
+  var item = BOOKFAST_CLASSIFY_RULES.splice(from, 1)[0];
+  var to = (from < idx) ? idx - 1 : idx;
+  BOOKFAST_CLASSIFY_RULES.splice(to, 0, item);
   courseClsRender();
+}
+
+function courseClsDragEnd(evt){
+  COURSECLS_DRAG_IDX = null;
+  var rows = document.querySelectorAll("#coursecls-list [data-idx]");
+  rows.forEach(function(r){ r.style.borderTop = ""; });
 }
 
 function courseClsRemove(btn){
@@ -7174,8 +7205,13 @@ function courseClsSaveAll(){
   var statusEl = document.getElementById("coursecls-save-status");
   if(statusEl) statusEl.textContent = "儲存中…";
   bookfastClassifySave(BOOKFAST_CLASSIFY_RULES).then(function(){
-    if(statusEl){ statusEl.textContent = "已儲存"; setTimeout(function(){ statusEl.textContent=""; }, 2500); }
+    if(statusEl) statusEl.textContent = "已儲存";
     bookfastRenderRateSection(BOOKFAST_DATA);
+    setTimeout(function(){
+      var ov = document.getElementById("coursecls-ov");
+      if(ov) ov.classList.remove("open");
+      if(statusEl) statusEl.textContent = "";
+    }, 500);
   }).catch(function(err){
     console.error("[bookfast] 課程分類規則儲存失敗", err);
     if(statusEl) statusEl.textContent = "儲存失敗，請再試一次";
