@@ -61,8 +61,9 @@ thead th{padding:10px 14px;text-align:left;font-size:12px;font-weight:500;color:
 tbody tr{border-bottom:1px solid var(--bd);transition:background .1s;cursor:pointer}
 tbody tr:last-child{border-bottom:none}
 tbody tr:hover{background:var(--bl-bg)}
-tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
+tbody td{padding:10px 14px;font-size:13px;vertical-align:middle;color:#404040}
 .tn{font-weight:500}.ts{font-size:11px;color:var(--tx3);margin-top:1px}
+td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric:tabular-nums}
 .tag{display:inline-flex;align-items:center;font-size:11px;font-weight:500;padding:2px 8px;border-radius:20px;white-space:nowrap}
 .t-bl{background:var(--bl-bg);color:var(--bl)}.t-tl{background:var(--tl-bg);color:var(--tl)}
 .t-am{background:var(--am-bg);color:var(--am)}.t-rd{background:var(--rd-bg);color:var(--rd)}
@@ -233,7 +234,7 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
 .dash-sec-h:hover{background:var(--sf2)}
 .dash-sec-body{padding:0 16px 16px}
 .dash-tbl th,.dash-tbl td{padding:8px 10px;font-size:12px}
-.dash-tbl th:not(:last-child),.dash-tbl td:not(:last-child){border-right:1px solid var(--bd)}
+.tw table th,.tw table td,.stu-tbl th,.stu-tbl td,.dash-tbl th,.dash-tbl td{border-right:1px solid var(--bd)}
 .dash-season-grid>div,#dash-renewal-tables>div{min-width:0}
 .dash-season-block{margin-bottom:20px}
 .dash-season-block:last-child{margin-bottom:0}
@@ -6848,7 +6849,7 @@ function bookfastRender(stored){
     function pct(v){ return v==null?"-":v.toFixed(1)+"%"; }
     function num(v){ return v==null?"-":v.toLocaleString("zh-TW"); }
     s = s || {count:0, capacity:0, booked:0, avgBook:null};
-    return "<tr"+(bold?" style='font-weight:600'":"")+"><td>"+label+"</td><td style='text-align:right'>"+num(s.count)+"</td>"+
+    return "<tr"+(bold?" style='font-weight:600;background:var(--sf2)'":"")+"><td>"+label+"</td><td style='text-align:right'>"+num(s.count)+"</td>"+
       "<td style='text-align:right'>"+num(s.capacity)+"</td><td style='text-align:right'>"+num(s.booked)+"</td>"+
       "<td style='text-align:right'>"+pct(s.avgBook)+"</td></tr>";
   }
@@ -7152,14 +7153,14 @@ function bookfastRateMergedTable(periodLabel, rangeLabel, sessions, uid){
       });
       var ctTotal = bookfastSummarize(ctSessions);
       var ctSharePct = grandTotal.count ? (ctTotal.count/grandTotal.count*100) : null;
-      courseRowsHtml += "<tr style='font-weight:600;background:rgba(127,127,127,.06)'>"+
+      courseRowsHtml += "<tr style='font-weight:600;background:var(--sf2)'>"+
         "<td>"+branch+"</td><td colspan='2'>"+ct+" 小計</td>"+
         "<td style='text-align:right'>"+num(ctTotal.count)+(ctSharePct!=null?"（"+ctSharePct.toFixed(1)+"%）":"")+"</td>"+
         "<td style='text-align:right'>"+num(ctTotal.capacity)+"</td>"+
         "<td style='text-align:right'>"+num(ctTotal.booked)+"</td>"+
         "<td style='text-align:right'>"+pct(ctTotal.avgBook)+"</td></tr>";
     });
-    courseRowsHtml += "<tr style='font-weight:700'>"+
+    courseRowsHtml += "<tr style='font-weight:700;background:var(--sf2)'>"+
       "<td>"+branch+"</td><td colspan='2'>合計</td>"+
       "<td style='text-align:right'>"+num(grandTotal.count)+"</td>"+
       "<td style='text-align:right'>"+num(grandTotal.capacity)+"</td>"+
@@ -7632,7 +7633,7 @@ function bookfastTicketPctCell(count, total){
 
 function bookfastTicketRowHtml(label, s, bold){
   var total = bookfastTicketTotal(s);
-  return "<tr"+(bold?" style='font-weight:600'":"")+"><td>"+label+"</td>"+
+  return "<tr"+(bold?" style='font-weight:600;background:var(--sf2)'":"")+"><td>"+label+"</td>"+
     BOOKFAST_TICKET_KEYS.map(function(k){ return "<td style='text-align:right'>"+bookfastTicketPctCell(s[k], total)+"</td>"; }).join("")+
     "<td style='text-align:right;font-weight:600'>"+total+"</td></tr>";
 }
