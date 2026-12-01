@@ -387,6 +387,10 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
         <svg width="14" height="14" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>設定課程名稱裡的關鍵字要歸類到哪一種類別，約課率分析會依此判斷課程/非課程及各班別。由上往下比對，符合第一條規則就採用，比較明確／獨特的關鍵字請排在前面。</span>
       </div>
+      <div style="margin-bottom:14px">
+        <textarea id="coursecls-import-text" rows="3" placeholder="可一次貼上多條規則，一行一條，格式：課程名稱關鍵字 = 分類名稱（分類名稱需與下方選單文字完全相同，例如：體驗班－親子）" style="width:100%;font-size:12px;font-family:monospace;border:1px solid var(--bd2);border-radius:var(--r);padding:8px;resize:vertical"></textarea>
+        <button class="btn bs sm" style="margin-top:6px" onclick="courseClsImport()">批次匯入到清單最後</button>
+      </div>
       <div id="coursecls-list" style="margin-bottom:10px"></div>
       <button class="btn bs sm" onclick="courseClsAddRow()">新增規則</button>
     </div>
@@ -1734,7 +1738,7 @@ var PERM_FILE = "swim-crm-permissions.json";
 var _permDriveId = null, _permSiteId = null;
 
 function permGetConfig(){
-  var def = { site: "https://lalaso.sharepoint.com/sites/c-level2/", lib: "DocLib4", folder: "LALASO CRM/JSON" };
+  var def = { site: "https://lalaso.sharepoint.com/sites/c-level2/", lib: "DocLib", folder: "Claude/LALASO CRM/JSON" };
   try{
     var raw = localStorage.getItem("sp_sync_cfg");
     if(raw){
@@ -5665,8 +5669,8 @@ function RVgrid(){
 (function(){
   var SP_DEFAULT_CFG = {
     site: "https://lalaso.sharepoint.com/sites/c-level2/",
-    lib: "DocLib4",
-    folder: "LALASO CRM/JSON",
+    lib: "DocLib",
+    folder: "Claude/LALASO CRM/JSON",
     file: "swim-crm-data.json"
   };
   var SP_CFG_KEY = "sp_sync_cfg";
@@ -7130,6 +7134,30 @@ function courseClsRemove(btn){
 function courseClsAddRow(){
   BOOKFAST_CLASSIFY_RULES.push({ keyword:"", resultKey: BOOKFAST_CLASSIFY_RESULTS[0].key });
   courseClsRender();
+}
+
+function courseClsImport(){
+  var el = document.getElementById("coursecls-import-text");
+  var text = el ? el.value : "";
+  var lines = text.split("\n");
+  var added = 0, failed = [];
+  lines.forEach(function(line){
+    line = line.trim();
+    if(!line) return;
+    var idx = line.indexOf("=");
+    if(idx < 0){ failed.push(line); return; }
+    var keyword = line.slice(0, idx).trim();
+    var labelText = line.slice(idx+1).trim();
+    var res = BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.label === labelText; })[0];
+    if(!keyword || !res){ failed.push(line); return; }
+    BOOKFAST_CLASSIFY_RULES.push({ keyword: keyword, resultKey: res.key });
+    added++;
+  });
+  if(el) el.value = "";
+  courseClsRender();
+  var msg = "已新增 "+added+" 條規則到清單最後面，記得按「儲存設定」才會真的存檔。";
+  if(failed.length) msg += "\n\n以下 "+failed.length+" 行格式不對或分類名稱對不起來，請手動新增：\n"+failed.join("\n");
+  alert(msg);
 }
 
 function courseClsOpen(){
