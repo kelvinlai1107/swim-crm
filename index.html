@@ -6783,19 +6783,20 @@ function bookfastDataSave(data){
 }
 
 function bookfastSummarize(list){
-  var n=list.length, booked=0, attended=0, cash=0, capacity=0, fillSum=0,fillN=0, bookSum=0,bookN=0, attendSum=0,attendN=0;
+  var n=list.length, booked=0, attended=0, cash=0, capacity=0, fillSum=0,fillN=0, attendSum=0,attendN=0;
   list.forEach(function(r){
     if(r.booked!=null) booked+=r.booked;
     if(r.attended!=null) attended+=r.attended;
     if(r.cashRevenue!=null) cash+=r.cashRevenue;
     if(r.capacity!=null) capacity+=r.capacity;
     if(r.fillRate!=null){ fillSum+=r.fillRate; fillN++; }
-    if(r.bookRate!=null){ bookSum+=r.bookRate; bookN++; }
     if(r.attendRate!=null){ attendSum+=r.attendRate; attendN++; }
   });
   return {
+    // 平均約課率＝總預約人數 ÷ 總開課名額（而不是直接平均每堂課各自的約課率欄位，
+    // 堂數規模不同時直接平均會跟實際狀況有落差）
     count:n, booked:booked, attended:attended, cash:cash, capacity:capacity,
-    avgFill: fillN?(fillSum/fillN):null, avgBook: bookN?(bookSum/bookN):null, avgAttend: attendN?(attendSum/attendN):null
+    avgFill: fillN?(fillSum/fillN):null, avgBook: capacity>0?(booked/capacity*100):null, avgAttend: attendN?(attendSum/attendN):null
   };
 }
 
@@ -7104,26 +7105,28 @@ function bookfastClassifySave(rules){
 function bookfastRateStats(sessions){
   var byResult = {};
   BOOKFAST_CLASSIFY_RESULTS.forEach(function(res){
-    byResult[res.key] = { "西屯":{sum:0,n:0}, "北屯":{sum:0,n:0}, "合計":{sum:0,n:0} };
+    byResult[res.key] = { "西屯":{booked:0,capacity:0}, "北屯":{booked:0,capacity:0}, "合計":{booked:0,capacity:0} };
   });
   sessions.forEach(function(r){
     var res = bookfastClassifyCourse(r.courseName);
-    if(!res || r.bookRate==null) return;
+    if(!res) return;
     var bucket = byResult[res.key];
     if(!bucket) return;
-    if(bucket[r.branch]){ bucket[r.branch].sum += r.bookRate; bucket[r.branch].n++; }
-    bucket["合計"].sum += r.bookRate; bucket["合計"].n++;
+    var bk = r.booked||0, cap = r.capacity||0;
+    if(bucket[r.branch]){ bucket[r.branch].booked += bk; bucket[r.branch].capacity += cap; }
+    bucket["合計"].booked += bk; bucket["合計"].capacity += cap;
   });
   return byResult;
 }
 
 function bookfastGroupAverage(byResult, group, branch){
-  var sum=0, n=0;
+  // 平均約課率＝該分類總預約人數 ÷ 總開課名額，不直接平均每堂課的約課率欄位
+  var booked=0, capacity=0;
   BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.group===group; }).forEach(function(r){
     var b = byResult[r.key][branch];
-    sum += b.sum; n += b.n;
+    booked += b.booked; capacity += b.capacity;
   });
-  return n ? (sum/n) : null;
+  return capacity>0 ? (booked/capacity*100) : null;
 }
 
 function bookfastUnclassifiedSummary(sessions){
@@ -7290,15 +7293,16 @@ function bfSeasonBuildBuckets(seasonStart, seasonEnd, gran){
 }
 
 function bfSeasonClassTypeStats(sessions, classType, branch){
-  var sum=0, n=0, count=0;
+  var booked=0, capacity=0, count=0;
   sessions.forEach(function(r){
     var res = bookfastClassifyCourse(r.courseName);
     if(!res || res.classType !== classType) return;
     if(branch !== "合計" && r.branch !== branch) return;
     count++;
-    if(r.bookRate != null){ sum += r.bookRate; n++; }
+    booked += (r.booked||0);
+    capacity += (r.capacity||0);
   });
-  return { avgRate: n ? (sum/n) : null, count: count };
+  return { avgRate: capacity>0 ? (booked/capacity*100) : null, count: count };
 }
 
 function bfSeasonRenderBranchTabs(which, activeBranch){
