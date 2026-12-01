@@ -389,14 +389,14 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
       </div>
       <div style="margin-bottom:14px">
         <textarea id="coursecls-import-text" rows="3" placeholder="可一次貼上多條規則，一行一條，格式：課程名稱關鍵字 = 分類名稱（分類名稱需與下方選單文字完全相同，例如：體驗班－親子）" style="width:100%;font-size:12px;font-family:monospace;border:1px solid var(--bd2);border-radius:var(--r);padding:8px;resize:vertical"></textarea>
-        <button class="btn bs sm" style="margin-top:6px" onclick="courseClsImport()">批次匯入到清單最後</button>
+        <button class="btn bs sm" id="coursecls-import-btn" style="margin-top:6px" onclick="courseClsImport()">批次匯入到清單最後</button>
       </div>
       <div id="coursecls-list" style="margin-bottom:10px"></div>
-      <button class="btn bs sm" onclick="courseClsAddRow()">新增規則</button>
+      <button class="btn bs sm" id="coursecls-add-btn" onclick="courseClsAddRow()">新增規則</button>
     </div>
     <div class="mgmt-ft">
       <button class="btn bs sm" onclick="document.getElementById('coursecls-ov').classList.remove('open')">關閉</button>
-      <button class="btn bp sm" onclick="courseClsSaveAll()">儲存設定</button>
+      <button class="btn bp sm" id="coursecls-save-btn" onclick="courseClsSaveAll()">儲存設定</button>
     </div>
   </div>
 </div>
@@ -7191,12 +7191,28 @@ function courseClsImport(){
   alert(msg);
 }
 
+function courseClsSetBtnsDisabled(disabled){
+  ["coursecls-import-btn","coursecls-add-btn","coursecls-save-btn"].forEach(function(id){
+    var el = document.getElementById(id);
+    if(el) el.disabled = disabled;
+  });
+}
+
 function courseClsOpen(){
   if(!((PERM_ROLES[_msalRole]||{}).manage)){ alert("僅限有帳號管理權限的角色使用"); return; }
-  courseClsRender();
   var st = document.getElementById("coursecls-save-status");
   if(st) st.textContent = "";
+  document.getElementById("coursecls-list").innerHTML = "<div style='text-align:center;color:var(--tx3);padding:16px;font-size:13px'>載入中…</div>";
+  courseClsSetBtnsDisabled(true);
   document.getElementById("coursecls-ov").classList.add("open");
+  bookfastClassifyLoad().then(function(rules){
+    BOOKFAST_CLASSIFY_RULES = rules;
+    courseClsRender();
+    courseClsSetBtnsDisabled(false);
+  }).catch(function(err){
+    console.error("[bookfast] 課程分類規則讀取失敗", err);
+    document.getElementById("coursecls-list").innerHTML = "<div style='text-align:center;color:var(--rd);padding:16px;font-size:13px'>讀取失敗，請關閉後再試一次（暫時無法新增或儲存規則，以免覆蓋掉已存的設定）</div>";
+  });
 }
 
 function courseClsSaveAll(){
