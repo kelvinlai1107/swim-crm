@@ -907,13 +907,9 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
     <div class="dash-sec-body">
       <div class="al al-tl" style="margin-bottom:12px">
         <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>請假／代課、確認停課堂數固定顯示上週（週一～週日）與本月（日曆月）；備註欄出現「停課」字樣僅供參考（備註可能是多位學員留言串接），需在下方清單逐筆人工確認「是否代表請假」「是否代表真的停課」後才會計入統計。待人工確認筆數／清單不受統計區間影響，會列出所有累積資料中尚未確認的紀錄。</span>
+        <span>請假／代課、確認停課堂數固定顯示上週（週一～週日），月檢視可用下方按鈕切換任一歷史月份（含本月）；備註欄出現「停課」字樣僅供參考（備註可能是多位學員留言串接），需在下方清單逐筆人工確認「是否代表請假」「是否代表真的停課」後才會計入統計。待人工確認筆數／清單不受統計區間影響，會列出所有累積資料中尚未確認的紀錄。</span>
       </div>
       <div id="bf-teacher-table" style="margin-top:14px"></div>
-      <details style="margin-top:14px">
-        <summary style="cursor:pointer;font-size:12px;color:var(--tx3);margin-bottom:8px">展開查看歷史月報表</summary>
-        <div id="bf-teacher-history"></div>
-      </details>
       <details style="margin-top:14px">
         <summary style="cursor:pointer;font-size:12px;color:var(--tx3);margin-bottom:8px">展開「停課」字樣人工確認清單</summary>
         <div id="bf-review-list"></div>
@@ -925,13 +921,10 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
     <div class="dash-sec-body">
       <div class="al al-tl" style="margin-bottom:12px">
         <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>依課程名稱關鍵字分類「課程／非課程」及各班別，固定顯示上週（週一～週日）與本月（日曆月），並列出各館別的堂數、開課名額、預約人數與整體平均約課率。若有課程名稱還沒設定分類規則，會列在下方「待分類課程名稱」（不受統計區間影響，列出全部累積資料），請洽有帳號管理權限的同仁至右上角「課程分類設定」新增規則。</span>
+        <span>依課程名稱關鍵字分類「課程／非課程」及各班別，固定顯示上週（週一～週日），月檢視可用下方按鈕切換任一歷史月份（含本月），並列出各館別的堂數、開課名額、預約人數與整體平均約課率。若有課程名稱還沒設定分類規則，會列在下方「待分類課程名稱」（不受統計區間影響，列出全部累積資料），請洽有帳號管理權限的同仁至右上角「課程分類設定」新增規則。</span>
       </div>
       <div id="bf-rate-table" style="margin-top:14px"></div>
-      <details style="margin-top:14px">
-        <summary style="cursor:pointer;font-size:12px;color:var(--tx3);margin-bottom:8px">展開查看歷史月報表</summary>
-        <div id="bf-rate-history"></div>
-      </details>
+      <div id="bf-season-section" style="margin-top:20px"></div>
       <details style="margin-top:14px">
         <summary style="cursor:pointer;font-size:12px;color:var(--tx3);margin-bottom:8px">展開「待分類課程名稱」清單</summary>
         <div id="bf-unclassified-list"></div>
@@ -943,13 +936,9 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
     <div class="dash-sec-body">
       <div class="al al-tl" style="margin-bottom:12px">
         <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>依課程使用的票券種類（體驗券/課程券/單次券/補課券/其他券）統計使用堂數。固定顯示上週（週一～週日）與本月（日曆月）。</span>
+        <span>依課程使用的票券種類（體驗券/課程券/單次券/補課券/其他券）統計使用堂數。固定顯示上週（週一～週日），月檢視可用下方按鈕切換任一歷史月份（含本月）。</span>
       </div>
       <div id="bf-ticket-table" style="margin-top:14px"></div>
-      <details style="margin-top:14px">
-        <summary style="cursor:pointer;font-size:12px;color:var(--tx3);margin-bottom:8px">展開查看歷史月報表</summary>
-        <div id="bf-ticket-history"></div>
-      </details>
     </div>
   </details>
   <div id="dash-err" style="color:var(--rd);font-size:13px;margin-top:12px;white-space:pre-wrap"></div>
@@ -6834,6 +6823,49 @@ function bookfastDateToStr(d){
   return d.getFullYear()+"-"+mm+"-"+dd;
 }
 
+// ── 共用：「本月」+「歷史月報表」合併用的月份切換按鈕 ──────────────────
+function bfMonthKeyNow(){
+  var now = new Date();
+  var mm = String(now.getMonth()+1); if(mm.length<2) mm = "0"+mm;
+  return now.getFullYear()+"-"+mm;
+}
+function bfMonthRangeLabel(mk){
+  var parts = mk.split("-");
+  var y = parseInt(parts[0],10), m = parseInt(parts[1],10);
+  var lastDay = new Date(y, m, 0).getDate();
+  return mk+"-01 ～ "+mk+"-"+(lastDay<10?"0"+lastDay:String(lastDay));
+}
+function bfAllMonthKeysDesc(allSessions){
+  var set = {};
+  allSessions.forEach(function(r){ if(r.date) set[r.date.slice(0,7)] = true; });
+  set[bfMonthKeyNow()] = true;
+  return Object.keys(set).sort().reverse();
+}
+function bfMonthSwitch(prefix, mk){
+  var tabs = document.querySelectorAll(".bf-month-tab-"+prefix);
+  for(var i=0;i<tabs.length;i++){
+    if(tabs[i].getAttribute("data-mk")===mk){ tabs[i].className = "btn bp sm bf-month-tab-"+prefix; }
+    else { tabs[i].className = "btn bs sm bf-month-tab-"+prefix; }
+  }
+  var panels = document.querySelectorAll(".bf-month-panel-"+prefix);
+  for(var j=0;j<panels.length;j++){
+    panels[j].style.display = (panels[j].getAttribute("data-mk")===mk) ? "" : "none";
+  }
+}
+function bfMonthSwitcherHtml(prefix, months, curMk, renderFn){
+  var tabsHtml = months.map(function(mk){
+    var active = (mk===curMk);
+    var label = active ? "本月" : mk;
+    return "<button class=\"btn "+(active?"bp":"bs")+" sm bf-month-tab-"+prefix+"\" data-mk=\""+mk+"\" onclick=\"bfMonthSwitch(\'"+prefix+"\',\'"+mk+"\')\">"+label+"</button>";
+  }).join("");
+  var panelsHtml = months.map(function(mk){
+    var active = (mk===curMk);
+    return "<div class=\"bf-month-panel-"+prefix+"\" data-mk=\""+mk+"\""+(active?"":" style=\'display:none\'")+">"+renderFn(mk)+"</div>";
+  }).join("");
+  return "<div style=\'font-size:12px;color:var(--tx3);margin:14px 0 6px\'>月檢視（可切換月份）</div>"+
+    "<div style=\'display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap\'>"+tabsHtml+"</div>"+panelsHtml;
+}
+
 function bfUploadModalOpen(){
   document.getElementById("bf-upload-ov").classList.add("open");
 }
@@ -6929,21 +6961,6 @@ function bookfastTeacherDetailTable(periodLabel, rangeLabel, sessions){
     "<div class='tw dash-tbl'><table><thead><tr><th>老師</th><th style='text-align:right'>請假天數</th><th style='text-align:right'>請假堂數</th></tr></thead><tbody>"+body+"</tbody></table></div>";
 }
 
-function bookfastTeacherHistoryTable(allSessions){
-  var byMonth = {};
-  allSessions.forEach(function(r){ if(r.date) byMonth[r.date.slice(0,7)] = true; });
-  var months = Object.keys(byMonth).sort().reverse();
-  var rows = months.map(function(mk){
-    var ms = allSessions.filter(function(r){ return r.date && r.date.slice(0,7)===mk; });
-    var cancelled = bookfastCancelledStats(ms);
-    var leaveTotal = bookfastTeacherStats(ms).reduce(function(sum,t){ return sum + t.count; }, 0);
-    return "<tr><td>"+mk+"</td><td style='text-align:right'>"+cancelled["西屯"]+"</td><td style='text-align:right'>"+cancelled["北屯"]+"</td><td style='text-align:right'>"+cancelled["合計"]+"</td><td style='text-align:right'>"+leaveTotal+"</td></tr>";
-  }).join("");
-  return "<div class='tw dash-tbl' style='margin-bottom:10px'><table><thead><tr><th>月份</th><th style='text-align:right'>西屯確認停課堂數</th><th style='text-align:right'>北屯確認停課堂數</th><th style='text-align:right'>合計確認停課堂數</th><th style='text-align:right'>請假堂數(全部老師)</th></tr></thead><tbody>"+
-    (rows || "<tr><td colspan='5' style='color:#bfbfbf'>目前沒有紀錄</td></tr>")+
-    "</tbody></table></div>";
-}
-
 function bookfastRenderTeacherSection(stored){
   var allSessions = Object.keys(stored.sessions||{}).map(function(k){ return stored.sessions[k]; });
   var lastWeek = bookfastLastWeekRange();
@@ -6967,15 +6984,17 @@ function bookfastRenderTeacherSection(stored){
   var cardsEl = document.getElementById("dash-row-cancelled");
   if(cardsEl) cardsEl.innerHTML = cards.map(dashCardHtml).join("");
 
+  var curMk = bfMonthKeyNow();
+  var monthsDesc = bfAllMonthKeysDesc(allSessions);
   var tblEl = document.getElementById("bf-teacher-table");
   if(tblEl){
     tblEl.innerHTML =
       bookfastTeacherDetailTable("上週", weekStartStr+" ～ "+weekEndStr, weekSessions) +
-      bookfastTeacherDetailTable("本月", monthStartStr+" ～ "+monthEndStr, monthSessions);
+      bfMonthSwitcherHtml("teacher", monthsDesc, curMk, function(mk){
+        var ms = allSessions.filter(function(r){ return r.date && r.date.slice(0,7)===mk; });
+        return bookfastTeacherDetailTable(mk===curMk?"本月":mk, bfMonthRangeLabel(mk), ms);
+      });
   }
-
-  var histEl = document.getElementById("bf-teacher-history");
-  if(histEl) histEl.innerHTML = bookfastTeacherHistoryTable(allSessions);
 
   var listEl = document.getElementById("bf-review-list");
   if(listEl){
@@ -7197,48 +7216,6 @@ function bookfastRateMergedTable(periodLabel, rangeLabel, sessions, uid){
     "<div style='display:flex;gap:6px;margin-bottom:8px'>"+tabsHtml+"</div>"+panelsHtml;
 }
 
-function bookfastRateHistoryTable(allSessions){
-  var byMonth = {};
-  allSessions.forEach(function(r){
-    if(!r.date) return;
-    var mk = r.date.slice(0,7);
-    if(!byMonth[mk]) byMonth[mk] = [];
-    byMonth[mk].push(r);
-  });
-  var months = Object.keys(byMonth).sort().reverse();
-  function pct(v){ return v==null?"-":v.toFixed(1)+"%"; }
-  function num(v){ return v==null?"-":v.toLocaleString("zh-TW"); }
-  function monthRangeLabel(mk){
-    var parts = mk.split("-");
-    var y = parseInt(parts[0],10), m = parseInt(parts[1],10);
-    var lastDay = new Date(y, m, 0).getDate();
-    return mk+"-01 ～ "+mk+"-"+(lastDay<10?"0"+lastDay:String(lastDay));
-  }
-  var rows = months.map(function(mk, idx){
-    var ms = byMonth[mk];
-    var s = bookfastSummarize(ms);
-    var byResult = bookfastRateStats(ms);
-    var detailId = "bf-rate-hist-detail-"+idx;
-    return "<tr style='cursor:pointer' onclick=\"var d=document.getElementById('"+detailId+"');d.style.display=(d.style.display==='table-row'?'none':'table-row');\">"+
-      "<td>"+mk+"</td>"+
-      "<td style='text-align:right'>"+num(s.count)+"</td>"+
-      "<td style='text-align:right'>"+num(s.capacity)+"</td>"+
-      "<td style='text-align:right'>"+num(s.booked)+"</td>"+
-      "<td style='text-align:right'>"+pct(s.avgBook)+"</td>"+
-      "<td style='text-align:right'>"+pct(bookfastGroupAverage(byResult,"course","合計"))+"</td>"+
-      "<td style='text-align:right'>"+pct(bookfastGroupAverage(byResult,"noncourse","合計"))+"</td></tr>"+
-      "<tr id='"+detailId+"' style='display:none'><td colspan='7' style='padding:8px 0 12px'>"+
-      bookfastRateMergedTable(mk, monthRangeLabel(mk), ms, "hist"+idx)+
-      "</td></tr>";
-  }).join("");
-  return "<div style='font-size:11px;color:var(--tx3);margin-bottom:6px'>點擊任一月份可展開查看該月完整約課率分析（含館別標籤切換、課別小計與合計）</div>"+
-    "<div class='tw dash-tbl' style='margin-bottom:10px'><table><thead><tr><th>月份</th>"+
-    "<th style='text-align:right'>堂數</th><th style='text-align:right'>開課名額</th><th style='text-align:right'>預約人數</th><th style='text-align:right'>平均約課率</th>"+
-    "<th style='text-align:right'>課程平均約課率(合計)</th><th style='text-align:right'>非課程平均約課率(合計)</th></tr></thead><tbody>"+
-    (rows || "<tr><td colspan='7' style='color:#bfbfbf'>目前沒有紀錄</td></tr>")+
-    "</tbody></table></div>";
-}
-
 function bookfastRenderRateSection(stored){
   var allSessions = Object.keys(stored.sessions||{}).map(function(k){ return stored.sessions[k]; });
   var lastWeek = bookfastLastWeekRange();
@@ -7264,15 +7241,18 @@ function bookfastRenderRateSection(stored){
   var cardsEl = document.getElementById("dash-row-courserate");
   if(cardsEl) cardsEl.innerHTML = cards.map(dashCardHtml).join("");
 
+  var curMk = bfMonthKeyNow();
+  var monthsDesc = bfAllMonthKeysDesc(allSessions);
   var tblEl = document.getElementById("bf-rate-table");
   if(tblEl){
     tblEl.innerHTML =
       bookfastRateMergedTable("上週", weekStartStr+" ～ "+weekEndStr, weekSessions, "week") +
-      bookfastRateMergedTable("本月", monthStartStr+" ～ "+monthEndStr, monthSessions, "month");
+      bfMonthSwitcherHtml("rate", monthsDesc, curMk, function(mk){
+        var ms = allSessions.filter(function(r){ return r.date && r.date.slice(0,7)===mk; });
+        return bookfastRateMergedTable(mk===curMk?"本月":mk, bfMonthRangeLabel(mk), ms, "ratemk_"+mk.replace("-","_"));
+      });
   }
-
-  var histEl = document.getElementById("bf-rate-history");
-  if(histEl) histEl.innerHTML = bookfastRateHistoryTable(allSessions);
+  if(typeof bfSeasonRender === "function") bfSeasonRender();
 
   var unclsEl = document.getElementById("bf-unclassified-list");
   if(unclsEl){
@@ -7649,32 +7629,6 @@ function bookfastTicketDetailTable(periodLabel, rangeLabel, sessions){
     "<div class='tw dash-tbl'><table><thead><tr>"+headCells+"</tr></thead><tbody>"+rows+"</tbody></table></div>";
 }
 
-function bookfastTicketMonthlyBreakdown(sessions){
-  var byMonth = {};
-  sessions.forEach(function(r){
-    if(!r.date) return;
-    var mk = r.date.slice(0,7);
-    if(!byMonth[mk]) byMonth[mk] = {trial:0,course:0,single:0,makeup:0,other:0};
-    var one = bookfastTicketSumFromRecord(r);
-    BOOKFAST_TICKET_KEYS.forEach(function(k){ byMonth[mk][k] += one[k]; });
-  });
-  return byMonth;
-}
-
-function bookfastTicketHistoryTable(label, sessions){
-  var byMonth = bookfastTicketMonthlyBreakdown(sessions);
-  var keys = Object.keys(byMonth).filter(function(mk){ return bookfastTicketTotal(byMonth[mk])>0; }).sort().reverse();
-  var body = keys.map(function(mk){
-    var s = byMonth[mk];
-    var total = bookfastTicketTotal(s);
-    return "<tr><td>"+mk+"</td>"+BOOKFAST_TICKET_KEYS.map(function(k){ return "<td style='text-align:right'>"+bookfastTicketPctCell(s[k], total)+"</td>"; }).join("")+"<td style='text-align:right;font-weight:600'>"+total+"</td></tr>";
-  }).join("");
-  var headCells = "<th>"+label+"</th>"+BOOKFAST_TICKET_KEYS.map(function(k){ return "<th style='text-align:right'>"+BOOKFAST_TICKET_LABELS[k]+"</th>"; }).join("")+"<th style='text-align:right'>總計</th>";
-  return "<div class='tw dash-tbl' style='margin-bottom:10px'><table><thead><tr>"+headCells+"</tr></thead><tbody>"+
-    (body || "<tr><td colspan='"+(BOOKFAST_TICKET_KEYS.length+2)+"' style='color:#bfbfbf'>目前沒有紀錄</td></tr>")+
-    "</tbody></table></div>";
-}
-
 function bookfastLastWeekRange(){
   // 票券分析專用：週一～週日的一般日曆週，固定抓「上週」（最近一個已結束的整週）
   var today = new Date();
@@ -7708,19 +7662,16 @@ function bookfastRenderTicketSection(stored){
   var cardsEl = document.getElementById("dash-row-ticket");
   if(cardsEl) cardsEl.innerHTML = cards.map(dashCardHtml).join("");
 
+  var curMk = bfMonthKeyNow();
+  var monthsDesc = bfAllMonthKeysDesc(allSessions);
   var tableEl = document.getElementById("bf-ticket-table");
   if(tableEl){
     tableEl.innerHTML =
       bookfastTicketDetailTable("上週", weekStartStr+" ～ "+weekEndStr, weekSessions) +
-      bookfastTicketDetailTable("本月", monthStartStr+" ～ "+monthEndStr, monthSessions);
-  }
-
-  var histEl = document.getElementById("bf-ticket-history");
-  if(histEl){
-    histEl.innerHTML =
-      bookfastTicketHistoryTable("西屯", allSessions.filter(function(r){ return r.branch==="西屯"; })) +
-      bookfastTicketHistoryTable("北屯", allSessions.filter(function(r){ return r.branch==="北屯"; })) +
-      bookfastTicketHistoryTable("合計", allSessions);
+      bfMonthSwitcherHtml("ticket", monthsDesc, curMk, function(mk){
+        var ms = allSessions.filter(function(r){ return r.date && r.date.slice(0,7)===mk; });
+        return bookfastTicketDetailTable(mk===curMk?"本月":mk, bfMonthRangeLabel(mk), ms);
+      });
   }
 }
 
