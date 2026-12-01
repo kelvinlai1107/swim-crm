@@ -42,7 +42,7 @@ body{font-family:'Noto Sans TC',sans-serif;background:var(--bg);color:var(--tx);
 .bs{background:var(--sf);border:1px solid var(--bd2);color:var(--tx)}.bs:hover{background:var(--sf2)}
 .bg{background:transparent;color:var(--tx2);border:1px solid transparent}.bg:hover{background:var(--sf2)}
 .sm{padding:4px 10px;font-size:12px}.bt{background:var(--tl);color:#fff}.bt:hover{opacity:.9}
-.sr{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.sr{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}.dash-cardrow-wrap{margin-bottom:18px}.dash-cardrow-title{font-size:13px;font-weight:700;color:var(--tx2);margin:0 0 8px}.dash-cardrow{display:grid;grid-template-columns:repeat(6,170px);gap:12px}
 .sc{background:var(--sf);border-radius:var(--rl);padding:14px 16px;border:1px solid var(--bd)}
 .sl{font-size:12px;color:var(--tx3);margin-bottom:4px}
 .sv{font-size:22px;font-weight:700;font-family:"DM Mono",monospace;letter-spacing:-.5px}
@@ -845,14 +845,13 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
 <div id="pg-mkt" style="display:none"><div class="ph"><div class="pt">行銷分析</div></div><div class="sr"><div class="sc c-tl"><div class="sl">正式生續班率</div><div class="sv">87%</div></div><div class="sc c-pu"><div class="sl">NCC 轉換率</div><div class="sv">36%</div></div><div class="sc c-am"><div class="sl">套票→正式轉換</div><div class="sv">22%</div></div><div class="sc c-rd"><div class="sl">中斷生</div><div class="sv">31</div></div></div></div>
 <div id="pg-dashboard" style="display:none">
   <div class="ph"><div class="pt">儀表板</div><span id="dash-meta" style="font-size:12px;color:var(--tx3)"></span><button class="btn bs sm" onclick="dashLoad()" style="margin-left:auto">重新整理</button></div>
-  <div class="sr" id="dash-summary-capacity-current"></div>
-  <div class="sr" id="dash-summary-capacity-next"></div>
-  <div class="sr" id="dash-summary-renewal"></div>
-  <div class="sr" id="dash-summary-cpr"></div>
-  <div class="sr" id="dash-summary-incident"></div>
-  <div class="sr" id="dash-summary-teacher-leave"></div>
-  <div class="sr" id="dash-summary-course-rate"></div>
-  <div class="sr" id="dash-summary-ticket"></div>
+  <div class="dash-cardrow-wrap"><div class="dash-cardrow-title">體驗課票券分析</div><div class="dash-cardrow" id="dash-row-ticket"></div></div>
+  <div class="dash-cardrow-wrap"><div class="dash-cardrow-title">課程約課率分析</div><div class="dash-cardrow" id="dash-row-courserate"></div></div>
+  <div class="dash-cardrow-wrap"><div class="dash-cardrow-title">停課分析</div><div class="dash-cardrow" id="dash-row-cancelled"></div></div>
+  <div class="dash-cardrow-wrap"><div class="dash-cardrow-title">初階滿班率</div><div class="dash-cardrow" id="dash-row-capacity-current"></div></div>
+  <div class="dash-cardrow-wrap"><div class="dash-cardrow-title">續報績效</div><div class="dash-cardrow" id="dash-row-renewal-perf"></div></div>
+  <div class="dash-cardrow-wrap"><div class="dash-cardrow-title">教學進度落後率</div><div class="dash-cardrow" id="dash-row-cpr"></div></div>
+  <div class="dash-cardrow-wrap"><div class="dash-cardrow-title">場管事件</div><div class="dash-cardrow" id="dash-row-incident"></div></div>
   <details class="dash-sec">
     <summary class="dash-sec-h">滿班率分析</summary>
     <div class="dash-sec-body" id="dash-capacity-tables"></div>
@@ -6985,7 +6984,7 @@ function bookfastRenderTeacherSection(stored){
     { label:"合計確認停課堂數", value:String(cancelled["合計"]), cls:"c-rd" },
     { label:"待人工確認筆數", value:String(pending.length), cls: pending.length ? "c-am" : "c-tl" }
   ];
-  var cardsEl = document.getElementById("dash-summary-teacher-leave");
+  var cardsEl = document.getElementById("dash-row-cancelled");
   if(cardsEl) cardsEl.innerHTML = cards.map(dashCardHtml).join("");
 
   var tblEl = document.getElementById("bf-teacher-table");
@@ -7135,7 +7134,7 @@ function bookfastRenderRateSection(stored){
     { label:"非課程平均約課率(合計)", value:pct(bookfastGroupAverage(byResult,"noncourse","合計")), cls:"c-pu" },
     { label:"待分類課程名稱數", value:String(unclassified.length), cls: unclassified.length ? "c-am" : "c-tl" }
   ];
-  var cardsEl = document.getElementById("dash-summary-course-rate");
+  var cardsEl = document.getElementById("dash-row-courserate");
   if(cardsEl) cardsEl.innerHTML = cards.map(dashCardHtml).join("");
 
   var tblEl = document.getElementById("bf-rate-table");
@@ -7635,7 +7634,7 @@ function bookfastRenderTicketSection(stored){
     cards.push({ label:b+" 上週票券張數", value:String(bookfastTicketTotal(bookfastTicketSum(wkS))), cls:"c-bl" });
     cards.push({ label:b+" 本月票券張數", value:String(bookfastTicketTotal(bookfastTicketSum(moS))), cls:"c-bl" });
   });
-  var cardsEl = document.getElementById("dash-summary-ticket");
+  var cardsEl = document.getElementById("dash-row-ticket");
   if(cardsEl) cardsEl.innerHTML = cards.map(dashCardHtml).join("");
 
   var tableEl = document.getElementById("bf-ticket-table");
@@ -7670,14 +7669,13 @@ function dashLoadBookfastSection(token){
 
 function dashLoad(){
   document.getElementById("dash-err").textContent = "";
-  document.getElementById("dash-summary-capacity-current").innerHTML = "<div class='sc'><div class='sl'>讀取中…</div></div>";
-  document.getElementById("dash-summary-capacity-next").innerHTML = "";
-  document.getElementById("dash-summary-renewal").innerHTML = "";
-  document.getElementById("dash-summary-cpr").innerHTML = "";
-  document.getElementById("dash-summary-incident").innerHTML = "";
-  document.getElementById("dash-summary-teacher-leave").innerHTML = "";
-  document.getElementById("dash-summary-course-rate").innerHTML = "";
-  document.getElementById("dash-summary-ticket").innerHTML = "";
+  document.getElementById("dash-row-capacity-current").innerHTML = "<div class='sc'><div class='sl'>讀取中…</div></div>";
+  document.getElementById("dash-row-renewal-perf").innerHTML = "";
+  document.getElementById("dash-row-cpr").innerHTML = "";
+  document.getElementById("dash-row-incident").innerHTML = "";
+  document.getElementById("dash-row-cancelled").innerHTML = "";
+  document.getElementById("dash-row-courserate").innerHTML = "";
+  document.getElementById("dash-row-ticket").innerHTML = "";
   var token;
   dashResolveSeason().then(function(){
     return dashGetToken();
@@ -7689,14 +7687,13 @@ function dashLoad(){
     document.getElementById("dash-meta").textContent = "最後整理：" + new Date().toLocaleString("zh-TW");
   }).catch(function(e){
     document.getElementById("dash-err").textContent = "讀取失敗：" + (e && e.message ? e.message : e);
-    document.getElementById("dash-summary-capacity-current").innerHTML = "";
-    document.getElementById("dash-summary-capacity-next").innerHTML = "";
-    document.getElementById("dash-summary-renewal").innerHTML = "";
-    document.getElementById("dash-summary-cpr").innerHTML = "";
-    document.getElementById("dash-summary-incident").innerHTML = "";
-    document.getElementById("dash-summary-teacher-leave").innerHTML = "";
-  document.getElementById("dash-summary-course-rate").innerHTML = "";
-  document.getElementById("dash-summary-ticket").innerHTML = "";
+    document.getElementById("dash-row-capacity-current").innerHTML = "";
+    document.getElementById("dash-row-renewal-perf").innerHTML = "";
+    document.getElementById("dash-row-cpr").innerHTML = "";
+    document.getElementById("dash-row-incident").innerHTML = "";
+    document.getElementById("dash-row-cancelled").innerHTML = "";
+  document.getElementById("dash-row-courserate").innerHTML = "";
+  document.getElementById("dash-row-ticket").innerHTML = "";
   });
 }
 
@@ -7915,7 +7912,7 @@ function dashRenderCprSummary(results){
   });
   var overall = avg(allRates);
   cards.push({ label:"平均 進度落後率", value:(overall==null?"-":overall.toFixed(2)+"%"), cls:(overall==null?"":dashBehindRateClass(overall)) });
-  document.getElementById("dash-summary-cpr").innerHTML = cards.map(dashCardHtml).join("");
+  document.getElementById("dash-row-cpr").innerHTML = cards.map(dashCardHtml).join("");
 }
 
 function dashLoadIncidentSection(token){
@@ -7952,7 +7949,7 @@ function dashRenderIncident(results){
     cards.push({ label:rec.branch+" 本週事件", value:String(weekCount), cls:incidentCountClass(weekCount) });
     cards.push({ label:rec.branch+" 本月件數", value:String(monthCount), cls:incidentCountClass(monthCount) });
   });
-  document.getElementById("dash-summary-incident").innerHTML = cards.map(dashCardHtml).join("");
+  document.getElementById("dash-row-incident").innerHTML = cards.map(dashCardHtml).join("");
 
   var histEl = document.getElementById("dash-incident-history");
   histEl.innerHTML = "";
@@ -8069,7 +8066,7 @@ function dashRenderRenewalTable(rec){
 }
 
 function dashCardHtml(c){
-  return "<div class='sc "+c.cls+"'><div class='sl' style='white-space:nowrap'>"+c.label+"</div><div class='sv' style='white-space:nowrap'>"+c.value+"</div></div>";
+  return "<div class='sc "+c.cls+"'><div class='sl'>"+c.label+"</div><div class='sv' style='white-space:nowrap'>"+c.value+"</div></div>";
 }
 
 function dashRenderSummary(capacityResults, renewalResults){
@@ -8109,9 +8106,8 @@ function dashRenderSummary(capacityResults, renewalResults){
   });
   var renAvg = renRates.length ? avg(renRates) : null;
   renCards.push({ label:"平均 續報率", value:(renAvg==null?"-":renAvg.toFixed(2)+"%"), cls:(renAvg==null?"":dashRateClass(renAvg)) });
-  document.getElementById("dash-summary-capacity-current").innerHTML = currentCards.map(dashCardHtml).join("");
-  document.getElementById("dash-summary-capacity-next").innerHTML = nextCards.map(dashCardHtml).join("");
-  document.getElementById("dash-summary-renewal").innerHTML = renCards.map(dashCardHtml).join("");
+  document.getElementById("dash-row-capacity-current").innerHTML = currentCards.map(dashCardHtml).join("");
+  document.getElementById("dash-row-renewal-perf").innerHTML = renCards.concat(nextCards).map(dashCardHtml).join("");
 }
 
 </script>
