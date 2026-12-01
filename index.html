@@ -971,14 +971,13 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
             <button class="btn bp sm" id="bf-ticket-season-gran-week" onclick="bfTicketSeasonSetGranularity('week')">週分析</button>
             <button class="btn bs sm" id="bf-ticket-season-gran-month" onclick="bfTicketSeasonSetGranularity('month')">月分析</button>
           </div>
+          <div style="display:flex;gap:6px;margin-bottom:16px" id="bf-ticket-season-branch-tabs"></div>
           <div style="margin-bottom:28px">
             <div style="font-size:13px;font-weight:600;margin-bottom:6px">票券張數－課程券／單次券</div>
-            <div style="display:flex;gap:6px;margin-bottom:8px" id="bf-ticket-season-large-branch-tabs"></div>
             <div style="position:relative;height:320px"><canvas id="bf-ticket-season-large-chart"></canvas></div>
           </div>
           <div>
             <div style="font-size:13px;font-weight:600;margin-bottom:6px">票券張數－體驗券／補課券／其他券</div>
-            <div style="display:flex;gap:6px;margin-bottom:8px" id="bf-ticket-season-small-branch-tabs"></div>
             <div style="position:relative;height:320px"><canvas id="bf-ticket-season-small-chart"></canvas></div>
           </div>
         </div>
@@ -7363,6 +7362,36 @@ function bfSeasonBuildBuckets(seasonStart, seasonEnd, gran){
   return buckets;
 }
 
+// 共用：折線圖數字標籤要放在點的上面還是下面。預設都放在點的正上方；但如果同一個時間點上
+// 有別條線的點跟它靠太近（標上去會疊字），就把數值較低的那個改放到點的正下方、數值較高的
+// 留在正上方，兩邊的數字才會分開顯示，而不是硬疊在一起或離開自己對應的點
+function bfLineLabelAlign(ctx, gapPx){
+  gapPx = gapPx || 14;
+  var chart = ctx.chart;
+  var scale = chart.scales && chart.scales.y;
+  if(!scale) return "top";
+  var idx = ctx.dataIndex;
+  var entries = [];
+  chart.data.datasets.forEach(function(ds, di){
+    var v = ds.data[idx];
+    if(v==null) return;
+    entries.push({ di: di, y: scale.getPixelForValue(v) });
+  });
+  entries.sort(function(a,b){ return a.y - b.y; }); // 由上到下＝數值由大到小
+  var prevLabelY = null, align = "top";
+  for(var i=0;i<entries.length;i++){
+    var e = entries[i];
+    var a = "top", labelY = e.y - gapPx;
+    if(prevLabelY !== null && Math.abs(labelY - prevLabelY) < gapPx){
+      a = "bottom";
+      labelY = e.y + gapPx;
+    }
+    if(e.di === ctx.datasetIndex){ align = a; break; }
+    prevLabelY = labelY;
+  }
+  return align;
+}
+
 function bfSeasonClassTypeStats(sessions, classType, branch){
   var booked=0, capacity=0, count=0;
   sessions.forEach(function(r){
@@ -7417,7 +7446,7 @@ function bfSeasonRenderRateChart(seasonSessions, buckets){
       plugins:{
         legend:{ position:"bottom" },
         datalabels:{
-          align:"top", anchor:"end", font:{ size:10 },
+          anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx); }, offset:4, font:{ size:10 },
           color:function(c){ return c.dataset.borderColor; },
           formatter:function(v){ return v==null ? "" : v+"%"; }
         },
@@ -7456,7 +7485,7 @@ function bfSeasonRenderCountChart(seasonSessions, buckets){
       plugins:{
         legend:{ position:"bottom" },
         datalabels:{
-          align:"top", anchor:"end", font:{ size:10 },
+          anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx); }, offset:4, font:{ size:10 },
           color:function(c){ return c.dataset.borderColor; },
           formatter:function(v, ctx){
             var total = bucketTotals[ctx.dataIndex];
@@ -7940,8 +7969,9 @@ function bookfastLastWeekRange(){
 // ── 體驗班票券分析：整季分析（折線圖，張數＋佔比）──────────────────────
 // 依票券張數量級分成兩組圖表，避免課程券（張數多）把體驗券/補課券（張數少）的線跟數字
 // 全部壓在同一個座標軸底部糊在一起：大宗＝課程券／單次券；少量＝體驗券／補課券／其他券
+// 兩張圖共用同一組西屯/北屯/合計分館按鈕，切換分館時兩張圖一起切換
 var BF_TICKET_SEASON_GRAN = "week"; // "week" | "month"
-var BF_TICKET_SEASON_BRANCH = { large:"合計", small:"合計" };
+var BF_TICKET_SEASON_BRANCH = "合計";
 var _bfTicketSeasonChart = { large:null, small:null };
 
 var BF_TICKET_SEASON_GROUPS = {
@@ -7962,12 +7992,12 @@ function bfTicketSeasonKeyCount(sessions, key, branch){
   return s[key]||0;
 }
 
-function bfTicketSeasonRenderBranchTabs(which, activeBranch){
-  var el = document.getElementById("bf-ticket-season-"+which+"-branch-tabs");
+function bfTicketSeasonRenderBranchTabs(activeBranch){
+  var el = document.getElementById("bf-ticket-season-branch-tabs");
   if(!el) return;
   var branches = ["西屯","北屯","合計"];
   el.innerHTML = branches.map(function(b){
-    return "<button class=\"btn "+(b===activeBranch?"bp":"bs")+" sm\" onclick=\"bfTicketSeasonSetBranch('"+which+"','"+b+"')\">"+b+"</button>";
+    return "<button class=\"btn "+(b===activeBranch?"bp":"bs")+" sm\" onclick=\"bfTicketSeasonSetBranch('"+b+"')\">"+b+"</button>";
   }).join("");
 }
 
@@ -7979,63 +8009,26 @@ function bfTicketSeasonSessions(){
   return { szn:szn, sessions:sessions };
 }
 
-// 找出「目前真正有資料」的最後一個區間（今天之前／之內的最後一個 bucket）：
-// 折線圖只在這個點標數字，而不是每個點都標，數字才不會整排疊在一起
-function bfTicketSeasonLastRealBucketIdx(buckets){
-  var todayStr = bookfastDateToStr(new Date());
-  var idx = -1;
-  buckets.forEach(function(b, i){ if(b.start <= todayStr) idx = i; });
-  return idx;
-}
-
-// 同一個時間點上，如果有好幾個券別的張數很接近、標上去一定會疊在一起，
-// 與其硬疊在一起或把數字搬到奇怪的位置，不如數值接近的就不顯示標籤，
-// 改由滑鼠移過去的提示框（tooltip）＋下方圖例看數值（上方「上週／月檢視」表格也都還有完整數字）
-function bfTicketSeasonLabelKeepSet(values){
-  var items = values.map(function(v, i){ return { i:i, v:v }; }).filter(function(it){ return it.v!=null; });
-  items.sort(function(a,b){ return b.v - a.v; });
-  var maxV = items.length ? items[0].v : 0;
-  var threshold = Math.max(1, maxV * 0.08);
-  var keep = {};
-  var lastKeptValue = null;
-  items.forEach(function(it){
-    if(lastKeptValue===null || (lastKeptValue - it.v) >= threshold){
-      keep[it.i] = true;
-      lastKeptValue = it.v;
-    } else {
-      keep[it.i] = false;
-    }
-  });
-  return keep;
-}
-
 function bfTicketSeasonRenderChart(which, seasonSessions, buckets){
   var canvas = document.getElementById("bf-ticket-season-"+which+"-chart");
   if(!canvas || typeof Chart === "undefined") return;
   var group = BF_TICKET_SEASON_GROUPS[which];
-  var branch = BF_TICKET_SEASON_BRANCH[which];
+  var branch = BF_TICKET_SEASON_BRANCH;
   var bucketTotals = buckets.map(function(b){
     var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
     var filtered = branch==="合計" ? bs : bs.filter(function(r){ return r.branch===branch; });
     return bookfastTicketTotal(bookfastTicketSum(filtered));
   });
-  var seriesData = group.series.map(function(s){
-    return buckets.map(function(b){
-      var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
-      return bfTicketSeasonKeyCount(bs, s.key, branch);
-    });
-  });
-  var datasets = group.series.map(function(s, si){
+  var datasets = group.series.map(function(s){
     return {
       label: s.label,
-      data: seriesData[si],
+      data: buckets.map(function(b){
+        var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+        return bfTicketSeasonKeyCount(bs, s.key, branch);
+      }),
       borderColor: s.color, backgroundColor: s.color, tension:.3, pointRadius:3
     };
   });
-
-  var lastIdx = bfTicketSeasonLastRealBucketIdx(buckets);
-  var lastValues = seriesData.map(function(d){ return lastIdx>=0 ? d[lastIdx] : null; });
-  var keepSet = bfTicketSeasonLabelKeepSet(lastValues);
 
   if(_bfTicketSeasonChart[which]){ _bfTicketSeasonChart[which].destroy(); _bfTicketSeasonChart[which]=null; }
   _bfTicketSeasonChart[which] = new Chart(canvas, {
@@ -8059,11 +8052,8 @@ function bfTicketSeasonRenderChart(which, seasonSessions, buckets){
           }
         },
         datalabels:{
-          align:"top", anchor:"end", font:{ size:10 },
+          anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx); }, offset:4, font:{ size:10 },
           color:function(c){ return c.dataset.borderColor; },
-          display:function(ctx){
-            return ctx.dataIndex===lastIdx && !!keepSet[ctx.datasetIndex];
-          },
           formatter:function(v, ctx){
             if(v==null) return "";
             var total = bucketTotals[ctx.dataIndex];
@@ -8078,13 +8068,14 @@ function bfTicketSeasonRenderChart(which, seasonSessions, buckets){
   });
 }
 
-function bfTicketSeasonSetBranch(which, branch){
-  BF_TICKET_SEASON_BRANCH[which] = branch;
-  bfTicketSeasonRenderBranchTabs(which, branch);
+function bfTicketSeasonSetBranch(branch){
+  BF_TICKET_SEASON_BRANCH = branch;
+  bfTicketSeasonRenderBranchTabs(branch);
   var cur = bfTicketSeasonSessions();
   if(!cur.szn) return;
   var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_TICKET_SEASON_GRAN);
-  bfTicketSeasonRenderChart(which, cur.sessions, buckets);
+  bfTicketSeasonRenderChart("large", cur.sessions, buckets);
+  bfTicketSeasonRenderChart("small", cur.sessions, buckets);
 }
 
 function bfTicketSeasonSetGranularity(gran){
@@ -8110,11 +8101,10 @@ function bfTicketSeasonRender(){
   if(emptyEl) emptyEl.style.display = "none";
   if(bodyEl) bodyEl.style.display = "";
   if(rangeEl) rangeEl.textContent = cur.szn.year+" "+SEASON_TERM_LABEL[cur.szn.term]+"（"+cur.szn.start+" ～ "+cur.szn.end+"）";
+  bfTicketSeasonRenderBranchTabs(BF_TICKET_SEASON_BRANCH);
   var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_TICKET_SEASON_GRAN);
-  ["large","small"].forEach(function(which){
-    bfTicketSeasonRenderBranchTabs(which, BF_TICKET_SEASON_BRANCH[which]);
-    bfTicketSeasonRenderChart(which, cur.sessions, buckets);
-  });
+  bfTicketSeasonRenderChart("large", cur.sessions, buckets);
+  bfTicketSeasonRenderChart("small", cur.sessions, buckets);
 }
 
 function bookfastRenderTicketSection(stored){
