@@ -236,6 +236,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
 .dash-sec-h:hover{background:var(--sf2)}
 .dash-sec-body{padding:0 16px 16px}
 .dash-tbl th,.dash-tbl td{padding:8px 10px;font-size:12px}
+.dash-tbl-compact th,.dash-tbl-compact td{padding:3px 10px}
 .tw table th,.tw table td,.stu-tbl th,.stu-tbl td,.dash-tbl th,.dash-tbl td{border-right:1px solid var(--bd)}
 .dash-season-grid>div,#dash-renewal-tables>div{min-width:0}
 .dash-season-block{margin-bottom:20px}
@@ -6386,6 +6387,18 @@ function cprReportWeeks(){
   var lastWeekStart = new Date(containingStart.getTime() - 14*86400000);
   return { thisWeek:cprWeekBucket(thisWeekStart), lastWeek:cprWeekBucket(lastWeekStart) };
 }
+// 進度落後分析專用週期：週一～週日的一般日曆週（跟約課率分析一致），呈現「上週」與「上上週」的比較
+// （進度落後是看已經結束的完整一週，不是本週，所以兩個 bucket 都比約課率分析的「上週」規則再往前推一週）
+function cprBehindWeeks(){
+  var today = new Date();
+  var base = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  var dow = base.getDay(); // 0=週日...6=週六
+  var offsetToMonday = (dow+6)%7;
+  var thisMonday = new Date(base.getTime() - offsetToMonday*86400000);
+  var lastWeekStart = new Date(thisMonday.getTime() - 7*86400000);
+  var weekBeforeLastStart = new Date(thisMonday.getTime() - 14*86400000);
+  return { thisWeek:cprWeekBucket(lastWeekStart), lastWeek:cprWeekBucket(weekBeforeLastStart) };
+}
 function cprSnapshotLoad(){
   var cfg = permGetConfig();
   return permGetToken(false).then(function(token){
@@ -7213,8 +7226,8 @@ function bookfastRateMergedTable(periodLabel, rangeLabel, sessions, uid){
         var sessionsForRes = groups[res.key] || [];
         ctSessions = ctSessions.concat(sessionsForRes);
         var s = bookfastSummarize(sessionsForRes);
-        courseRowsHtml += "<tr><td>"+branch+"</td>"+
-          (idx===0 ? "<td rowspan='"+resultsForCt.length+"'>"+ct+"</td>" : "")+
+        courseRowsHtml +=
+          (idx===0 ? "<tr><td rowspan='"+resultsForCt.length+"'>"+ct+"</td>" : "<tr>")+
           "<td>"+(res.age||"-")+"</td>"+
           "<td style='text-align:right'>"+num(s.count)+"</td>"+
           "<td style='text-align:right'>"+num(s.capacity)+"</td>"+
@@ -7224,14 +7237,14 @@ function bookfastRateMergedTable(periodLabel, rangeLabel, sessions, uid){
       var ctTotal = bookfastSummarize(ctSessions);
       var ctSharePct = grandTotal.count ? (ctTotal.count/grandTotal.count*100) : null;
       courseRowsHtml += "<tr style='font-weight:600;background:var(--sf2)'>"+
-        "<td>"+branch+"</td><td colspan='2'>"+ct+" 小計</td>"+
+        "<td colspan='2'>"+ct+" 小計</td>"+
         "<td style='text-align:right'>"+num(ctTotal.count)+(ctSharePct!=null?"（"+ctSharePct.toFixed(1)+"%）":"")+"</td>"+
         "<td style='text-align:right'>"+num(ctTotal.capacity)+"</td>"+
         "<td style='text-align:right'>"+num(ctTotal.booked)+"</td>"+
         "<td style='text-align:right'>"+pct(ctTotal.avgBook)+"</td></tr>";
     });
     courseRowsHtml += "<tr style='font-weight:700;background:var(--sf2)'>"+
-      "<td>"+branch+"</td><td colspan='2'>合計</td>"+
+      "<td colspan='2'>合計</td>"+
       "<td style='text-align:right'>"+num(grandTotal.count)+"</td>"+
       "<td style='text-align:right'>"+num(grandTotal.capacity)+"</td>"+
       "<td style='text-align:right'>"+num(grandTotal.booked)+"</td>"+
@@ -7240,15 +7253,15 @@ function bookfastRateMergedTable(periodLabel, rangeLabel, sessions, uid){
     var noncourseResults = BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.group==="noncourse"; });
     var noncourseRowsHtml = noncourseResults.map(function(res){
       var s = bookfastSummarize(groups[res.key] || []);
-      return "<tr><td>"+branch+"</td><td>"+res.classType+"</td><td>"+(res.age||"-")+"</td>"+
+      return "<tr><td>"+res.classType+"</td><td>"+(res.age||"-")+"</td>"+
         "<td style='text-align:right'>"+num(s.count)+"</td>"+
         "<td style='text-align:right'>"+num(s.capacity)+"</td>"+
         "<td style='text-align:right'>"+num(s.booked)+"</td>"+
         "<td style='text-align:right'>"+pct(s.avgBook)+"</td></tr>";
     }).join("");
 
-    return "<tr style='font-weight:700'><td colspan='7' style='padding-top:10px'>課程</td></tr>"+courseRowsHtml+
-      "<tr style='font-weight:700'><td colspan='7' style='padding-top:10px'>非課程</td></tr>"+noncourseRowsHtml;
+    return "<tr style='font-weight:700'><td colspan='6' style='padding-top:10px'>課程</td></tr>"+courseRowsHtml+
+      "<tr style='font-weight:700'><td colspan='6' style='padding-top:10px'>非課程</td></tr>"+noncourseRowsHtml;
   }
   var branches = ["西屯","北屯","合計"];
   var tabsHtml = branches.map(function(b, i){
@@ -7256,7 +7269,7 @@ function bookfastRateMergedTable(periodLabel, rangeLabel, sessions, uid){
   }).join("");
   var panelsHtml = branches.map(function(b, i){
     return "<div class=\"bf-rate-panel-"+uid+"\" data-branch=\""+b+"\""+(i===0?"":" style='display:none'")+">"+
-      "<div class='tw dash-tbl'><table><thead><tr><th>館別</th><th>課別</th><th>類別</th>"+
+      "<div class='tw dash-tbl dash-tbl-compact'><table><thead><tr><th>課別</th><th>類別</th>"+
       "<th style='text-align:right'>堂數</th><th style='text-align:right'>開課名額</th><th style='text-align:right'>預約人數</th>"+
       "<th style='text-align:right'>平均約課率</th></tr></thead><tbody>"+rowsForBranch(b)+"</tbody></table></div>"+
       "</div>";
@@ -8325,7 +8338,7 @@ function dashLoadCpr(token){
 function dashLoadCprSection(token){
   return dashLoadCpr(token).then(function(results){
     return cprSnapshotLoad().then(function(snapshots){
-      var weeks = cprReportWeeks();
+      var weeks = cprBehindWeeks();
       var snapshotData = {};
       results.forEach(function(rec){
         rec.cats.forEach(function(c){
@@ -8347,7 +8360,7 @@ function dashRenderCpr(results, lastWeekMap, weeks){
   tablesEl.innerHTML = "";
   var metaDiv = document.createElement("div");
   metaDiv.style.cssText = "font-size:11px;color:var(--tx3);margin-bottom:10px";
-  metaDiv.textContent = "本週："+cprWeekLabel(weeks.thisWeek)+"　上週："+cprWeekLabel(weeks.lastWeek);
+  metaDiv.textContent = "上週："+cprWeekLabel(weeks.thisWeek)+"　上上週："+cprWeekLabel(weeks.lastWeek);
   tablesEl.appendChild(metaDiv);
   var grid = document.createElement("div");
   grid.className = "dash-season-grid";
@@ -8384,7 +8397,7 @@ function dashRenderCprTable(rec, lastWeekMap){
   var wrap = document.createElement("div");
   wrap.innerHTML =
     "<div class='tw dash-tbl'><table><thead><tr><th>"+rec.branch+"</th><th style='text-align:right'>學員數</th>"+
-    "<th style='text-align:right'>進度落後學員數</th><th style='text-align:right'>進度落後率</th><th style='text-align:right'>與上週比較</th></tr></thead>"+
+    "<th style='text-align:right'>進度落後學員數</th><th style='text-align:right'>進度落後率</th><th style='text-align:right'>與上上週比較</th></tr></thead>"+
     "<tbody>"+(body || "<tr><td colspan='5' style='color:var(--rd)'>沒有讀到資料</td></tr>")+"</tbody></table></div>"+
     "<div style='font-size:11px;color:var(--tx3);margin-top:6px'>"+dashSourceLine(rec)+"</div>";
   return wrap;
