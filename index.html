@@ -243,6 +243,8 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
 .dash-season-h{font-size:12px;font-weight:600;color:var(--tx3);margin-bottom:8px;padding-left:2px}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
 
 <style id="msal-style">
 #msal-login-screen{display:none;position:fixed;inset:0;background:linear-gradient(135deg,#0F2F6B 0%,#1A5FBA 60%,#0F7560 100%);z-index:9999;align-items:center;justify-content:center;flex-direction:column}
@@ -916,7 +918,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       </details>
     </div>
   </details>
-  <details class="dash-sec">
+  <details class="dash-sec" id="dash-sec-rate" ontoggle="if(this.open && typeof bfSeasonRender==='function') bfSeasonRender()">
     <summary class="dash-sec-h">約課率分析</summary>
     <div class="dash-sec-body">
       <div class="al al-tl" style="margin-bottom:12px">
@@ -924,7 +926,26 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
         <span>依課程名稱關鍵字分類「課程／非課程」及各班別，固定顯示上週（週一～週日），月檢視可用下方按鈕切換任一歷史月份（含本月），並列出各館別的堂數、開課名額、預約人數與整體平均約課率。若有課程名稱還沒設定分類規則，會列在下方「待分類課程名稱」（不受統計區間影響，列出全部累積資料），請洽有帳號管理權限的同仁至右上角「課程分類設定」新增規則。</span>
       </div>
       <div id="bf-rate-table" style="margin-top:14px"></div>
-      <div id="bf-season-section" style="margin-top:20px"></div>
+      <div id="bf-season-section" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--bd)">
+        <div style="font-size:14px;font-weight:600;margin-bottom:2px">整季分析<span id="bf-season-range-label" style="font-size:12px;font-weight:400;color:var(--tx3);margin-left:8px"></span></div>
+        <div id="bf-season-empty" style="display:none;color:#bfbfbf;font-size:13px;padding:16px 0"></div>
+        <div id="bf-season-body">
+          <div style="display:flex;gap:6px;margin:10px 0 16px">
+            <button class="btn bp sm" id="bf-season-gran-week" onclick="bfSeasonSetGranularity('week')">週分析</button>
+            <button class="btn bs sm" id="bf-season-gran-month" onclick="bfSeasonSetGranularity('month')">月分析</button>
+          </div>
+          <div style="margin-bottom:28px">
+            <div style="font-size:13px;font-weight:600;margin-bottom:6px">約課率</div>
+            <div style="display:flex;gap:6px;margin-bottom:8px" id="bf-season-rate-branch-tabs"></div>
+            <div style="position:relative;height:320px"><canvas id="bf-season-rate-chart"></canvas></div>
+          </div>
+          <div>
+            <div style="font-size:13px;font-weight:600;margin-bottom:6px">堂數</div>
+            <div style="display:flex;gap:6px;margin-bottom:8px" id="bf-season-count-branch-tabs"></div>
+            <div style="position:relative;height:320px"><canvas id="bf-season-count-chart"></canvas></div>
+          </div>
+        </div>
+      </div>
       <details style="margin-top:14px">
         <summary style="cursor:pointer;font-size:12px;color:var(--tx3);margin-bottom:8px">展開「待分類課程名稱」清單</summary>
         <div id="bf-unclassified-list"></div>
@@ -7214,6 +7235,205 @@ function bookfastRateMergedTable(periodLabel, rangeLabel, sessions, uid){
   }).join("");
   return "<div style='font-size:12px;color:var(--tx3);margin:10px 0 4px'>"+periodLabel+"（"+rangeLabel+"）</div>"+
     "<div style='display:flex;gap:6px;margin-bottom:8px'>"+tabsHtml+"</div>"+panelsHtml;
+}
+
+// ── 約課率分析：整季分析（折線圖） ───────────────────────────────────
+var BF_SEASON_GRAN = "week"; // "week" | "month"
+var BF_SEASON_RATE_BRANCH = "合計";
+var BF_SEASON_COUNT_BRANCH = "合計";
+var _bfSeasonRateChart = null, _bfSeasonCountChart = null;
+
+var BF_SEASON_RATE_SERIES = [
+  { classType:"正式班",   color:"#3370C4" },
+  { classType:"體驗班",   color:"#3F8600" },
+  { classType:"補課專班", color:"#C05E00" },
+  { classType:"自游時光", color:"#722ED1" },
+  { classType:"水上樂園", color:"#08979C" }
+];
+var BF_SEASON_COUNT_SERIES = [
+  { classType:"正式班",   color:"#3370C4" },
+  { classType:"體驗班",   color:"#3F8600" },
+  { classType:"補課專班", color:"#C05E00" }
+];
+
+function bfSeasonBuildBuckets(seasonStart, seasonEnd, gran){
+  var buckets = [];
+  if(gran === "week"){
+    var dow = seasonStart.getDay();
+    var offsetToMonday = (dow+6)%7;
+    var cur = new Date(seasonStart.getTime() - offsetToMonday*86400000);
+    while(cur.getTime() <= seasonEnd.getTime()){
+      var wkEndRaw = new Date(cur.getTime() + 6*86400000);
+      var wkEnd = wkEndRaw.getTime() < seasonEnd.getTime() ? wkEndRaw : seasonEnd;
+      var wkStartStr = bookfastDateToStr(cur), wkEndStr = bookfastDateToStr(wkEnd);
+      buckets.push({
+        label: (cur.getMonth()+1)+"/"+cur.getDate()+" ～ "+(wkEnd.getMonth()+1)+"/"+wkEnd.getDate(),
+        start: wkStartStr, end: wkEndStr
+      });
+      cur = new Date(cur.getTime() + 7*86400000);
+    }
+  } else {
+    var cur2 = new Date(seasonStart.getFullYear(), seasonStart.getMonth(), 1);
+    var endCap = new Date(seasonEnd.getFullYear(), seasonEnd.getMonth(), 1);
+    while(cur2.getTime() <= endCap.getTime()){
+      var mStart = cur2.getTime() > seasonStart.getTime() ? cur2 : seasonStart;
+      var mEndRaw = new Date(cur2.getFullYear(), cur2.getMonth()+1, 0);
+      var mEnd = mEndRaw.getTime() < seasonEnd.getTime() ? mEndRaw : seasonEnd;
+      buckets.push({
+        label: (cur2.getMonth()+1)+"月",
+        start: bookfastDateToStr(mStart), end: bookfastDateToStr(mEnd)
+      });
+      cur2 = new Date(cur2.getFullYear(), cur2.getMonth()+1, 1);
+    }
+  }
+  return buckets;
+}
+
+function bfSeasonClassTypeStats(sessions, classType, branch){
+  var sum=0, n=0, count=0;
+  sessions.forEach(function(r){
+    var res = bookfastClassifyCourse(r.courseName);
+    if(!res || res.classType !== classType) return;
+    if(branch !== "合計" && r.branch !== branch) return;
+    count++;
+    if(r.bookRate != null){ sum += r.bookRate; n++; }
+  });
+  return { avgRate: n ? (sum/n) : null, count: count };
+}
+
+function bfSeasonRenderBranchTabs(which, activeBranch){
+  var el = document.getElementById("bf-season-"+which+"-branch-tabs");
+  if(!el) return;
+  var branches = ["西屯","北屯","合計"];
+  el.innerHTML = branches.map(function(b){
+    return "<button class=\"btn "+(b===activeBranch?"bp":"bs")+" sm\" onclick=\"bfSeasonSetBranch('"+which+"','"+b+"')\">"+b+"</button>";
+  }).join("");
+}
+
+function bfSeasonCurrentSeasonSessions(){
+  var szn = seasonComputeCurrent(new Date());
+  if(!szn) return { szn:null, sessions:[] };
+  var allSessions = Object.keys(BOOKFAST_DATA.sessions||{}).map(function(k){ return BOOKFAST_DATA.sessions[k]; });
+  var sessions = allSessions.filter(function(r){ return r.date && r.date>=szn.start && r.date<=szn.end; });
+  return { szn:szn, sessions:sessions };
+}
+
+function bfSeasonRenderRateChart(seasonSessions, buckets){
+  var canvas = document.getElementById("bf-season-rate-chart");
+  if(!canvas || typeof Chart === "undefined") return;
+  var datasets = BF_SEASON_RATE_SERIES.map(function(s){
+    return {
+      label: s.classType,
+      data: buckets.map(function(b){
+        var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+        var st = bfSeasonClassTypeStats(bs, s.classType, BF_SEASON_RATE_BRANCH);
+        return st.avgRate==null ? null : Math.round(st.avgRate*10)/10;
+      }),
+      borderColor: s.color, backgroundColor: s.color, tension:.3, spanGaps:true, pointRadius:3
+    };
+  });
+  if(_bfSeasonRateChart){ _bfSeasonRateChart.destroy(); _bfSeasonRateChart=null; }
+  _bfSeasonRateChart = new Chart(canvas, {
+    type:"line",
+    data:{ labels: buckets.map(function(b){ return b.label; }), datasets: datasets },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      scales:{ y:{ ticks:{ callback:function(v){ return v+"%"; } } } },
+      plugins:{
+        legend:{ position:"bottom" },
+        datalabels:{
+          align:"top", anchor:"end", font:{ size:10 },
+          color:function(c){ return c.dataset.borderColor; },
+          formatter:function(v){ return v==null ? "" : v+"%"; }
+        },
+        title:{ display:true, text:(BF_SEASON_GRAN==="week"?"週趨勢":"月趨勢")+"｜"+BF_SEASON_RATE_BRANCH+"館 約課率" }
+      }
+    },
+    plugins: (typeof ChartDataLabels!=="undefined") ? [ChartDataLabels] : []
+  });
+}
+
+function bfSeasonRenderCountChart(seasonSessions, buckets){
+  var canvas = document.getElementById("bf-season-count-chart");
+  if(!canvas || typeof Chart === "undefined") return;
+  var bucketTotals = buckets.map(function(b){
+    var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+    var total = 0;
+    BF_SEASON_COUNT_SERIES.forEach(function(s){ total += bfSeasonClassTypeStats(bs, s.classType, BF_SEASON_COUNT_BRANCH).count; });
+    return total;
+  });
+  var datasets = BF_SEASON_COUNT_SERIES.map(function(s){
+    return {
+      label: s.classType,
+      data: buckets.map(function(b){
+        var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+        return bfSeasonClassTypeStats(bs, s.classType, BF_SEASON_COUNT_BRANCH).count;
+      }),
+      borderColor: s.color, backgroundColor: s.color, tension:.3, pointRadius:3
+    };
+  });
+  if(_bfSeasonCountChart){ _bfSeasonCountChart.destroy(); _bfSeasonCountChart=null; }
+  _bfSeasonCountChart = new Chart(canvas, {
+    type:"line",
+    data:{ labels: buckets.map(function(b){ return b.label; }), datasets: datasets },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{
+        legend:{ position:"bottom" },
+        datalabels:{
+          align:"top", anchor:"end", font:{ size:10 },
+          color:function(c){ return c.dataset.borderColor; },
+          formatter:function(v, ctx){
+            var total = bucketTotals[ctx.dataIndex];
+            var pct = total>0 ? (v/total*100) : 0;
+            return v+" ("+pct.toFixed(0)+"%)";
+          }
+        },
+        title:{ display:true, text:(BF_SEASON_GRAN==="week"?"週趨勢":"月趨勢")+"｜"+BF_SEASON_COUNT_BRANCH+"館 堂數" }
+      }
+    },
+    plugins: (typeof ChartDataLabels!=="undefined") ? [ChartDataLabels] : []
+  });
+}
+
+function bfSeasonSetBranch(which, branch){
+  if(which==="rate") BF_SEASON_RATE_BRANCH = branch; else BF_SEASON_COUNT_BRANCH = branch;
+  bfSeasonRenderBranchTabs(which, branch);
+  var cur = bfSeasonCurrentSeasonSessions();
+  if(!cur.szn) return;
+  var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_SEASON_GRAN);
+  if(which==="rate") bfSeasonRenderRateChart(cur.sessions, buckets);
+  else bfSeasonRenderCountChart(cur.sessions, buckets);
+}
+
+function bfSeasonSetGranularity(gran){
+  BF_SEASON_GRAN = gran;
+  var weekBtn = document.getElementById("bf-season-gran-week"), monthBtn = document.getElementById("bf-season-gran-month");
+  if(weekBtn) weekBtn.className = "btn "+(gran==="week"?"bp":"bs")+" sm";
+  if(monthBtn) monthBtn.className = "btn "+(gran==="month"?"bp":"bs")+" sm";
+  bfSeasonRender();
+}
+
+function bfSeasonRender(){
+  var rangeEl = document.getElementById("bf-season-range-label");
+  var emptyEl = document.getElementById("bf-season-empty");
+  var bodyEl = document.getElementById("bf-season-body");
+  var cur = bfSeasonCurrentSeasonSessions();
+  if(!cur.szn){
+    if(rangeEl) rangeEl.textContent = "";
+    if(emptyEl){ emptyEl.style.display = ""; emptyEl.textContent = "目前日期不在任何已設定的學期區間內，請先至「學期行事曆」設定本學期起訖日期"; }
+    if(bodyEl) bodyEl.style.display = "none";
+    return;
+  }
+  if(emptyEl) emptyEl.style.display = "none";
+  if(bodyEl) bodyEl.style.display = "";
+  if(rangeEl) rangeEl.textContent = cur.szn.year+" "+SEASON_TERM_LABEL[cur.szn.term]+"（"+cur.szn.start+" ～ "+cur.szn.end+"）";
+
+  bfSeasonRenderBranchTabs("rate", BF_SEASON_RATE_BRANCH);
+  bfSeasonRenderBranchTabs("count", BF_SEASON_COUNT_BRANCH);
+  var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_SEASON_GRAN);
+  bfSeasonRenderRateChart(cur.sessions, buckets);
+  bfSeasonRenderCountChart(cur.sessions, buckets);
 }
 
 function bookfastRenderRateSection(stored){
