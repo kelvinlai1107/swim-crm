@@ -927,7 +927,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       </div>
       <div id="bf-rate-table" style="margin-top:14px"></div>
       <div id="bf-season-section" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--bd)">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px;flex-wrap:wrap;gap:8px"><div style="font-size:14px;font-weight:600">整季分析<span id="bf-season-range-label" style="font-size:12px;font-weight:400;color:var(--tx3);margin-left:8px"></span></div><select id="bf-season-select" class="fse" style="width:170px;height:28px;font-size:12px" onchange="bfSeasonSelectChange(this)"></select></div>
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:2px"><div style="font-size:14px;font-weight:600">整季分析</div><select id="bf-season-select" class="fse" style="width:170px;height:28px;font-size:12px" onchange="bfSeasonSelectChange(this)"></select><span id="bf-season-range-label" style="font-size:12px;font-weight:400;color:var(--tx3)"></span></div>
         <div id="bf-season-empty" style="display:none;color:#bfbfbf;font-size:13px;padding:16px 0"></div>
         <div id="bf-season-body">
           <div style="display:flex;gap:6px;margin:10px 0 16px">
@@ -961,9 +961,10 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       </div>
       <div id="bf-ticket-table" style="margin-top:14px"></div>
       <div id="bf-ticket-season-section" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--bd)">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px;flex-wrap:wrap;gap:8px">
-          <div style="font-size:14px;font-weight:600">整季分析<span id="bf-ticket-season-range-label" style="font-size:12px;font-weight:400;color:var(--tx3);margin-left:8px"></span></div>
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:2px">
+          <div style="font-size:14px;font-weight:600">整季分析</div>
           <select id="bf-ticket-season-select" class="fse" style="width:170px;height:28px;font-size:12px" onchange="bfSeasonSelectChange(this)"></select>
+          <span id="bf-ticket-season-range-label" style="font-size:12px;font-weight:400;color:var(--tx3)"></span>
         </div>
         <div id="bf-ticket-season-empty" style="display:none;color:#bfbfbf;font-size:13px;padding:16px 0"></div>
         <div id="bf-ticket-season-body">
@@ -972,7 +973,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
             <button class="btn bs sm" id="bf-ticket-season-gran-month" onclick="bfTicketSeasonSetGranularity('month')">月分析</button>
           </div>
           <div style="display:flex;gap:6px;margin-bottom:16px" id="bf-ticket-season-branch-tabs"></div>
-          <div style="margin-bottom:28px">
+          <div style="margin-bottom:4px">
             <div style="font-size:13px;font-weight:600;margin-bottom:6px">票券張數－課程券／單次券</div>
             <div style="position:relative;height:320px"><canvas id="bf-ticket-season-large-chart"></canvas></div>
           </div>
