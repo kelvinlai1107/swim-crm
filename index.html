@@ -7126,18 +7126,57 @@ function bookfastRateMergedTable(periodLabel, rangeLabel, sessions, uid){
   }
   function rowsForBranch(branch){
     var groups = bookfastClassifiedGroups(branchSessions(branch));
-    function rowHtml(res){
+    var courseResults = BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.group==="course"; });
+    var classTypes = [];
+    courseResults.forEach(function(r){ if(classTypes.indexOf(r.classType)===-1) classTypes.push(r.classType); });
+    var allCourseSessions = [];
+    courseResults.forEach(function(r){ allCourseSessions = allCourseSessions.concat(groups[r.key]||[]); });
+    var grandTotal = bookfastSummarize(allCourseSessions);
+
+    var courseRowsHtml = "";
+    classTypes.forEach(function(ct){
+      var resultsForCt = courseResults.filter(function(r){ return r.classType===ct; });
+      var ctSessions = [];
+      resultsForCt.forEach(function(res, idx){
+        var sessionsForRes = groups[res.key] || [];
+        ctSessions = ctSessions.concat(sessionsForRes);
+        var s = bookfastSummarize(sessionsForRes);
+        courseRowsHtml += "<tr><td>"+branch+"</td>"+
+          (idx===0 ? "<td rowspan='"+resultsForCt.length+"'>"+ct+"</td>" : "")+
+          "<td>"+(res.age||"-")+"</td>"+
+          "<td style='text-align:right'>"+num(s.count)+"</td>"+
+          "<td style='text-align:right'>"+num(s.capacity)+"</td>"+
+          "<td style='text-align:right'>"+num(s.booked)+"</td>"+
+          "<td style='text-align:right'>"+pct(s.avgBook)+"</td></tr>";
+      });
+      var ctTotal = bookfastSummarize(ctSessions);
+      var ctSharePct = grandTotal.count ? (ctTotal.count/grandTotal.count*100) : null;
+      courseRowsHtml += "<tr style='font-weight:600;background:rgba(127,127,127,.06)'>"+
+        "<td>"+branch+"</td><td colspan='2'>"+ct+" 小計</td>"+
+        "<td style='text-align:right'>"+num(ctTotal.count)+(ctSharePct!=null?"（"+ctSharePct.toFixed(1)+"%）":"")+"</td>"+
+        "<td style='text-align:right'>"+num(ctTotal.capacity)+"</td>"+
+        "<td style='text-align:right'>"+num(ctTotal.booked)+"</td>"+
+        "<td style='text-align:right'>"+pct(ctTotal.avgBook)+"</td></tr>";
+    });
+    courseRowsHtml += "<tr style='font-weight:700'>"+
+      "<td>"+branch+"</td><td colspan='2'>合計</td>"+
+      "<td style='text-align:right'>"+num(grandTotal.count)+"</td>"+
+      "<td style='text-align:right'>"+num(grandTotal.capacity)+"</td>"+
+      "<td style='text-align:right'>"+num(grandTotal.booked)+"</td>"+
+      "<td style='text-align:right'>"+pct(grandTotal.avgBook)+"</td></tr>";
+
+    var noncourseResults = BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.group==="noncourse"; });
+    var noncourseRowsHtml = noncourseResults.map(function(res){
       var s = bookfastSummarize(groups[res.key] || []);
       return "<tr><td>"+branch+"</td><td>"+res.classType+"</td><td>"+(res.age||"-")+"</td>"+
         "<td style='text-align:right'>"+num(s.count)+"</td>"+
         "<td style='text-align:right'>"+num(s.capacity)+"</td>"+
         "<td style='text-align:right'>"+num(s.booked)+"</td>"+
         "<td style='text-align:right'>"+pct(s.avgBook)+"</td></tr>";
-    }
-    var courseRows = BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.group==="course"; }).map(rowHtml).join("");
-    var noncourseRows = BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.group==="noncourse"; }).map(rowHtml).join("");
-    return "<tr style='font-weight:700'><td colspan='7' style='padding-top:10px'>課程</td></tr>"+courseRows+
-      "<tr style='font-weight:700'><td colspan='7' style='padding-top:10px'>非課程</td></tr>"+noncourseRows;
+    }).join("");
+
+    return "<tr style='font-weight:700'><td colspan='7' style='padding-top:10px'>課程</td></tr>"+courseRowsHtml+
+      "<tr style='font-weight:700'><td colspan='7' style='padding-top:10px'>非課程</td></tr>"+noncourseRowsHtml;
   }
   var branches = ["西屯","北屯","合計"];
   var tabsHtml = branches.map(function(b, i){
@@ -7165,19 +7204,31 @@ function bookfastRateHistoryTable(allSessions){
   var months = Object.keys(byMonth).sort().reverse();
   function pct(v){ return v==null?"-":v.toFixed(1)+"%"; }
   function num(v){ return v==null?"-":v.toLocaleString("zh-TW"); }
-  var rows = months.map(function(mk){
+  function monthRangeLabel(mk){
+    var parts = mk.split("-");
+    var y = parseInt(parts[0],10), m = parseInt(parts[1],10);
+    var lastDay = new Date(y, m, 0).getDate();
+    return mk+"-01 ～ "+mk+"-"+(lastDay<10?"0"+lastDay:String(lastDay));
+  }
+  var rows = months.map(function(mk, idx){
     var ms = byMonth[mk];
     var s = bookfastSummarize(ms);
     var byResult = bookfastRateStats(ms);
-    return "<tr><td>"+mk+"</td>"+
+    var detailId = "bf-rate-hist-detail-"+idx;
+    return "<tr style='cursor:pointer' onclick=\"var d=document.getElementById('"+detailId+"');d.style.display=(d.style.display==='table-row'?'none':'table-row');\">"+
+      "<td>"+mk+"</td>"+
       "<td style='text-align:right'>"+num(s.count)+"</td>"+
       "<td style='text-align:right'>"+num(s.capacity)+"</td>"+
       "<td style='text-align:right'>"+num(s.booked)+"</td>"+
       "<td style='text-align:right'>"+pct(s.avgBook)+"</td>"+
       "<td style='text-align:right'>"+pct(bookfastGroupAverage(byResult,"course","合計"))+"</td>"+
-      "<td style='text-align:right'>"+pct(bookfastGroupAverage(byResult,"noncourse","合計"))+"</td></tr>";
+      "<td style='text-align:right'>"+pct(bookfastGroupAverage(byResult,"noncourse","合計"))+"</td></tr>"+
+      "<tr id='"+detailId+"' style='display:none'><td colspan='7' style='padding:8px 0 12px'>"+
+      bookfastRateMergedTable(mk, monthRangeLabel(mk), ms, "hist"+idx)+
+      "</td></tr>";
   }).join("");
-  return "<div class='tw dash-tbl' style='margin-bottom:10px'><table><thead><tr><th>月份</th>"+
+  return "<div style='font-size:11px;color:var(--tx3);margin-bottom:6px'>點擊任一月份可展開查看該月完整約課率分析（含館別標籤切換、課別小計與合計）</div>"+
+    "<div class='tw dash-tbl' style='margin-bottom:10px'><table><thead><tr><th>月份</th>"+
     "<th style='text-align:right'>堂數</th><th style='text-align:right'>開課名額</th><th style='text-align:right'>預約人數</th><th style='text-align:right'>平均約課率</th>"+
     "<th style='text-align:right'>課程平均約課率(合計)</th><th style='text-align:right'>非課程平均約課率(合計)</th></tr></thead><tbody>"+
     (rows || "<tr><td colspan='7' style='color:var(--tx3)'>目前沒有紀錄</td></tr>")+
