@@ -927,7 +927,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       </div>
       <div id="bf-rate-table" style="margin-top:14px"></div>
       <div id="bf-season-section" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--bd)">
-        <div style="font-size:14px;font-weight:600;margin-bottom:2px">整季分析<span id="bf-season-range-label" style="font-size:12px;font-weight:400;color:var(--tx3);margin-left:8px"></span></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px;flex-wrap:wrap;gap:8px"><div style="font-size:14px;font-weight:600">整季分析<span id="bf-season-range-label" style="font-size:12px;font-weight:400;color:var(--tx3);margin-left:8px"></span></div><select id="bf-season-select" class="fse" style="width:170px;height:28px;font-size:12px" onchange="bfSeasonSelectChange(this)"></select></div>
         <div id="bf-season-empty" style="display:none;color:#bfbfbf;font-size:13px;padding:16px 0"></div>
         <div id="bf-season-body">
           <div style="display:flex;gap:6px;margin:10px 0 16px">
@@ -952,7 +952,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       </details>
     </div>
   </details>
-  <details class="dash-sec">
+  <details class="dash-sec" id="dash-sec-ticket" ontoggle="if(this.open && typeof bfTicketSeasonRender==='function') bfTicketSeasonRender()">
     <summary class="dash-sec-h">體驗班票券分析</summary>
     <div class="dash-sec-body">
       <div class="al al-tl" style="margin-bottom:12px">
@@ -960,6 +960,24 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
         <span>依課程使用的票券種類（體驗券/課程券/單次券/補課券/其他券）統計使用堂數。固定顯示上週（週一～週日），月檢視可用下方按鈕切換任一歷史月份（含本月）。</span>
       </div>
       <div id="bf-ticket-table" style="margin-top:14px"></div>
+      <div id="bf-ticket-season-section" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--bd)">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px;flex-wrap:wrap;gap:8px">
+          <div style="font-size:14px;font-weight:600">整季分析<span id="bf-ticket-season-range-label" style="font-size:12px;font-weight:400;color:var(--tx3);margin-left:8px"></span></div>
+          <select id="bf-ticket-season-select" class="fse" style="width:170px;height:28px;font-size:12px" onchange="bfSeasonSelectChange(this)"></select>
+        </div>
+        <div id="bf-ticket-season-empty" style="display:none;color:#bfbfbf;font-size:13px;padding:16px 0"></div>
+        <div id="bf-ticket-season-body">
+          <div style="display:flex;gap:6px;margin:10px 0 16px">
+            <button class="btn bp sm" id="bf-ticket-season-gran-week" onclick="bfTicketSeasonSetGranularity('week')">週分析</button>
+            <button class="btn bs sm" id="bf-ticket-season-gran-month" onclick="bfTicketSeasonSetGranularity('month')">月分析</button>
+          </div>
+          <div>
+            <div style="font-size:13px;font-weight:600;margin-bottom:6px">票券張數</div>
+            <div style="display:flex;gap:6px;margin-bottom:8px" id="bf-ticket-season-branch-tabs"></div>
+            <div style="position:relative;height:320px"><canvas id="bf-ticket-season-chart"></canvas></div>
+          </div>
+        </div>
+      </div>
     </div>
   </details>
   <div id="dash-err" style="color:var(--rd);font-size:13px;margin-top:12px;white-space:pre-wrap"></div>
@@ -6865,27 +6883,29 @@ function bfAllMonthKeysDesc(allSessions){
 }
 function bfMonthSwitch(prefix, mk){
   var tabs = document.querySelectorAll(".bf-month-tab-"+prefix);
-  for(var i=0;i<tabs.length;i++){
-    if(tabs[i].getAttribute("data-mk")===mk){ tabs[i].className = "btn bp sm bf-month-tab-"+prefix; }
-    else { tabs[i].className = "btn bs sm bf-month-tab-"+prefix; }
-  }
   var panels = document.querySelectorAll(".bf-month-panel-"+prefix);
-  for(var j=0;j<panels.length;j++){
-    panels[j].style.display = (panels[j].getAttribute("data-mk")===mk) ? "" : "none";
+  var clickedPanel = null;
+  for(var j=0;j<panels.length;j++){ if(panels[j].getAttribute("data-mk")===mk){ clickedPanel = panels[j]; } }
+  var wasOpen = clickedPanel && clickedPanel.style.display !== "none";
+  for(var j2=0;j2<panels.length;j2++){ panels[j2].style.display = "none"; }
+  for(var i=0;i<tabs.length;i++){ tabs[i].className = "btn bs sm bf-month-tab-"+prefix; }
+  if(!wasOpen && clickedPanel){
+    clickedPanel.style.display = "";
+    for(var i2=0;i2<tabs.length;i2++){
+      if(tabs[i2].getAttribute("data-mk")===mk){ tabs[i2].className = "btn bp sm bf-month-tab-"+prefix; }
+    }
   }
 }
 function bfMonthSwitcherHtml(prefix, months, curMk, renderFn){
   var tabsHtml = months.map(function(mk){
-    var active = (mk===curMk);
-    var label = active ? "本月" : mk;
-    return "<button class=\"btn "+(active?"bp":"bs")+" sm bf-month-tab-"+prefix+"\" data-mk=\""+mk+"\" onclick=\"bfMonthSwitch(\'"+prefix+"\',\'"+mk+"\')\">"+label+"</button>";
+    var label = (mk===curMk) ? "本月" : mk;
+    return "<button class=\"btn bs sm bf-month-tab-"+prefix+"\" data-mk=\""+mk+"\" onclick=\"bfMonthSwitch('"+prefix+"','"+mk+"')\">"+label+"</button>";
   }).join("");
   var panelsHtml = months.map(function(mk){
-    var active = (mk===curMk);
-    return "<div class=\"bf-month-panel-"+prefix+"\" data-mk=\""+mk+"\""+(active?"":" style=\'display:none\'")+">"+renderFn(mk)+"</div>";
+    return "<div class=\"bf-month-panel-"+prefix+"\" data-mk=\""+mk+"\" style='display:none'>"+renderFn(mk)+"</div>";
   }).join("");
-  return "<div style=\'font-size:12px;color:var(--tx3);margin:14px 0 6px\'>月檢視（可切換月份）</div>"+
-    "<div style=\'display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap\'>"+tabsHtml+"</div>"+panelsHtml;
+  return "<div style='font-size:12px;color:var(--tx3);margin:14px 0 6px'>月檢視（點選月份展開，再點一次可收合）</div>"+
+    "<div style='display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap'>"+tabsHtml+"</div>"+panelsHtml;
 }
 
 function bfUploadModalOpen(){
@@ -7259,6 +7279,52 @@ var BF_SEASON_COUNT_SERIES = [
   { classType:"補課專班", color:"#C05E00" }
 ];
 
+// 整季分析要分析哪一季（seasonEntryCode，如 "2026S2"）：約課率分析、體驗班票券分析共用同一個選擇
+var BF_SEASON_SELECTED = null;
+
+function bfSeasonResolveSelectedEntry(){
+  var sorted = (SEASON_CALENDAR||[]).slice().sort(function(a,b){ return new Date(b.start)-new Date(a.start); });
+  if(!sorted.length) return null;
+  if(BF_SEASON_SELECTED){
+    var found = sorted.filter(function(e){ return seasonEntryCode(e)===BF_SEASON_SELECTED; })[0];
+    if(found) return found;
+  }
+  var cur = seasonComputeCurrent(new Date());
+  if(cur && sorted.some(function(e){ return seasonEntryCode(e)===seasonEntryCode(cur); })) return cur;
+  return sorted[0];
+}
+
+function bfSeasonPopulateSelect(selectId){
+  var sel = document.getElementById(selectId);
+  if(!sel) return;
+  var sorted = (SEASON_CALENDAR||[]).slice().sort(function(a,b){ return new Date(b.start)-new Date(a.start); });
+  if(!sorted.length){
+    sel.innerHTML = "<option value=''>（尚未設定學期行事曆）</option>";
+    sel.disabled = true;
+    return;
+  }
+  sel.disabled = false;
+  var resolved = bfSeasonResolveSelectedEntry();
+  if(resolved) BF_SEASON_SELECTED = seasonEntryCode(resolved);
+  var curEntry = seasonComputeCurrent(new Date());
+  var curCode = curEntry ? seasonEntryCode(curEntry) : null;
+  sel.innerHTML = sorted.map(function(e){
+    var code = seasonEntryCode(e);
+    var label = e.year+" "+SEASON_TERM_LABEL[e.term]+(code===curCode?"（本學期）":"");
+    return "<option value='"+code+"'"+(code===BF_SEASON_SELECTED?" selected":"")+">"+label+"</option>";
+  }).join("");
+}
+
+function bfSeasonSelectChange(el){
+  BF_SEASON_SELECTED = el.value;
+  ["bf-season-select","bf-ticket-season-select"].forEach(function(id){
+    var other = document.getElementById(id);
+    if(other && other!==el) other.value = BF_SEASON_SELECTED;
+  });
+  if(typeof bfSeasonRender === "function") bfSeasonRender();
+  if(typeof bfTicketSeasonRender === "function") bfTicketSeasonRender();
+}
+
 function bfSeasonBuildBuckets(seasonStart, seasonEnd, gran){
   var buckets = [];
   if(gran === "week"){
@@ -7315,7 +7381,7 @@ function bfSeasonRenderBranchTabs(which, activeBranch){
 }
 
 function bfSeasonCurrentSeasonSessions(){
-  var szn = seasonComputeCurrent(new Date());
+  var szn = bfSeasonResolveSelectedEntry();
   if(!szn) return { szn:null, sessions:[] };
   var allSessions = Object.keys(BOOKFAST_DATA.sessions||{}).map(function(k){ return BOOKFAST_DATA.sessions[k]; });
   var sessions = allSessions.filter(function(r){ return r.date && r.date>=szn.start && r.date<=szn.end; });
@@ -7419,6 +7485,7 @@ function bfSeasonSetGranularity(gran){
 }
 
 function bfSeasonRender(){
+  bfSeasonPopulateSelect("bf-season-select");
   var rangeEl = document.getElementById("bf-season-range-label");
   var emptyEl = document.getElementById("bf-season-empty");
   var bodyEl = document.getElementById("bf-season-body");
@@ -7865,6 +7932,121 @@ function bookfastLastWeekRange(){
   return { start:lastMonday, end:lastSunday };
 }
 
+// ── 體驗班票券分析：整季分析（折線圖，張數＋佔比）──────────────────────
+var BF_TICKET_SEASON_GRAN = "week"; // "week" | "month"
+var BF_TICKET_SEASON_BRANCH = "合計";
+var _bfTicketSeasonChart = null;
+
+var BF_TICKET_SEASON_SERIES = [
+  { key:"trial",  label:"體驗券", color:"#3370C4" },
+  { key:"course", label:"課程券", color:"#3F8600" },
+  { key:"single", label:"單次券", color:"#C05E00" },
+  { key:"makeup", label:"補課券", color:"#722ED1" },
+  { key:"other",  label:"其他券", color:"#08979C" }
+];
+
+function bfTicketSeasonKeyCount(sessions, key, branch){
+  var filtered = branch==="合計" ? sessions : sessions.filter(function(r){ return r.branch===branch; });
+  var s = bookfastTicketSum(filtered);
+  return s[key]||0;
+}
+
+function bfTicketSeasonRenderBranchTabs(activeBranch){
+  var el = document.getElementById("bf-ticket-season-branch-tabs");
+  if(!el) return;
+  var branches = ["西屯","北屯","合計"];
+  el.innerHTML = branches.map(function(b){
+    return "<button class=\"btn "+(b===activeBranch?"bp":"bs")+" sm\" onclick=\"bfTicketSeasonSetBranch('"+b+"')\">"+b+"</button>";
+  }).join("");
+}
+
+function bfTicketSeasonSessions(){
+  var szn = bfSeasonResolveSelectedEntry();
+  if(!szn) return { szn:null, sessions:[] };
+  var allSessions = Object.keys(BOOKFAST_DATA.sessions||{}).map(function(k){ return BOOKFAST_DATA.sessions[k]; });
+  var sessions = allSessions.filter(function(r){ return r.date && r.date>=szn.start && r.date<=szn.end; });
+  return { szn:szn, sessions:sessions };
+}
+
+function bfTicketSeasonRenderChart(seasonSessions, buckets){
+  var canvas = document.getElementById("bf-ticket-season-chart");
+  if(!canvas || typeof Chart === "undefined") return;
+  var bucketTotals = buckets.map(function(b){
+    var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+    var filtered = BF_TICKET_SEASON_BRANCH==="合計" ? bs : bs.filter(function(r){ return r.branch===BF_TICKET_SEASON_BRANCH; });
+    return bookfastTicketTotal(bookfastTicketSum(filtered));
+  });
+  var datasets = BF_TICKET_SEASON_SERIES.map(function(s){
+    return {
+      label: s.label,
+      data: buckets.map(function(b){
+        var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+        return bfTicketSeasonKeyCount(bs, s.key, BF_TICKET_SEASON_BRANCH);
+      }),
+      borderColor: s.color, backgroundColor: s.color, tension:.3, pointRadius:3
+    };
+  });
+  if(_bfTicketSeasonChart){ _bfTicketSeasonChart.destroy(); _bfTicketSeasonChart=null; }
+  _bfTicketSeasonChart = new Chart(canvas, {
+    type:"line",
+    data:{ labels: buckets.map(function(b){ return b.label; }), datasets: datasets },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{
+        legend:{ position:"bottom" },
+        datalabels:{
+          align:"top", anchor:"end", font:{ size:10 },
+          color:function(c){ return c.dataset.borderColor; },
+          formatter:function(v, ctx){
+            var total = bucketTotals[ctx.dataIndex];
+            var pct = total>0 ? (v/total*100) : 0;
+            return v+" ("+pct.toFixed(0)+"%)";
+          }
+        },
+        title:{ display:true, text:(BF_TICKET_SEASON_GRAN==="week"?"週趨勢":"月趨勢")+"｜"+BF_TICKET_SEASON_BRANCH+"館 票券張數" }
+      }
+    },
+    plugins: (typeof ChartDataLabels!=="undefined") ? [ChartDataLabels] : []
+  });
+}
+
+function bfTicketSeasonSetBranch(branch){
+  BF_TICKET_SEASON_BRANCH = branch;
+  bfTicketSeasonRenderBranchTabs(branch);
+  var cur = bfTicketSeasonSessions();
+  if(!cur.szn) return;
+  var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_TICKET_SEASON_GRAN);
+  bfTicketSeasonRenderChart(cur.sessions, buckets);
+}
+
+function bfTicketSeasonSetGranularity(gran){
+  BF_TICKET_SEASON_GRAN = gran;
+  var weekBtn = document.getElementById("bf-ticket-season-gran-week"), monthBtn = document.getElementById("bf-ticket-season-gran-month");
+  if(weekBtn) weekBtn.className = "btn "+(gran==="week"?"bp":"bs")+" sm";
+  if(monthBtn) monthBtn.className = "btn "+(gran==="month"?"bp":"bs")+" sm";
+  bfTicketSeasonRender();
+}
+
+function bfTicketSeasonRender(){
+  bfSeasonPopulateSelect("bf-ticket-season-select");
+  var rangeEl = document.getElementById("bf-ticket-season-range-label");
+  var emptyEl = document.getElementById("bf-ticket-season-empty");
+  var bodyEl = document.getElementById("bf-ticket-season-body");
+  var cur = bfTicketSeasonSessions();
+  if(!cur.szn){
+    if(rangeEl) rangeEl.textContent = "";
+    if(emptyEl){ emptyEl.style.display = ""; emptyEl.textContent = "目前日期不在任何已設定的學期區間內，請先至「學期行事曆」設定本學期起訖日期"; }
+    if(bodyEl) bodyEl.style.display = "none";
+    return;
+  }
+  if(emptyEl) emptyEl.style.display = "none";
+  if(bodyEl) bodyEl.style.display = "";
+  if(rangeEl) rangeEl.textContent = cur.szn.year+" "+SEASON_TERM_LABEL[cur.szn.term]+"（"+cur.szn.start+" ～ "+cur.szn.end+"）";
+  bfTicketSeasonRenderBranchTabs(BF_TICKET_SEASON_BRANCH);
+  var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_TICKET_SEASON_GRAN);
+  bfTicketSeasonRenderChart(cur.sessions, buckets);
+}
+
 function bookfastRenderTicketSection(stored){
   var allSessions = Object.keys(stored.sessions||{}).map(function(k){ return stored.sessions[k]; });
   var lastWeek = bookfastLastWeekRange();
@@ -7897,6 +8079,7 @@ function bookfastRenderTicketSection(stored){
         return bookfastTicketDetailTable(mk===curMk?"本月":mk, bfMonthRangeLabel(mk), ms);
       });
   }
+  if(typeof bfTicketSeasonRender === "function") bfTicketSeasonRender();
 }
 
 function dashLoadBookfastSection(token){
