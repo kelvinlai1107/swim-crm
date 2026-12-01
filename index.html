@@ -421,6 +421,36 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
     </div>
   </div>
 </div>
+<div class="mgmt-ov" id="bf-upload-ov">
+  <div class="mgmt-pn" style="width:640px">
+    <div class="mgmt-hd">
+      <svg width="18" height="18" fill="none" viewBox="0 0 24 24"><path d="M12 16V8M12 8l-3 3M12 8l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.39 18.39A5 5 0 0018 9h-1.26A8 8 0 103 16.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span style="font-size:15px;font-weight:700">上傳 bookfast 報表</span>
+      <button style="margin-left:auto;background:none;border:none;cursor:pointer;color:var(--tx3);font-size:18px" onclick="document.getElementById('bf-upload-ov').classList.remove('open')">×</button>
+    </div>
+    <div class="mgmt-bd">
+      <div class="al al-tl" style="margin-bottom:12px">
+        <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>每週上傳 bookfast 匯出的團體課預約報表（.xlsx），系統會依課程日期/時間/名稱自動合併進歷史資料，同一堂課重複上傳會以最新內容覆蓋，不會重複累加。</span>
+      </div>
+      <div class="upload-drop" id="bf-upload-drop" onclick="document.getElementById('bf-file-input').click()" ondragover="event.preventDefault();this.style.borderColor='var(--pr)'" ondragleave="this.style.borderColor=''" ondrop="event.preventDefault();this.style.borderColor='';var f=event.dataTransfer.files[0];if(f){var inp=document.getElementById('bf-file-input');var dt=new DataTransfer();dt.items.add(f);inp.files=dt.files;bookfastHandleUpload({target:inp});}">
+        <svg width="36" height="36" fill="none" viewBox="0 0 24 24" style="margin:0 auto 10px;display:block;color:var(--tx3)"><path d="M12 16V8M12 8l-3 3M12 8l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.39 18.39A5 5 0 0018 9h-1.26A8 8 0 103 16.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div style="font-size:14px;font-weight:500;color:var(--tx);margin-bottom:4px">點擊或拖曳 Excel 檔案至此</div>
+        <div style="font-size:12px;color:var(--tx3)">.xlsx 格式，bookfast 團體課預約報表匯出檔</div>
+      </div>
+      <input type="file" id="bf-file-input" accept=".xlsx" style="display:none" onchange="bookfastHandleUpload(event)">
+      <div id="bf-upload-status" style="margin-top:14px"></div>
+      <div id="bf-range-line" style="font-size:12px;color:var(--tx3);margin:10px 0 8px"></div>
+      <details style="margin-top:4px">
+        <summary style="cursor:pointer;font-size:12px;color:var(--tx3);margin-bottom:8px">展開查看上傳紀錄</summary>
+        <div id="bf-upload-history"></div>
+      </details>
+    </div>
+    <div class="mgmt-ft">
+      <button class="btn bs sm" onclick="document.getElementById('bf-upload-ov').classList.remove('open')">關閉</button>
+    </div>
+  </div>
+</div>
 <!-- SharePoint 同步設定 Panel (admin only) -->
 <div class="mgmt-ov" id="sp-cfg-modal">
   <div class="mgmt-pn">
@@ -839,7 +869,7 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
 <div id="pg-register" style="display:none"><div class="ph"><div class="pt">報名紀錄</div></div><div class="al al-am"><svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0;margin-top:1px"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M8 5v4M8 11v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>有 3 位學員本季報名未完成繳費。</div><div class="tw"><table><thead><tr><th>學員</th><th>身分別</th><th>季別</th><th>班別</th><th>老師</th><th>學費</th><th>繳費</th></tr></thead><tbody><tr><td><div class="tn">林桔萱</div></td><td><span class="ib if">正式生</span></td><td>26S1</td><td>幼兒C</td><td>TC</td><td style="font-family:"DM Mono",monospace">$3,200</td><td><span class="tag t-tl">已繳</span></td></tr></tbody></table></div></div>
 <div id="pg-mkt" style="display:none"><div class="ph"><div class="pt">行銷分析</div></div><div class="sr"><div class="sc c-tl"><div class="sl">正式生續班率</div><div class="sv">87%</div></div><div class="sc c-pu"><div class="sl">NCC 轉換率</div><div class="sv">36%</div></div><div class="sc c-am"><div class="sl">套票→正式轉換</div><div class="sv">22%</div></div><div class="sc c-rd"><div class="sl">中斷生</div><div class="sv">31</div></div></div></div>
 <div id="pg-dashboard" style="display:none">
-  <div class="ph"><div class="pt">儀表板</div><span id="dash-meta" style="font-size:12px;color:var(--tx3)"></span><button class="btn bs sm" onclick="dashLoad()" style="margin-left:auto">重新整理</button></div>
+  <div class="ph"><div class="pt">儀表板</div><span id="dash-meta" style="font-size:12px;color:var(--tx3)"></span><button class="btn bs sm" onclick="bfUploadModalOpen()" style="margin-left:auto">上傳報表</button><button class="btn bs sm" onclick="dashLoad()">重新整理</button></div>
   <div class="dash-cardrow-wrap"><div class="dash-cardrow-title">體驗課票券分析</div><div class="dash-cardrow" id="dash-row-ticket"></div></div>
   <div class="dash-cardrow-wrap"><div class="dash-cardrow-title">課程約課率分析</div><div class="dash-cardrow" id="dash-row-courserate"></div></div>
   <div class="dash-cardrow-wrap"><div class="dash-cardrow-title">停課分析</div><div class="dash-cardrow" id="dash-row-cancelled"></div></div>
@@ -869,42 +899,11 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
     </div>
   </details>
   <details class="dash-sec">
-    <summary class="dash-sec-h">bookfast 預約報表</summary>
-    <div class="dash-sec-body">
-      <div class="al al-tl" style="margin-bottom:12px">
-        <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>每週上傳 bookfast 匯出的團體課預約報表（.xlsx），系統會依課程日期/時間/名稱自動合併進歷史資料，同一堂課重複上傳會以最新內容覆蓋，不會重複累加。</span>
-      </div>
-      <div class="upload-drop" id="bf-upload-drop" onclick="document.getElementById('bf-file-input').click()" ondragover="event.preventDefault();this.style.borderColor='var(--pr)'" ondragleave="this.style.borderColor=''" ondrop="event.preventDefault();this.style.borderColor='';var f=event.dataTransfer.files[0];if(f){var inp=document.getElementById('bf-file-input');var dt=new DataTransfer();dt.items.add(f);inp.files=dt.files;bookfastHandleUpload({target:inp});}">
-        <svg width="36" height="36" fill="none" viewBox="0 0 24 24" style="margin:0 auto 10px;display:block;color:var(--tx3)"><path d="M12 16V8M12 8l-3 3M12 8l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.39 18.39A5 5 0 0018 9h-1.26A8 8 0 103 16.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <div style="font-size:14px;font-weight:500;color:var(--tx);margin-bottom:4px">點擊或拖曳 Excel 檔案至此</div>
-        <div style="font-size:12px;color:var(--tx3)">.xlsx 格式，bookfast 團體課預約報表匯出檔</div>
-      </div>
-      <input type="file" id="bf-file-input" accept=".xlsx" style="display:none" onchange="bookfastHandleUpload(event)">
-      <div id="bf-upload-status" style="margin-top:14px"></div>
-      <div id="bf-filter-row" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:14px 0 4px">
-        <span style="font-size:12px;color:var(--tx3)">統計區間：</span>
-        <button class="btn bs sm" onclick="bookfastSetFilterPreset('week')">本週</button>
-        <button class="btn bs sm" onclick="bookfastSetFilterPreset('month')">本月</button>
-        <button class="btn bs sm" onclick="bookfastSetFilterPreset('all')">全部</button>
-        <input type="date" id="bf-filter-start" onchange="bookfastApplyManualFilter()" style="font-size:12px">
-        <span style="font-size:12px;color:var(--tx3)">～</span>
-        <input type="date" id="bf-filter-end" onchange="bookfastApplyManualFilter()" style="font-size:12px">
-      </div>
-      <div id="bf-range-line" style="font-size:12px;color:var(--tx3);margin:4px 0 8px"></div>
-      <div id="bf-summary-table"></div>
-      <details style="margin-top:14px">
-        <summary style="cursor:pointer;font-size:12px;color:var(--tx3);margin-bottom:8px">展開查看上傳紀錄</summary>
-        <div id="bf-upload-history"></div>
-      </details>
-    </div>
-  </details>
-  <details class="dash-sec">
     <summary class="dash-sec-h">老師請假/代課/停課分析</summary>
     <div class="dash-sec-body">
       <div class="al al-tl" style="margin-bottom:12px">
         <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>請假／代課、確認停課堂數固定顯示上週（週一～週日）與本月（日曆月），不受上方「bookfast 預約報表」統計區間篩選影響；備註欄出現「停課」字樣僅供參考（備註可能是多位學員留言串接），需在下方清單逐筆人工確認「是否代表請假」「是否代表真的停課」後才會計入統計。待人工確認筆數／清單不受統計區間影響，會列出所有累積資料中尚未確認的紀錄。</span>
+        <span>請假／代課、確認停課堂數固定顯示上週（週一～週日）與本月（日曆月）；備註欄出現「停課」字樣僅供參考（備註可能是多位學員留言串接），需在下方清單逐筆人工確認「是否代表請假」「是否代表真的停課」後才會計入統計。待人工確認筆數／清單不受統計區間影響，會列出所有累積資料中尚未確認的紀錄。</span>
       </div>
       <div id="bf-teacher-table" style="margin-top:14px"></div>
       <details style="margin-top:14px">
@@ -922,7 +921,7 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
     <div class="dash-sec-body">
       <div class="al al-tl" style="margin-bottom:12px">
         <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>依課程名稱關鍵字分類「課程／非課程」及各班別，固定顯示上週（週一～週日）與本月（日曆月），不受上方「bookfast 預約報表」統計區間篩選影響。若有課程名稱還沒設定分類規則，會列在下方「待分類課程名稱」（不受統計區間影響，列出全部累積資料），請洽有帳號管理權限的同仁至右上角「課程分類設定」新增規則。</span>
+        <span>依課程名稱關鍵字分類「課程／非課程」及各班別，固定顯示上週（週一～週日）與本月（日曆月），並列出各館別的堂數、開課名額、預約人數與整體平均約課率。若有課程名稱還沒設定分類規則，會列在下方「待分類課程名稱」（不受統計區間影響，列出全部累積資料），請洽有帳號管理權限的同仁至右上角「課程分類設定」新增規則。</span>
       </div>
       <div id="bf-rate-table" style="margin-top:14px"></div>
       <details style="margin-top:14px">
@@ -940,7 +939,7 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
     <div class="dash-sec-body">
       <div class="al al-tl" style="margin-bottom:12px">
         <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>依課程使用的票券種類（體驗券/課程券/單次券/補課券/其他券）統計使用堂數。固定顯示上週（週一～週日）與本月（日曆月），不受上方「bookfast 預約報表」統計區間篩選影響。</span>
+        <span>依課程使用的票券種類（體驗券/課程券/單次券/補課券/其他券）統計使用堂數。固定顯示上週（週一～週日）與本月（日曆月）。</span>
       </div>
       <div id="bf-ticket-table" style="margin-top:14px"></div>
       <details style="margin-top:14px">
@@ -6825,76 +6824,28 @@ function bookfastPendingReviewRows(sessions){
   }).sort(function(a,b){ return (b.date||"").localeCompare(a.date||""); });
 }
 
-var BOOKFAST_FILTER = { start:null, end:null };
-
 function bookfastDateToStr(d){
   var mm = String(d.getMonth()+1); if(mm.length<2) mm = "0"+mm;
   var dd = String(d.getDate()); if(dd.length<2) dd = "0"+dd;
   return d.getFullYear()+"-"+mm+"-"+dd;
 }
 
-function bookfastSetFilterPreset(kind){
-  if(kind === "all"){
-    BOOKFAST_FILTER = { start:null, end:null };
-  } else if(kind === "week"){
-    var weeks = cprReportWeeks(); // 跟平均進度落後率同一套週三～週二週期規則
-    BOOKFAST_FILTER = { start: bookfastDateToStr(weeks.thisWeek.start), end: bookfastDateToStr(weeks.thisWeek.end) };
-  } else if(kind === "month"){
-    var today = new Date();
-    var first = new Date(today.getFullYear(), today.getMonth(), 1);
-    var last = new Date(today.getFullYear(), today.getMonth()+1, 0);
-    BOOKFAST_FILTER = { start: bookfastDateToStr(first), end: bookfastDateToStr(last) };
-  }
-  var startEl = document.getElementById("bf-filter-start");
-  var endEl = document.getElementById("bf-filter-end");
-  if(startEl) startEl.value = BOOKFAST_FILTER.start || "";
-  if(endEl) endEl.value = BOOKFAST_FILTER.end || "";
-  bookfastRender(BOOKFAST_DATA);
-}
-
-function bookfastApplyManualFilter(){
-  var startEl = document.getElementById("bf-filter-start");
-  var endEl = document.getElementById("bf-filter-end");
-  BOOKFAST_FILTER = {
-    start: (startEl && startEl.value) ? startEl.value : null,
-    end: (endEl && endEl.value) ? endEl.value : null
-  };
-  bookfastRender(BOOKFAST_DATA);
-}
-
-function bookfastFilterSessions(sessions){
-  if(!BOOKFAST_FILTER.start && !BOOKFAST_FILTER.end) return sessions;
-  return sessions.filter(function(r){
-    if(!r.date) return false;
-    if(BOOKFAST_FILTER.start && r.date < BOOKFAST_FILTER.start) return false;
-    if(BOOKFAST_FILTER.end && r.date > BOOKFAST_FILTER.end) return false;
-    return true;
-  });
+function bfUploadModalOpen(){
+  document.getElementById("bf-upload-ov").classList.add("open");
 }
 
 function bookfastRender(stored){
   var allSessions = Object.keys(stored.sessions||{}).map(function(k){ return stored.sessions[k]; });
-  var sessions = bookfastFilterSessions(allSessions);
-  function pct(v){ return v==null?"-":v.toFixed(1)+"%"; }
-  function num(v){ return v==null?"-":v.toLocaleString("zh-TW"); }
-  function rowHtml(label, s, bold){
-    return "<tr"+(bold?" style='font-weight:600'":"")+"><td>"+label+"</td><td style='text-align:right'>"+num(s.count)+"</td>"+
-      "<td style='text-align:right'>"+num(s.capacity)+"</td><td style='text-align:right'>"+num(s.booked)+"</td>"+
-      "<td style='text-align:right'>"+pct(s.avgBook)+"</td></tr>";
-  }
-  var rowsHtml = ["西屯","北屯"].map(function(b){
-    return rowHtml(b, bookfastSummarize(sessions.filter(function(r){ return r.branch===b; })), false);
-  }).join("") + rowHtml("合計", bookfastSummarize(sessions), true);
-
-  var dates = sessions.map(function(r){ return r.date; }).filter(Boolean).sort();
-  var filtered = !!(BOOKFAST_FILTER.start || BOOKFAST_FILTER.end);
+  var dates = allSessions.map(function(r){ return r.date; }).filter(Boolean).sort();
   var rangeLine = !allSessions.length
     ? "尚未上傳任何資料"
     : (dates.length
-        ? ((filtered ? "目前篩選區間：" : "目前顯示全部累積資料：")+dates[0]+" ～ "+dates[dates.length-1]+"，共 "+sessions.length+" 堂課紀錄"+(filtered?"（累積總計 "+allSessions.length+" 堂）":""))
-        : (filtered ? "篩選區間內沒有任何資料" : "尚未上傳任何資料"));
+        ? ("目前累積資料："+dates[0]+" ～ "+dates[dates.length-1]+"，共 "+allSessions.length+" 堂課紀錄")
+        : "尚未上傳任何資料");
 
   function bfBranchRowHtml(label, s, bold){
+    function pct(v){ return v==null?"-":v.toFixed(1)+"%"; }
+    function num(v){ return v==null?"-":v.toLocaleString("zh-TW"); }
     s = s || {count:0, capacity:0, booked:0, avgBook:null};
     return "<tr"+(bold?" style='font-weight:600'":"")+"><td>"+label+"</td><td style='text-align:right'>"+num(s.count)+"</td>"+
       "<td style='text-align:right'>"+num(s.capacity)+"</td><td style='text-align:right'>"+num(s.booked)+"</td>"+
@@ -6914,13 +6865,6 @@ function bookfastRender(stored){
   }).join("");
 
   var rangeEl = document.getElementById("bf-range-line"); if(rangeEl) rangeEl.textContent = rangeLine;
-  var sumEl = document.getElementById("bf-summary-table");
-  if(sumEl){
-    sumEl.innerHTML = "<div class='tw dash-tbl'><table><thead><tr><th>館別</th><th style='text-align:right'>堂數</th>"+
-      "<th style='text-align:right'>開課名額</th><th style='text-align:right'>預約人數</th>"+
-      "<th style='text-align:right'>平均約課率</th></tr></thead>"+
-      "<tbody>"+rowsHtml+"</tbody></table></div>";
-  }
   var histEl = document.getElementById("bf-upload-history");
   if(histEl){
     histEl.innerHTML = historyHtml
@@ -7151,6 +7095,23 @@ function bookfastUnclassifiedSummary(sessions){
   return out;
 }
 
+function bookfastOverviewDetailTable(periodLabel, rangeLabel, sessions){
+  function pct(v){ return v==null?"-":v.toFixed(1)+"%"; }
+  function num(v){ return v==null?"-":v.toLocaleString("zh-TW"); }
+  function rowHtml(label, s, bold){
+    return "<tr"+(bold?" style='font-weight:600'":"")+"><td>"+label+"</td><td style='text-align:right'>"+num(s.count)+"</td>"+
+      "<td style='text-align:right'>"+num(s.capacity)+"</td><td style='text-align:right'>"+num(s.booked)+"</td>"+
+      "<td style='text-align:right'>"+pct(s.avgBook)+"</td></tr>";
+  }
+  var rows = ["西屯","北屯"].map(function(b){
+    return rowHtml(b, bookfastSummarize(sessions.filter(function(r){ return r.branch===b; })), false);
+  }).join("") + rowHtml("合計", bookfastSummarize(sessions), true);
+  return "<div style='font-size:12px;color:var(--tx3);margin:10px 0 4px'>"+periodLabel+"（"+rangeLabel+"）</div>"+
+    "<div class='tw dash-tbl'><table><thead><tr><th>館別</th><th style='text-align:right'>堂數</th>"+
+    "<th style='text-align:right'>開課名額</th><th style='text-align:right'>預約人數</th>"+
+    "<th style='text-align:right'>平均約課率</th></tr></thead><tbody>"+rows+"</tbody></table></div>";
+}
+
 function bookfastRateDetailTable(periodLabel, rangeLabel, sessions){
   var byResult = bookfastRateStats(sessions);
   function pct(v){ return v==null?"-":v.toFixed(1)+"%"; }
@@ -7181,12 +7142,23 @@ function bookfastRateHistoryTable(allSessions){
   });
   var months = Object.keys(byMonth).sort().reverse();
   function pct(v){ return v==null?"-":v.toFixed(1)+"%"; }
+  function num(v){ return v==null?"-":v.toLocaleString("zh-TW"); }
   var rows = months.map(function(mk){
-    var byResult = bookfastRateStats(byMonth[mk]);
-    return "<tr><td>"+mk+"</td><td style='text-align:right'>"+pct(bookfastGroupAverage(byResult,"course","合計"))+"</td><td style='text-align:right'>"+pct(bookfastGroupAverage(byResult,"noncourse","合計"))+"</td></tr>";
+    var ms = byMonth[mk];
+    var s = bookfastSummarize(ms);
+    var byResult = bookfastRateStats(ms);
+    return "<tr><td>"+mk+"</td>"+
+      "<td style='text-align:right'>"+num(s.count)+"</td>"+
+      "<td style='text-align:right'>"+num(s.capacity)+"</td>"+
+      "<td style='text-align:right'>"+num(s.booked)+"</td>"+
+      "<td style='text-align:right'>"+pct(s.avgBook)+"</td>"+
+      "<td style='text-align:right'>"+pct(bookfastGroupAverage(byResult,"course","合計"))+"</td>"+
+      "<td style='text-align:right'>"+pct(bookfastGroupAverage(byResult,"noncourse","合計"))+"</td></tr>";
   }).join("");
-  return "<div class='tw dash-tbl' style='margin-bottom:10px'><table><thead><tr><th>月份</th><th style='text-align:right'>課程平均約課率(合計)</th><th style='text-align:right'>非課程平均約課率(合計)</th></tr></thead><tbody>"+
-    (rows || "<tr><td colspan='3' style='color:var(--tx3)'>目前沒有紀錄</td></tr>")+
+  return "<div class='tw dash-tbl' style='margin-bottom:10px'><table><thead><tr><th>月份</th>"+
+    "<th style='text-align:right'>堂數</th><th style='text-align:right'>開課名額</th><th style='text-align:right'>預約人數</th><th style='text-align:right'>平均約課率</th>"+
+    "<th style='text-align:right'>課程平均約課率(合計)</th><th style='text-align:right'>非課程平均約課率(合計)</th></tr></thead><tbody>"+
+    (rows || "<tr><td colspan='7' style='color:var(--tx3)'>目前沒有紀錄</td></tr>")+
     "</tbody></table></div>";
 }
 
@@ -7218,7 +7190,9 @@ function bookfastRenderRateSection(stored){
   var tblEl = document.getElementById("bf-rate-table");
   if(tblEl){
     tblEl.innerHTML =
+      bookfastOverviewDetailTable("上週", weekStartStr+" ～ "+weekEndStr, weekSessions) +
       bookfastRateDetailTable("上週", weekStartStr+" ～ "+weekEndStr, weekSessions) +
+      bookfastOverviewDetailTable("本月", monthStartStr+" ～ "+monthEndStr, monthSessions) +
       bookfastRateDetailTable("本月", monthStartStr+" ～ "+monthEndStr, monthSessions);
   }
 
