@@ -7095,41 +7095,63 @@ function bookfastUnclassifiedSummary(sessions){
   return out;
 }
 
-function bookfastOverviewDetailTable(periodLabel, rangeLabel, sessions){
-  function pct(v){ return v==null?"-":v.toFixed(1)+"%"; }
-  function num(v){ return v==null?"-":v.toLocaleString("zh-TW"); }
-  function rowHtml(label, s, bold){
-    return "<tr"+(bold?" style='font-weight:600'":"")+"><td>"+label+"</td><td style='text-align:right'>"+num(s.count)+"</td>"+
-      "<td style='text-align:right'>"+num(s.capacity)+"</td><td style='text-align:right'>"+num(s.booked)+"</td>"+
-      "<td style='text-align:right'>"+pct(s.avgBook)+"</td></tr>";
-  }
-  var rows = ["西屯","北屯"].map(function(b){
-    return rowHtml(b, bookfastSummarize(sessions.filter(function(r){ return r.branch===b; })), false);
-  }).join("") + rowHtml("合計", bookfastSummarize(sessions), true);
-  return "<div style='font-size:12px;color:var(--tx3);margin:10px 0 4px'>"+periodLabel+"（"+rangeLabel+"）</div>"+
-    "<div class='tw dash-tbl'><table><thead><tr><th>館別</th><th style='text-align:right'>堂數</th>"+
-    "<th style='text-align:right'>開課名額</th><th style='text-align:right'>預約人數</th>"+
-    "<th style='text-align:right'>平均約課率</th></tr></thead><tbody>"+rows+"</tbody></table></div>";
+function bookfastClassifiedGroups(sessions){
+  var map = {};
+  BOOKFAST_CLASSIFY_RESULTS.forEach(function(res){ map[res.key] = []; });
+  sessions.forEach(function(r){
+    var res = bookfastClassifyCourse(r.courseName);
+    if(res && map[res.key]) map[res.key].push(r);
+  });
+  return map;
 }
 
-function bookfastRateDetailTable(periodLabel, rangeLabel, sessions){
-  var byResult = bookfastRateStats(sessions);
-  function pct(v){ return v==null?"-":v.toFixed(1)+"%"; }
-  function rateRow(res){
-    var b = byResult[res.key];
-    return "<tr><td>"+res.classType+"</td><td>"+(res.age||"-")+"</td>"+
-      "<td style='text-align:right'>"+pct(b["西屯"].n?(b["西屯"].sum/b["西屯"].n):null)+"</td>"+
-      "<td style='text-align:right'>"+pct(b["北屯"].n?(b["北屯"].sum/b["北屯"].n):null)+"</td>"+
-      "<td style='text-align:right'>"+pct(b["合計"].n?(b["合計"].sum/b["合計"].n):null)+"</td></tr>";
+function bookfastRateTabSwitch(uid, branch){
+  var tabs = document.querySelectorAll(".bf-rate-tab-"+uid);
+  for(var i=0;i<tabs.length;i++){
+    if(tabs[i].getAttribute("data-branch")===branch){ tabs[i].className = "btn bp sm bf-rate-tab-"+uid; }
+    else { tabs[i].className = "btn bs sm bf-rate-tab-"+uid; }
   }
-  var courseRows = BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.group==="course"; }).map(rateRow).join("");
-  var noncourseRows = BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.group==="noncourse"; }).map(rateRow).join("");
+  var panels = document.querySelectorAll(".bf-rate-panel-"+uid);
+  for(var j=0;j<panels.length;j++){
+    panels[j].style.display = (panels[j].getAttribute("data-branch")===branch) ? "" : "none";
+  }
+}
+
+function bookfastRateMergedTable(periodLabel, rangeLabel, sessions, uid){
+  function pct(v){ return v==null?"-":v.toFixed(1)+"%"; }
+  function num(v){ return v==null?"-":v.toLocaleString("zh-TW"); }
+  function branchSessions(branch){
+    if(branch === "合計") return sessions;
+    return sessions.filter(function(r){ return r.branch===branch; });
+  }
+  function rowsForBranch(branch){
+    var groups = bookfastClassifiedGroups(branchSessions(branch));
+    function rowHtml(res){
+      var s = bookfastSummarize(groups[res.key] || []);
+      return "<tr><td>"+branch+"</td><td>"+res.classType+"</td><td>"+(res.age||"-")+"</td>"+
+        "<td style='text-align:right'>"+num(s.count)+"</td>"+
+        "<td style='text-align:right'>"+num(s.capacity)+"</td>"+
+        "<td style='text-align:right'>"+num(s.booked)+"</td>"+
+        "<td style='text-align:right'>"+pct(s.avgBook)+"</td></tr>";
+    }
+    var courseRows = BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.group==="course"; }).map(rowHtml).join("");
+    var noncourseRows = BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.group==="noncourse"; }).map(rowHtml).join("");
+    return "<tr style='font-weight:700'><td colspan='7' style='padding-top:10px'>課程</td></tr>"+courseRows+
+      "<tr style='font-weight:700'><td colspan='7' style='padding-top:10px'>非課程</td></tr>"+noncourseRows;
+  }
+  var branches = ["西屯","北屯","合計"];
+  var tabsHtml = branches.map(function(b, i){
+    return "<button class=\"btn "+(i===0?"bp":"bs")+" sm bf-rate-tab-"+uid+"\" data-branch=\""+b+"\" onclick=\"bookfastRateTabSwitch('"+uid+"','"+b+"')\">"+b+"</button>";
+  }).join("");
+  var panelsHtml = branches.map(function(b, i){
+    return "<div class=\"bf-rate-panel-"+uid+"\" data-branch=\""+b+"\""+(i===0?"":" style='display:none'")+">"+
+      "<div class='tw dash-tbl'><table><thead><tr><th>館別</th><th>課別</th><th>類別</th>"+
+      "<th style='text-align:right'>堂數</th><th style='text-align:right'>開課名額</th><th style='text-align:right'>預約人數</th>"+
+      "<th style='text-align:right'>平均約課率</th></tr></thead><tbody>"+rowsForBranch(b)+"</tbody></table></div>"+
+      "</div>";
+  }).join("");
   return "<div style='font-size:12px;color:var(--tx3);margin:10px 0 4px'>"+periodLabel+"（"+rangeLabel+"）</div>"+
-    "<div class='tw dash-tbl'><table><thead><tr><th>班別</th><th>對象</th>"+
-    "<th style='text-align:right'>西屯約課率</th><th style='text-align:right'>北屯約課率</th><th style='text-align:right'>合計約課率</th></tr></thead>"+
-    "<tbody><tr style='font-weight:700'><td colspan='5' style='padding-top:10px'>課程</td></tr>"+courseRows+
-    "<tr style='font-weight:700'><td colspan='5' style='padding-top:10px'>非課程</td></tr>"+noncourseRows+
-    "</tbody></table></div>";
+    "<div style='display:flex;gap:6px;margin-bottom:8px'>"+tabsHtml+"</div>"+panelsHtml;
 }
 
 function bookfastRateHistoryTable(allSessions){
@@ -7190,10 +7212,8 @@ function bookfastRenderRateSection(stored){
   var tblEl = document.getElementById("bf-rate-table");
   if(tblEl){
     tblEl.innerHTML =
-      bookfastOverviewDetailTable("上週", weekStartStr+" ～ "+weekEndStr, weekSessions) +
-      bookfastRateDetailTable("上週", weekStartStr+" ～ "+weekEndStr, weekSessions) +
-      bookfastOverviewDetailTable("本月", monthStartStr+" ～ "+monthEndStr, monthSessions) +
-      bookfastRateDetailTable("本月", monthStartStr+" ～ "+monthEndStr, monthSessions);
+      bookfastRateMergedTable("上週", weekStartStr+" ～ "+weekEndStr, weekSessions, "week") +
+      bookfastRateMergedTable("本月", monthStartStr+" ～ "+monthEndStr, monthSessions, "month");
   }
 
   var histEl = document.getElementById("bf-rate-history");
