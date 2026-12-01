@@ -400,6 +400,32 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
     </div>
   </div>
 </div>
+<div class="mgmt-ov" id="ticketcls-ov">
+  <div class="mgmt-pn" style="width:720px">
+    <div class="mgmt-hd">
+      <svg width="18" height="18" fill="none" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <span style="font-size:15px;font-weight:700">票券分類設定</span>
+      <span id="ticketcls-save-status" style="font-size:12px;color:var(--tx3);margin-left:4px"></span>
+      <button style="margin-left:auto;background:none;border:none;cursor:pointer;color:var(--tx3);font-size:18px" onclick="document.getElementById('ticketcls-ov').classList.remove('open')">×</button>
+    </div>
+    <div class="mgmt-bd">
+      <div class="al al-tl" style="margin-bottom:16px;font-size:12px">
+        <svg width="14" height="14" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>設定 bookfast 報表裡「預約人數-」票券欄位名稱（例如 N02-課程券｜Ａ親子(西屯)(堂數)）的關鍵字要歸類到體驗券/課程券/單次券/補課券/其他券哪一種，體驗班票券分析會依此統計。由上往下比對，符合第一條規則就採用，比較明確／獨特的關鍵字請排在前面；沒有命中任何規則的票券欄位會先用「體驗券/課程券/單次券/補課券」字樣做預設判斷，都沒命中則歸其他券。</span>
+      </div>
+      <div style="margin-bottom:14px">
+        <textarea id="ticketcls-import-text" rows="3" placeholder="可一次貼上多條規則，一行一條，格式：票券欄位關鍵字 = 分類名稱（分類名稱需與下方選單文字完全相同，例如：課程券）" style="width:100%;font-size:12px;font-family:monospace;border:1px solid var(--bd2);border-radius:var(--r);padding:8px;resize:vertical"></textarea>
+        <button class="btn bs sm" id="ticketcls-import-btn" style="margin-top:6px" onclick="ticketClsImport()">批次匯入到清單最後</button>
+      </div>
+      <div id="ticketcls-list" style="margin-bottom:10px"></div>
+      <button class="btn bs sm" id="ticketcls-add-btn" onclick="ticketClsAddRow()">新增規則</button>
+    </div>
+    <div class="mgmt-ft">
+      <button class="btn bs sm" onclick="document.getElementById('ticketcls-ov').classList.remove('open')">關閉</button>
+      <button class="btn bp sm" id="ticketcls-save-btn" onclick="ticketClsSaveAll()">儲存設定</button>
+    </div>
+  </div>
+</div>
 <!-- SharePoint 同步設定 Panel (admin only) -->
 <div class="mgmt-ov" id="sp-cfg-modal">
   <div class="mgmt-pn">
@@ -2113,6 +2139,12 @@ function applyRoleUI(roleKey, email, name){
     courseClsBtn.innerHTML = "&#128203; 課程分類設定";
     courseClsBtn.onclick = courseClsOpen;
     uArea.appendChild(courseClsBtn);
+    var ticketClsBtn = document.createElement("button");
+    ticketClsBtn.className = "btn bs sm";
+    ticketClsBtn.style.marginLeft = "4px";
+    ticketClsBtn.innerHTML = "&#127915; 票券分類設定";
+    ticketClsBtn.onclick = ticketClsOpen;
+    uArea.appendChild(ticketClsBtn);
   }
 
   PERM_FEATURES.forEach(function(f){
@@ -6576,11 +6608,46 @@ var BOOKFAST_TICKET_PREFIX = "預約人數-";
 var BOOKFAST_DATA = { sessions:{}, uploads:[] };
 
 function bookfastClassifyTicket(header){
+  for(var i=0;i<BOOKFAST_TICKET_CLS_RULES.length;i++){
+    var rule = BOOKFAST_TICKET_CLS_RULES[i];
+    if(rule && rule.keyword && header.indexOf(rule.keyword)>=0) return rule.resultKey;
+  }
+  // 尚未設定對應規則（或都沒命中）時的預設判斷
   if(header.indexOf("體驗券")>=0) return "trial";
   if(header.indexOf("課程券")>=0) return "course";
   if(header.indexOf("單次券")>=0) return "single";
   if(header.indexOf("補課券")>=0) return "makeup";
   return "other"; // 免費券/合作體驗/員工福利/回饋券/期票/特價票/早鳥票/插班票/體驗票/APP線上購買…全部歸其他
+}
+
+var BOOKFAST_TICKET_CLS_FILE = "swim-crm-ticket-classify.json";
+var BOOKFAST_TICKET_CLS_RULES = []; // [{keyword, resultKey}], 由上往下比對，第一條符合的規則生效
+
+function bookfastTicketClassifyLoad(){
+  var cfg = permGetConfig();
+  return permGetToken(false).then(function(token){
+    return permResolveDrive(token, cfg).then(function(driveId){
+      return permGraphFetch(permItemUrl(driveId, cfg, BOOKFAST_TICKET_CLS_FILE), token).then(function(r){
+        if(r.status === 404) throw new Error("not_found");
+        return r.json();
+      });
+    });
+  }).then(function(data){
+    return (data && Array.isArray(data.rules)) ? data.rules : [];
+  }).catch(function(err){
+    console.warn("[bookfast] 票券分類規則讀取失敗或尚未設定，暫用空白清單：", err && err.message);
+    return [];
+  });
+}
+
+function bookfastTicketClassifySave(rules){
+  var cfg = permGetConfig();
+  return permGetToken(true).then(function(token){
+    return permResolveDrive(token, cfg).then(function(driveId){
+      var body = JSON.stringify({ rules: rules, savedAt: new Date().toISOString(), savedBy: _msalEmail });
+      return permGraphFetch(permItemUrl(driveId, cfg, BOOKFAST_TICKET_CLS_FILE), token, { method:"PUT", headers:{"Content-Type":"application/json"}, body: body });
+    });
+  }).then(function(){ return true; });
 }
 
 function bookfastNormBranch(raw){
@@ -6627,7 +6694,7 @@ function bookfastParseWorkbook(wb){
   var ticketCols = [];
   header.forEach(function(h,i){
     if(h && String(h).indexOf(BOOKFAST_TICKET_PREFIX)===0){
-      ticketCols.push({ i:i, group: bookfastClassifyTicket(String(h)) });
+      ticketCols.push({ i:i, header: String(h).trim() });
     }
   });
   function numOrNull(v){
@@ -6644,10 +6711,10 @@ function bookfastParseWorkbook(wb){
     var time = String(row[cIdx.time]||"").trim();
     var courseName = String(row[cIdx.courseName]||"").trim();
     if(!date || !courseName) continue;
-    var tickets = {trial:0, course:0, single:0, makeup:0, other:0};
+    var ticketRaw = {};
     ticketCols.forEach(function(tc){
       var v = numOrNull(row[tc.i]);
-      if(v) tickets[tc.group] += v;
+      if(v) ticketRaw[tc.header] = (ticketRaw[tc.header]||0) + v;
     });
     // 同一時段、同一館、同課名也可能是兩個平行小班（不同老師各帶一組），
     // 一定要把老師也算進去，不然會被誤判成同一堂課互相覆蓋掉
@@ -6664,7 +6731,7 @@ function bookfastParseWorkbook(wb){
       attended:numOrNull(row[cIdx.attended]), fillRate:numOrNull(row[cIdx.fillRate]),
       bookRate:numOrNull(row[cIdx.bookRate]), attendRate:numOrNull(row[cIdx.attendRate]),
       cashRevenue:numOrNull(row[cIdx.cashRevenue]), avgRevenue:numOrNull(row[cIdx.avgRevenue]),
-      remark:String(row[cIdx.remark]||"").trim(), tickets:tickets
+      remark:String(row[cIdx.remark]||"").trim(), ticketRaw:ticketRaw
     });
   }
   return out;
@@ -7250,6 +7317,153 @@ function courseClsSaveAll(){
   });
 }
 
+function ticketClsRender(){
+  var html = "";
+  if(!BOOKFAST_TICKET_CLS_RULES.length){
+    html = "<div style='text-align:center;color:var(--tx3);padding:16px;font-size:13px'>尚未設定任何規則，請先新增</div>";
+  }
+  BOOKFAST_TICKET_CLS_RULES.forEach(function(rule, idx){
+    html += "<div class='seasoncal-row' data-idx='"+idx+"' ondragover='ticketClsDragOver(event,"+idx+")' ondragleave='ticketClsDragLeave(event)' ondrop='ticketClsDrop(event,"+idx+")'>";
+    html += "<span draggable='true' ondragstart='ticketClsDragStart(event,"+idx+")' ondragend='ticketClsDragEnd(event)' style='cursor:grab;color:var(--tx3);padding:0 2px;font-size:15px;user-select:none' title='拖曳調整順序'>&#9776;</span>";
+    html += "<input type='text' class='fi2' placeholder='票券欄位關鍵字' value=\""+(rule.keyword||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;")+"\" style='width:280px' onchange='ticketClsEdit(this,"+idx+",\"keyword\")'>";
+    html += "<select class='fse' style='width:140px' onchange='ticketClsEdit(this,"+idx+",\"resultKey\")'>";
+    BOOKFAST_TICKET_KEYS.forEach(function(key){
+      html += "<option value='"+key+"'"+(rule.resultKey===key?" selected":"")+">"+BOOKFAST_TICKET_LABELS[key]+"</option>";
+    });
+    html += "</select>";
+    html += "<button class='btn bg sm' style='font-size:11px;color:var(--rd)' data-idx='"+idx+"' onclick='ticketClsRemove(this)'>移除</button>";
+    html += "</div>";
+  });
+  if(BOOKFAST_TICKET_CLS_RULES.length){
+    html += "<div ondragover='event.preventDefault();this.style.borderTop=\"2px solid var(--pr)\"' ondragleave='this.style.borderTop=\"\"' ondrop='this.style.borderTop=\"\";ticketClsDrop(event,"+BOOKFAST_TICKET_CLS_RULES.length+")' style='height:12px'></div>";
+  }
+  document.getElementById("ticketcls-list").innerHTML = html;
+}
+
+function ticketClsEdit(el, idx, field){
+  var r = BOOKFAST_TICKET_CLS_RULES[idx];
+  if(!r) return;
+  r[field] = el.value;
+}
+
+var TICKETCLS_DRAG_IDX = null;
+
+function ticketClsDragStart(evt, idx){
+  TICKETCLS_DRAG_IDX = idx;
+  if(evt.dataTransfer){
+    evt.dataTransfer.effectAllowed = "move";
+    try{ evt.dataTransfer.setData("text/plain", String(idx)); }catch(e){}
+  }
+}
+
+function ticketClsDragOver(evt, idx){
+  evt.preventDefault();
+  if(TICKETCLS_DRAG_IDX === null || TICKETCLS_DRAG_IDX === idx) return;
+  evt.currentTarget.style.borderTop = "2px solid var(--pr)";
+}
+
+function ticketClsDragLeave(evt){
+  evt.currentTarget.style.borderTop = "";
+}
+
+function ticketClsDrop(evt, idx){
+  evt.preventDefault();
+  evt.currentTarget.style.borderTop = "";
+  var from = TICKETCLS_DRAG_IDX;
+  TICKETCLS_DRAG_IDX = null;
+  if(from === null || from === idx) return;
+  var item = BOOKFAST_TICKET_CLS_RULES.splice(from, 1)[0];
+  var to = (from < idx) ? idx - 1 : idx;
+  BOOKFAST_TICKET_CLS_RULES.splice(to, 0, item);
+  ticketClsRender();
+}
+
+function ticketClsDragEnd(evt){
+  TICKETCLS_DRAG_IDX = null;
+  var rows = document.querySelectorAll("#ticketcls-list [data-idx]");
+  rows.forEach(function(r){ r.style.borderTop = ""; });
+}
+
+function ticketClsRemove(btn){
+  var idx = parseInt(btn.dataset.idx, 10);
+  if(!confirm("確定移除這條規則？")) return;
+  BOOKFAST_TICKET_CLS_RULES.splice(idx, 1);
+  ticketClsRender();
+}
+
+function ticketClsAddRow(){
+  BOOKFAST_TICKET_CLS_RULES.push({ keyword:"", resultKey: BOOKFAST_TICKET_KEYS[0] });
+  ticketClsRender();
+}
+
+function ticketClsImport(){
+  var el = document.getElementById("ticketcls-import-text");
+  var text = el ? el.value : "";
+  var lines = text.split("\n");
+  var added = 0, failed = [];
+  lines.forEach(function(line){
+    line = line.trim();
+    if(!line) return;
+    var idx = line.indexOf("=");
+    if(idx < 0){ failed.push(line); return; }
+    var keyword = line.slice(0, idx).trim();
+    var labelText = line.slice(idx+1).trim();
+    var resKey = BOOKFAST_TICKET_KEYS.filter(function(k){ return BOOKFAST_TICKET_LABELS[k] === labelText; })[0];
+    if(!keyword || !resKey){ failed.push(line); return; }
+    BOOKFAST_TICKET_CLS_RULES.push({ keyword: keyword, resultKey: resKey });
+    added++;
+  });
+  if(el) el.value = "";
+  ticketClsRender();
+  var msg = "已新增 "+added+" 條規則到清單最後面，記得按「儲存設定」才會真的存檔。";
+  if(failed.length) msg += "\n\n以下 "+failed.length+" 行格式不對或分類名稱對不起來，請手動新增：\n"+failed.join("\n");
+  alert(msg);
+}
+
+function ticketClsSetBtnsDisabled(disabled){
+  ["ticketcls-import-btn","ticketcls-add-btn","ticketcls-save-btn"].forEach(function(id){
+    var el = document.getElementById(id);
+    if(el) el.disabled = disabled;
+  });
+}
+
+function ticketClsOpen(){
+  if(!((PERM_ROLES[_msalRole]||{}).manage)){ alert("僅限有帳號管理權限的角色使用"); return; }
+  var st = document.getElementById("ticketcls-save-status");
+  if(st) st.textContent = "";
+  document.getElementById("ticketcls-list").innerHTML = "<div style='text-align:center;color:var(--tx3);padding:16px;font-size:13px'>載入中…</div>";
+  ticketClsSetBtnsDisabled(true);
+  document.getElementById("ticketcls-ov").classList.add("open");
+  bookfastTicketClassifyLoad().then(function(rules){
+    BOOKFAST_TICKET_CLS_RULES = rules;
+    ticketClsRender();
+    ticketClsSetBtnsDisabled(false);
+  }).catch(function(err){
+    console.error("[bookfast] 票券分類規則讀取失敗", err);
+    document.getElementById("ticketcls-list").innerHTML = "<div style='text-align:center;color:var(--rd);padding:16px;font-size:13px'>讀取失敗，請關閉後再試一次（暫時無法新增或儲存規則，以免覆蓋掉已存的設定）</div>";
+  });
+}
+
+function ticketClsSaveAll(){
+  var invalid = BOOKFAST_TICKET_CLS_RULES.some(function(r){ return !r.keyword || !r.keyword.trim(); });
+  if(invalid){ alert("每條規則都要填關鍵字"); return; }
+  var statusEl = document.getElementById("ticketcls-save-status");
+  if(statusEl) statusEl.textContent = "儲存中…";
+  bookfastTicketClassifySave(BOOKFAST_TICKET_CLS_RULES).then(function(){
+    if(statusEl) statusEl.textContent = "已儲存";
+    bookfastRenderTicketSection(BOOKFAST_DATA);
+    setTimeout(function(){
+      var ov = document.getElementById("ticketcls-ov");
+      if(ov) ov.classList.remove("open");
+      if(statusEl) statusEl.textContent = "";
+    }, 500);
+  }).catch(function(err){
+    console.error("[bookfast] 票券分類規則儲存失敗", err);
+    if(statusEl) statusEl.textContent = "儲存失敗，請再試一次";
+    alert("儲存失敗：" + (err && err.message ? err.message : "請確認網路連線並再試一次。"));
+  });
+}
+
 function bookfastHandleUpload(evt){
   var file = evt.target.files[0];
   if(!file) return;
@@ -7314,11 +7528,27 @@ function bookfastHandleUpload(evt){
 var BOOKFAST_TICKET_KEYS = ["trial","course","single","makeup","other"];
 var BOOKFAST_TICKET_LABELS = { trial:"體驗券", course:"課程券", single:"單次券", makeup:"補課券", other:"其他券" };
 
+function bookfastTicketSumFromRecord(rec){
+  var s = {trial:0, course:0, single:0, makeup:0, other:0};
+  if(rec.ticketRaw){
+    Object.keys(rec.ticketRaw).forEach(function(h){
+      var v = rec.ticketRaw[h];
+      if(!v) return;
+      var g = bookfastClassifyTicket(h);
+      s[g] = (s[g]||0) + v;
+    });
+  } else if(rec.tickets){
+    // 舊版資料（這次更新前上傳、沒有保留原始票券欄位），沿用當初已經算好的分類
+    BOOKFAST_TICKET_KEYS.forEach(function(k){ s[k] += (rec.tickets[k]||0); });
+  }
+  return s;
+}
+
 function bookfastTicketSum(sessions){
   var s = {trial:0, course:0, single:0, makeup:0, other:0};
   sessions.forEach(function(r){
-    if(!r.tickets) return;
-    BOOKFAST_TICKET_KEYS.forEach(function(k){ s[k] += (r.tickets[k]||0); });
+    var one = bookfastTicketSumFromRecord(r);
+    BOOKFAST_TICKET_KEYS.forEach(function(k){ s[k] += one[k]; });
   });
   return s;
 }
@@ -7327,10 +7557,17 @@ function bookfastTicketTotal(s){
   return BOOKFAST_TICKET_KEYS.reduce(function(sum,k){ return sum + (s[k]||0); }, 0);
 }
 
+function bookfastTicketPctCell(count, total){
+  count = count||0;
+  var pct = total>0 ? (count/total*100) : 0;
+  return count+" <span style='color:var(--tx3);font-size:11px'>("+pct.toFixed(1)+"%)</span>";
+}
+
 function bookfastTicketRowHtml(label, s, bold){
+  var total = bookfastTicketTotal(s);
   return "<tr"+(bold?" style='font-weight:600'":"")+"><td>"+label+"</td>"+
-    BOOKFAST_TICKET_KEYS.map(function(k){ return "<td style='text-align:right'>"+(s[k]||0)+"</td>"; }).join("")+
-    "<td style='text-align:right;font-weight:600'>"+bookfastTicketTotal(s)+"</td></tr>";
+    BOOKFAST_TICKET_KEYS.map(function(k){ return "<td style='text-align:right'>"+bookfastTicketPctCell(s[k], total)+"</td>"; }).join("")+
+    "<td style='text-align:right;font-weight:600'>"+total+"</td></tr>";
 }
 
 function bookfastTicketDetailTable(periodLabel, rangeLabel, sessions){
@@ -7348,7 +7585,8 @@ function bookfastTicketMonthlyBreakdown(sessions){
     if(!r.date) return;
     var mk = r.date.slice(0,7);
     if(!byMonth[mk]) byMonth[mk] = {trial:0,course:0,single:0,makeup:0,other:0};
-    if(r.tickets) BOOKFAST_TICKET_KEYS.forEach(function(k){ byMonth[mk][k] += (r.tickets[k]||0); });
+    var one = bookfastTicketSumFromRecord(r);
+    BOOKFAST_TICKET_KEYS.forEach(function(k){ byMonth[mk][k] += one[k]; });
   });
   return byMonth;
 }
@@ -7358,7 +7596,8 @@ function bookfastTicketHistoryTable(label, sessions){
   var keys = Object.keys(byMonth).filter(function(mk){ return bookfastTicketTotal(byMonth[mk])>0; }).sort().reverse();
   var body = keys.map(function(mk){
     var s = byMonth[mk];
-    return "<tr><td>"+mk+"</td>"+BOOKFAST_TICKET_KEYS.map(function(k){ return "<td style='text-align:right'>"+s[k]+"</td>"; }).join("")+"<td style='text-align:right;font-weight:600'>"+bookfastTicketTotal(s)+"</td></tr>";
+    var total = bookfastTicketTotal(s);
+    return "<tr><td>"+mk+"</td>"+BOOKFAST_TICKET_KEYS.map(function(k){ return "<td style='text-align:right'>"+bookfastTicketPctCell(s[k], total)+"</td>"; }).join("")+"<td style='text-align:right;font-weight:600'>"+total+"</td></tr>";
   }).join("");
   var headCells = "<th>"+label+"</th>"+BOOKFAST_TICKET_KEYS.map(function(k){ return "<th style='text-align:right'>"+BOOKFAST_TICKET_LABELS[k]+"</th>"; }).join("")+"<th style='text-align:right'>總計</th>";
   return "<div class='tw dash-tbl' style='margin-bottom:10px'><table><thead><tr>"+headCells+"</tr></thead><tbody>"+
@@ -7366,10 +7605,22 @@ function bookfastTicketHistoryTable(label, sessions){
     "</tbody></table></div>";
 }
 
+function bookfastLastWeekRange(){
+  // 票券分析專用：週一～週日的一般日曆週，固定抓「上週」（最近一個已結束的整週）
+  var today = new Date();
+  var base = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  var dow = base.getDay(); // 0=週日...6=週六
+  var offsetToMonday = (dow+6)%7;
+  var thisMonday = new Date(base.getTime() - offsetToMonday*86400000);
+  var lastMonday = new Date(thisMonday.getTime() - 7*86400000);
+  var lastSunday = new Date(lastMonday.getTime() + 6*86400000);
+  return { start:lastMonday, end:lastSunday };
+}
+
 function bookfastRenderTicketSection(stored){
   var allSessions = Object.keys(stored.sessions||{}).map(function(k){ return stored.sessions[k]; });
-  var weeks = cprReportWeeks(); // 跟平均進度落後率/泳池受傷溺水事件同一套週三～週二週期規則
-  var weekStartStr = bookfastDateToStr(weeks.thisWeek.start), weekEndStr = bookfastDateToStr(weeks.thisWeek.end);
+  var lastWeek = bookfastLastWeekRange();
+  var weekStartStr = bookfastDateToStr(lastWeek.start), weekEndStr = bookfastDateToStr(lastWeek.end);
   var now = new Date();
   var monthStartStr = bookfastDateToStr(new Date(now.getFullYear(), now.getMonth(), 1));
   var monthEndStr = bookfastDateToStr(new Date(now.getFullYear(), now.getMonth()+1, 0));
@@ -7381,7 +7632,7 @@ function bookfastRenderTicketSection(stored){
   ["西屯","北屯","合計"].forEach(function(b){
     var wkS = b==="合計" ? weekSessions : weekSessions.filter(function(r){ return r.branch===b; });
     var moS = b==="合計" ? monthSessions : monthSessions.filter(function(r){ return r.branch===b; });
-    cards.push({ label:b+" 本週票券張數", value:String(bookfastTicketTotal(bookfastTicketSum(wkS))), cls:"c-bl" });
+    cards.push({ label:b+" 上週票券張數", value:String(bookfastTicketTotal(bookfastTicketSum(wkS))), cls:"c-bl" });
     cards.push({ label:b+" 本月票券張數", value:String(bookfastTicketTotal(bookfastTicketSum(moS))), cls:"c-bl" });
   });
   var cardsEl = document.getElementById("dash-summary-ticket");
@@ -7390,7 +7641,7 @@ function bookfastRenderTicketSection(stored){
   var tableEl = document.getElementById("bf-ticket-table");
   if(tableEl){
     tableEl.innerHTML =
-      bookfastTicketDetailTable("本週", weekStartStr+" ～ "+weekEndStr, weekSessions) +
+      bookfastTicketDetailTable("上週", weekStartStr+" ～ "+weekEndStr, weekSessions) +
       bookfastTicketDetailTable("本月", monthStartStr+" ～ "+monthEndStr, monthSessions);
   }
 
@@ -7404,9 +7655,10 @@ function bookfastRenderTicketSection(stored){
 }
 
 function dashLoadBookfastSection(token){
-  return Promise.all([bookfastDataLoad(), bookfastClassifyLoad()]).then(function(results){
+  return Promise.all([bookfastDataLoad(), bookfastClassifyLoad(), bookfastTicketClassifyLoad()]).then(function(results){
     BOOKFAST_DATA = results[0];
     BOOKFAST_CLASSIFY_RULES = results[1];
+    BOOKFAST_TICKET_CLS_RULES = results[2];
     bookfastRender(BOOKFAST_DATA);
     bookfastRenderTeacherSection(BOOKFAST_DATA);
     bookfastRenderRateSection(BOOKFAST_DATA);
