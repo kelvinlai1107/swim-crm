@@ -826,6 +826,7 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
   <div class="sr" id="dash-summary-incident"></div>
   <div class="sr" id="dash-summary-teacher-leave"></div>
   <div class="sr" id="dash-summary-course-rate"></div>
+  <div class="sr" id="dash-summary-ticket"></div>
   <details class="dash-sec">
     <summary class="dash-sec-h">滿班率分析</summary>
     <div class="dash-sec-body" id="dash-capacity-tables"></div>
@@ -903,6 +904,20 @@ tbody td{padding:10px 14px;font-size:13px;vertical-align:middle}
       <details style="margin-top:14px">
         <summary style="cursor:pointer;font-size:12px;color:var(--tx3);margin-bottom:8px">展開「待分類課程名稱」清單</summary>
         <div id="bf-unclassified-list"></div>
+      </details>
+    </div>
+  </details>
+  <details class="dash-sec">
+    <summary class="dash-sec-h">體驗班票券分析</summary>
+    <div class="dash-sec-body">
+      <div class="al al-tl" style="margin-bottom:12px">
+        <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>依課程使用的票券種類（體驗券/課程券/單次券/補課券/其他券）統計使用堂數。固定顯示本週（週三～週二）與本月（日曆月），不受上方「bookfast 預約報表」統計區間篩選影響。</span>
+      </div>
+      <div id="bf-ticket-table" style="margin-top:14px"></div>
+      <details style="margin-top:14px">
+        <summary style="cursor:pointer;font-size:12px;color:var(--tx3);margin-bottom:8px">展開查看歷史月報表</summary>
+        <div id="bf-ticket-history"></div>
       </details>
     </div>
   </details>
@@ -7287,11 +7302,105 @@ function bookfastHandleUpload(evt){
       bookfastRender(stored);
       bookfastRenderTeacherSection(stored);
       bookfastRenderRateSection(stored);
+      bookfastRenderTicketSection(stored);
     }).catch(function(err){
       status.innerHTML = "<div class='al al-rd'>❌ 儲存失敗："+(err&&err.message?err.message:err)+"</div>";
     });
   };
   reader.readAsArrayBuffer(file);
+}
+
+// ── 體驗班票券分析（依 bookfastClassifyTicket 已分好的 tickets 欄位統計）──
+var BOOKFAST_TICKET_KEYS = ["trial","course","single","makeup","other"];
+var BOOKFAST_TICKET_LABELS = { trial:"體驗券", course:"課程券", single:"單次券", makeup:"補課券", other:"其他券" };
+
+function bookfastTicketSum(sessions){
+  var s = {trial:0, course:0, single:0, makeup:0, other:0};
+  sessions.forEach(function(r){
+    if(!r.tickets) return;
+    BOOKFAST_TICKET_KEYS.forEach(function(k){ s[k] += (r.tickets[k]||0); });
+  });
+  return s;
+}
+
+function bookfastTicketTotal(s){
+  return BOOKFAST_TICKET_KEYS.reduce(function(sum,k){ return sum + (s[k]||0); }, 0);
+}
+
+function bookfastTicketRowHtml(label, s, bold){
+  return "<tr"+(bold?" style='font-weight:600'":"")+"><td>"+label+"</td>"+
+    BOOKFAST_TICKET_KEYS.map(function(k){ return "<td style='text-align:right'>"+(s[k]||0)+"</td>"; }).join("")+
+    "<td style='text-align:right;font-weight:600'>"+bookfastTicketTotal(s)+"</td></tr>";
+}
+
+function bookfastTicketDetailTable(periodLabel, rangeLabel, sessions){
+  var rows = ["西屯","北屯"].map(function(b){
+    return bookfastTicketRowHtml(b, bookfastTicketSum(sessions.filter(function(r){ return r.branch===b; })), false);
+  }).join("") + bookfastTicketRowHtml("合計", bookfastTicketSum(sessions), true);
+  var headCells = "<th>館別</th>"+BOOKFAST_TICKET_KEYS.map(function(k){ return "<th style='text-align:right'>"+BOOKFAST_TICKET_LABELS[k]+"</th>"; }).join("")+"<th style='text-align:right'>總計</th>";
+  return "<div style='font-size:12px;color:var(--tx3);margin:10px 0 4px'>"+periodLabel+"（"+rangeLabel+"）</div>"+
+    "<div class='tw dash-tbl'><table><thead><tr>"+headCells+"</tr></thead><tbody>"+rows+"</tbody></table></div>";
+}
+
+function bookfastTicketMonthlyBreakdown(sessions){
+  var byMonth = {};
+  sessions.forEach(function(r){
+    if(!r.date) return;
+    var mk = r.date.slice(0,7);
+    if(!byMonth[mk]) byMonth[mk] = {trial:0,course:0,single:0,makeup:0,other:0};
+    if(r.tickets) BOOKFAST_TICKET_KEYS.forEach(function(k){ byMonth[mk][k] += (r.tickets[k]||0); });
+  });
+  return byMonth;
+}
+
+function bookfastTicketHistoryTable(label, sessions){
+  var byMonth = bookfastTicketMonthlyBreakdown(sessions);
+  var keys = Object.keys(byMonth).filter(function(mk){ return bookfastTicketTotal(byMonth[mk])>0; }).sort().reverse();
+  var body = keys.map(function(mk){
+    var s = byMonth[mk];
+    return "<tr><td>"+mk+"</td>"+BOOKFAST_TICKET_KEYS.map(function(k){ return "<td style='text-align:right'>"+s[k]+"</td>"; }).join("")+"<td style='text-align:right;font-weight:600'>"+bookfastTicketTotal(s)+"</td></tr>";
+  }).join("");
+  var headCells = "<th>"+label+"</th>"+BOOKFAST_TICKET_KEYS.map(function(k){ return "<th style='text-align:right'>"+BOOKFAST_TICKET_LABELS[k]+"</th>"; }).join("")+"<th style='text-align:right'>總計</th>";
+  return "<div class='tw dash-tbl' style='margin-bottom:10px'><table><thead><tr>"+headCells+"</tr></thead><tbody>"+
+    (body || "<tr><td colspan='"+(BOOKFAST_TICKET_KEYS.length+2)+"' style='color:var(--tx3)'>目前沒有紀錄</td></tr>")+
+    "</tbody></table></div>";
+}
+
+function bookfastRenderTicketSection(stored){
+  var allSessions = Object.keys(stored.sessions||{}).map(function(k){ return stored.sessions[k]; });
+  var weeks = cprReportWeeks(); // 跟平均進度落後率/泳池受傷溺水事件同一套週三～週二週期規則
+  var weekStartStr = bookfastDateToStr(weeks.thisWeek.start), weekEndStr = bookfastDateToStr(weeks.thisWeek.end);
+  var now = new Date();
+  var monthStartStr = bookfastDateToStr(new Date(now.getFullYear(), now.getMonth(), 1));
+  var monthEndStr = bookfastDateToStr(new Date(now.getFullYear(), now.getMonth()+1, 0));
+  function inRange(r, s, e){ return r.date && r.date>=s && r.date<=e; }
+  var weekSessions = allSessions.filter(function(r){ return inRange(r, weekStartStr, weekEndStr); });
+  var monthSessions = allSessions.filter(function(r){ return inRange(r, monthStartStr, monthEndStr); });
+
+  var cards = [];
+  ["西屯","北屯","合計"].forEach(function(b){
+    var wkS = b==="合計" ? weekSessions : weekSessions.filter(function(r){ return r.branch===b; });
+    var moS = b==="合計" ? monthSessions : monthSessions.filter(function(r){ return r.branch===b; });
+    cards.push({ label:b+" 本週票券張數", value:String(bookfastTicketTotal(bookfastTicketSum(wkS))), cls:"c-bl" });
+    cards.push({ label:b+" 本月票券張數", value:String(bookfastTicketTotal(bookfastTicketSum(moS))), cls:"c-bl" });
+  });
+  var cardsEl = document.getElementById("dash-summary-ticket");
+  if(cardsEl) cardsEl.innerHTML = cards.map(dashCardHtml).join("");
+
+  var tableEl = document.getElementById("bf-ticket-table");
+  if(tableEl){
+    tableEl.innerHTML =
+      bookfastTicketDetailTable("本週", weekStartStr+" ～ "+weekEndStr, weekSessions) +
+      bookfastTicketDetailTable("本月", monthStartStr+" ～ "+monthEndStr, monthSessions);
+  }
+
+  var histEl = document.getElementById("bf-ticket-history");
+  if(histEl){
+    histEl.innerHTML =
+      bookfastTicketHistoryTable("西屯", allSessions.filter(function(r){ return r.branch==="西屯"; })) +
+      bookfastTicketHistoryTable("北屯", allSessions.filter(function(r){ return r.branch==="北屯"; })) +
+      bookfastTicketHistoryTable("合計", allSessions);
+  }
 }
 
 function dashLoadBookfastSection(token){
@@ -7301,6 +7410,7 @@ function dashLoadBookfastSection(token){
     bookfastRender(BOOKFAST_DATA);
     bookfastRenderTeacherSection(BOOKFAST_DATA);
     bookfastRenderRateSection(BOOKFAST_DATA);
+    bookfastRenderTicketSection(BOOKFAST_DATA);
   }).catch(function(e){
     console.warn("[bookfast] 載入失敗：", e && e.message);
   });
@@ -7315,6 +7425,7 @@ function dashLoad(){
   document.getElementById("dash-summary-incident").innerHTML = "";
   document.getElementById("dash-summary-teacher-leave").innerHTML = "";
   document.getElementById("dash-summary-course-rate").innerHTML = "";
+  document.getElementById("dash-summary-ticket").innerHTML = "";
   var token;
   dashResolveSeason().then(function(){
     return dashGetToken();
@@ -7333,6 +7444,7 @@ function dashLoad(){
     document.getElementById("dash-summary-incident").innerHTML = "";
     document.getElementById("dash-summary-teacher-leave").innerHTML = "";
   document.getElementById("dash-summary-course-rate").innerHTML = "";
+  document.getElementById("dash-summary-ticket").innerHTML = "";
   });
 }
 
