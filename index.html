@@ -546,6 +546,8 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
   <div class="nl">分析</div>
   <div class="ni" id="ni-mkt" onclick="G('mkt')"><svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M2 12L5 8L8 10L11 5L14 7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ni-label">行銷分析</span></div>
   <div class="ni" id="ni-dashboard" onclick="G('dashboard')"><svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M3 13V7M8 13V3M13 13V9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ni-label">儀表板</span></div>
+  <div class="nl">系統</div>
+  <div class="ni" id="ni-sysconfig" onclick="G('sysconfig')" style="display:none"><svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M2 5h7M12 5h2M2 11h2M7 11h7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="9.5" cy="5" r="1.6" stroke="currentColor" stroke-width="1.3"/><circle cx="4.5" cy="11" r="1.6" stroke="currentColor" stroke-width="1.3"/></svg><span class="ni-label">系統設定</span></div>
   <div class="sidebar-toggle" onclick="toggleSidebar()" data-tip="收合側欄">
     <svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M10 3L6 8L10 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </div>
@@ -875,6 +877,31 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
 <div id="pg-seat" style="display:none"><div class="ph"><div class="pt">劃位管理</div></div><div style="background:var(--sf);border:1px solid var(--bd);border-radius:var(--rl);padding:16px;font-size:13px;color:var(--tx2)">劃位管理頁（正式串接資料後呈現）</div></div>
 <div id="pg-register" style="display:none"><div class="ph"><div class="pt">報名紀錄</div></div><div class="al al-am"><svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0;margin-top:1px"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M8 5v4M8 11v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>有 3 位學員本季報名未完成繳費。</div><div class="tw"><table><thead><tr><th>學員</th><th>身分別</th><th>季別</th><th>班別</th><th>老師</th><th>學費</th><th>繳費</th></tr></thead><tbody><tr><td><div class="tn">林桔萱</div></td><td><span class="ib if">正式生</span></td><td>26S1</td><td>幼兒C</td><td>TC</td><td style="font-family:'Inter',sans-serif;font-variant-numeric:tabular-nums">$3,200</td><td><span class="tag t-tl">已繳</span></td></tr></tbody></table></div></div>
 <div id="pg-mkt" style="display:none"><div class="ph"><div class="pt">行銷分析</div></div><div class="sr"><div class="sc c-tl"><div class="sl">正式生續班率</div><div class="sv">87%</div></div><div class="sc c-pu"><div class="sl">NCC 轉換率</div><div class="sv">36%</div></div><div class="sc c-am"><div class="sl">套票→正式轉換</div><div class="sv">22%</div></div><div class="sc c-rd"><div class="sl">中斷生</div><div class="sv">31</div></div></div></div>
+<div id="pg-sysconfig" style="display:none">
+  <div class="ph"><div class="pt">系統設定</div></div>
+  <div style="display:flex;flex-direction:column;gap:10px;max-width:640px">
+    <div style="background:var(--sf);border:1px solid var(--bd);border-radius:var(--rl);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+      <div><div style="font-size:14px;font-weight:600">&#9881; 帳號管理</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">管理角色與每個帳號可以使用哪些功能</div></div>
+      <button class="btn bs sm" onclick="mgmtOpen()">開啟</button>
+    </div>
+    <div style="background:var(--sf);border:1px solid var(--bd);border-radius:var(--rl);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+      <div><div style="font-size:14px;font-weight:600">&#9729; 同步設定</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">設定 SharePoint 同步的網站／文件庫／資料夾位置</div></div>
+      <button class="btn bs sm" onclick="spCfgOpen()">開啟</button>
+    </div>
+    <div style="background:var(--sf);border:1px solid var(--bd);border-radius:var(--rl);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+      <div><div style="font-size:14px;font-weight:600">&#128197; 學期行事曆</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">設定每學期的起訖日期</div></div>
+      <button class="btn bs sm" onclick="seasonCalOpen()">開啟</button>
+    </div>
+    <div style="background:var(--sf);border:1px solid var(--bd);border-radius:var(--rl);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+      <div><div style="font-size:14px;font-weight:600">&#128203; 課程分類設定</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">設定課程名稱關鍵字分類規則（約課率分析用）</div></div>
+      <button class="btn bs sm" onclick="courseClsOpen()">開啟</button>
+    </div>
+    <div style="background:var(--sf);border:1px solid var(--bd);border-radius:var(--rl);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+      <div><div style="font-size:14px;font-weight:600">&#127915; 票券分類設定</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">設定票券種類關鍵字分類規則（體驗班票券分析用）</div></div>
+      <button class="btn bs sm" onclick="ticketClsOpen()">開啟</button>
+    </div>
+  </div>
+</div>
 <div id="pg-dashboard" style="display:none">
   <div class="ph"><div class="pt">儀表板</div><span id="dash-meta" style="font-size:12px;color:var(--tx3)"></span><button class="btn bs sm" onclick="bfUploadModalOpen()" style="margin-left:auto">上傳報表</button><button class="btn bs sm" onclick="dashLoad()">重新整理</button></div>
   <div class="dash-cardrow-wrap"><div class="dash-cardrow-title">體驗課票券分析</div><div class="dash-cardrow" id="dash-row-ticket"></div></div>
@@ -2173,38 +2200,8 @@ function applyRoleUI(roleKey, email, name){
   var canManage = !!roleDef.manage;
 
   if(canManage && uArea){
-    var btn = document.createElement("button");
-    btn.className = "btn bs sm";
-    btn.style.marginLeft = "4px";
-    btn.innerHTML = "&#9881; 帳號管理";
-    btn.onclick = mgmtOpen;
-    uArea.appendChild(btn);
-    if(typeof spCfgOpen === "function"){
-      var spBtn = document.createElement("button");
-      spBtn.className = "btn bs sm";
-      spBtn.style.marginLeft = "4px";
-      spBtn.innerHTML = "&#9729; 同步設定";
-      spBtn.onclick = spCfgOpen;
-      uArea.appendChild(spBtn);
-    }
-    var seasonCalBtn = document.createElement("button");
-    seasonCalBtn.className = "btn bs sm";
-    seasonCalBtn.style.marginLeft = "4px";
-    seasonCalBtn.innerHTML = "&#128197; 學期行事曆";
-    seasonCalBtn.onclick = seasonCalOpen;
-    uArea.appendChild(seasonCalBtn);
-    var courseClsBtn = document.createElement("button");
-    courseClsBtn.className = "btn bs sm";
-    courseClsBtn.style.marginLeft = "4px";
-    courseClsBtn.innerHTML = "&#128203; 課程分類設定";
-    courseClsBtn.onclick = courseClsOpen;
-    uArea.appendChild(courseClsBtn);
-    var ticketClsBtn = document.createElement("button");
-    ticketClsBtn.className = "btn bs sm";
-    ticketClsBtn.style.marginLeft = "4px";
-    ticketClsBtn.innerHTML = "&#127915; 票券分類設定";
-    ticketClsBtn.onclick = ticketClsOpen;
-    uArea.appendChild(ticketClsBtn);
+    var sysNi = document.getElementById("ni-sysconfig");
+    if(sysNi) sysNi.style.display = "";
   }
 
   PERM_FEATURES.forEach(function(f){
