@@ -1013,6 +1013,32 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       </div>
     </div>
   </details>
+  <details class="dash-sec" id="dash-sec-trialrate" ontoggle="if(this.open && typeof bfTrialSeasonRender==='function') bfTrialSeasonRender()">
+    <summary class="dash-sec-h">體驗班約課率分析</summary>
+    <div class="dash-sec-body">
+      <div class="al al-tl" style="margin-bottom:12px">
+        <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>分母為體驗班（親子／幼兒／兒童）開課名額，分子為各票券種類（體驗券／課程券／單次券／補課券／其他券）使用張數，呈現體驗班名額被各類票券使用的比例。固定顯示上週（週一～週日），月檢視可用下方按鈕切換任一歷史月份（含本月）。</span>
+      </div>
+      <div id="bf-trialrate-table" style="margin-top:14px"></div>
+      <div id="bf-trialrate-season-section" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--bd)">
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:2px">
+          <div style="font-size:14px;font-weight:600">整季分析</div>
+          <select id="bf-trialrate-season-select" class="fse" style="width:170px;height:28px;font-size:12px" onchange="bfSeasonSelectChange(this)"></select>
+          <span id="bf-trialrate-season-range-label" style="font-size:12px;font-weight:400;color:var(--tx3)"></span>
+        </div>
+        <div id="bf-trialrate-season-empty" style="display:none;color:#bfbfbf;font-size:13px;padding:16px 0"></div>
+        <div id="bf-trialrate-season-body">
+          <div style="display:flex;gap:6px;margin:10px 0 16px">
+            <button class="btn bp sm" id="bf-trialrate-season-gran-week" onclick="bfTrialSeasonSetGranularity('week')">週分析</button>
+            <button class="btn bs sm" id="bf-trialrate-season-gran-month" onclick="bfTrialSeasonSetGranularity('month')">月分析</button>
+          </div>
+          <div style="display:flex;gap:6px;margin-bottom:16px" id="bf-trialrate-season-branch-tabs"></div>
+          <div style="position:relative;height:320px"><canvas id="bf-trialrate-season-chart"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </details>
   <details class="dash-sec" id="dash-sec-formal" ontoggle="if(this.open && typeof bfFormalSeasonRender==='function') bfFormalSeasonRender()">
     <summary class="dash-sec-h">正式生/體驗生/套票生關係分析</summary>
     <div class="dash-sec-body">
@@ -7353,13 +7379,14 @@ function bfSeasonPopulateSelect(selectId){
 
 function bfSeasonSelectChange(el){
   BF_SEASON_SELECTED = el.value;
-  ["bf-season-select","bf-ticket-season-select","bf-formal-season-select"].forEach(function(id){
+  ["bf-season-select","bf-ticket-season-select","bf-formal-season-select","bf-trialrate-season-select"].forEach(function(id){
     var other = document.getElementById(id);
     if(other && other!==el) other.value = BF_SEASON_SELECTED;
   });
   if(typeof bfSeasonRender === "function") bfSeasonRender();
   if(typeof bfTicketSeasonRender === "function") bfTicketSeasonRender();
   if(typeof bfFormalSeasonRender === "function") bfFormalSeasonRender();
+  if(typeof bfTrialSeasonRender === "function") bfTrialSeasonRender();
 }
 
 function bfSeasonBuildBuckets(seasonStart, seasonEnd, gran){
@@ -8390,6 +8417,216 @@ function bookfastRenderTicketSection(stored){
   if(typeof bfTicketSeasonRender === "function") bfTicketSeasonRender();
 }
 
+// ── 體驗班約課率分析：分母為體驗班開課名額，分子為各票券種類使用張數 ──────
+function bookfastTicketCapRateCell(count, capacity){
+  count = count||0;
+  var rate = capacity>0 ? (count/capacity*100) : null;
+  return count+" <span style='color:var(--tx3);font-size:11px'>("+(rate==null?"-":rate.toFixed(1)+"%")+")</span>";
+}
+
+function bookfastTrialRateRowHtml(label, s, ticketSum, bold){
+  var totalTickets = bookfastTicketTotal(ticketSum);
+  return "<tr"+(bold?" style='font-weight:700;background:var(--sf2)'":"")+"><td>"+label+"</td>"+
+    "<td style='text-align:right'>"+s.count+"</td>"+
+    "<td style='text-align:right'>"+s.capacity+"</td>"+
+    BOOKFAST_TICKET_KEYS.map(function(k){ return "<td style='text-align:right'>"+bookfastTicketCapRateCell(ticketSum[k], s.capacity)+"</td>"; }).join("")+
+    "<td style='text-align:right;font-weight:600'>"+bookfastTicketCapRateCell(totalTickets, s.capacity)+"</td></tr>";
+}
+
+function bookfastTrialRateTabSwitch(uid, branch){
+  var tabs = document.querySelectorAll(".bf-trialrate-tab-"+uid);
+  for(var i=0;i<tabs.length;i++){
+    tabs[i].className = (tabs[i].getAttribute("data-branch")===branch) ? "btn bp sm bf-trialrate-tab-"+uid : "btn bs sm bf-trialrate-tab-"+uid;
+  }
+  var panels = document.querySelectorAll(".bf-trialrate-panel-"+uid);
+  for(var j=0;j<panels.length;j++){
+    panels[j].style.display = (panels[j].getAttribute("data-branch")===branch) ? "" : "none";
+  }
+}
+
+function bookfastTrialRateMergedTable(periodLabel, rangeLabel, sessions, uid){
+  var trialResults = BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.classType==="體驗班"; });
+  function branchSessions(branch){
+    return (branch === "合計") ? sessions : sessions.filter(function(r){ return r.branch===branch; });
+  }
+  function rowsForBranch(branch){
+    var bs = branchSessions(branch);
+    var groups = {};
+    trialResults.forEach(function(res){ groups[res.key] = []; });
+    bs.forEach(function(r){
+      var res = bookfastClassifyCourse(r.courseName);
+      if(res && groups.hasOwnProperty(res.key)) groups[res.key].push(r);
+    });
+    var rowsHtml = trialResults.map(function(res){
+      var sessionsForRes = groups[res.key] || [];
+      var s = bookfastSummarize(sessionsForRes);
+      var ticketSum = bookfastTicketSum(sessionsForRes);
+      return bookfastTrialRateRowHtml(res.age||"-", s, ticketSum, false);
+    }).join("");
+    var allTrialSessions = [];
+    trialResults.forEach(function(res){ allTrialSessions = allTrialSessions.concat(groups[res.key]||[]); });
+    var totalS = bookfastSummarize(allTrialSessions);
+    var totalTicketSum = bookfastTicketSum(allTrialSessions);
+    rowsHtml += bookfastTrialRateRowHtml("合計", totalS, totalTicketSum, true);
+    return rowsHtml;
+  }
+  var branches = ["西屯","北屯","合計"];
+  var tabsHtml = branches.map(function(b, i){
+    return "<button class=\"btn "+(i===0?"bp":"bs")+" sm bf-trialrate-tab-"+uid+"\" data-branch=\""+b+"\" onclick=\"bookfastTrialRateTabSwitch('"+uid+"','"+b+"')\">"+b+"</button>";
+  }).join("");
+  var ticketHeadCells = BOOKFAST_TICKET_KEYS.map(function(k){ return "<th style='text-align:right'>"+BOOKFAST_TICKET_LABELS[k]+"</th>"; }).join("");
+  var panelsHtml = branches.map(function(b, i){
+    return "<div class=\"bf-trialrate-panel-"+uid+"\" data-branch=\""+b+"\""+(i===0?"":" style='display:none'")+">"+
+      "<div class='tw dash-tbl dash-tbl-compact'><table><thead><tr><th>類別</th>"+
+      "<th style='text-align:right'>堂數</th><th style='text-align:right'>開課名額</th>"+ticketHeadCells+
+      "<th style='text-align:right'>總計</th></tr></thead><tbody>"+rowsForBranch(b)+"</tbody></table></div>"+
+      "</div>";
+  }).join("");
+  return "<div style='font-size:12px;color:var(--tx3);margin:10px 0 4px'>"+periodLabel+"（"+rangeLabel+"）</div>"+
+    "<div style='display:flex;gap:6px;margin-bottom:8px'>"+tabsHtml+"</div>"+panelsHtml;
+}
+
+function bookfastRenderTrialRateSection(stored){
+  var allSessions = Object.keys(stored.sessions||{}).map(function(k){ return stored.sessions[k]; });
+  var lastWeek = bookfastLastWeekRange();
+  var weekStartStr = bookfastDateToStr(lastWeek.start), weekEndStr = bookfastDateToStr(lastWeek.end);
+  function inRange(r, s, e){ return r.date && r.date>=s && r.date<=e; }
+  var weekSessions = allSessions.filter(function(r){ return inRange(r, weekStartStr, weekEndStr); });
+
+  var curMk = bfMonthKeyNow();
+  var monthsDesc = bfAllMonthKeysDesc(allSessions);
+  var tableEl = document.getElementById("bf-trialrate-table");
+  if(tableEl){
+    tableEl.innerHTML =
+      bookfastTrialRateMergedTable("上週", weekStartStr+" ～ "+weekEndStr, weekSessions, "trweek") +
+      bfMonthSwitcherHtml("trialrate", monthsDesc, curMk, function(mk){
+        var ms = allSessions.filter(function(r){ return r.date && r.date.slice(0,7)===mk; });
+        return bookfastTrialRateMergedTable(mk===curMk?"本月":mk, bfMonthRangeLabel(mk), ms, "trmk_"+mk.replace("-","_"));
+      });
+  }
+  if(typeof bfTrialSeasonRender === "function") bfTrialSeasonRender();
+}
+
+// ── 體驗班約課率分析：整季分析（折線圖，依票券別呈現佔體驗班開課名額比例）──
+var BF_TRIAL_SEASON_GRAN = "week";
+var BF_TRIAL_SEASON_BRANCH = "合計";
+var _bfTrialSeasonChart = null;
+var BF_TRIAL_SEASON_SERIES = [
+  { key:"trial",  label:"體驗券", color:"#3370C4" },
+  { key:"course", label:"課程券", color:"#3F8600" },
+  { key:"single", label:"單次券", color:"#C05E00" },
+  { key:"makeup", label:"補課券", color:"#722ED1" },
+  { key:"other",  label:"其他券", color:"#08979C" }
+];
+
+function bfTrialSeasonFilterTrial(sessions, branch){
+  var trialResults = BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.classType==="體驗班"; });
+  var trialKeys = {};
+  trialResults.forEach(function(r){ trialKeys[r.key] = true; });
+  var filtered = (branch==="合計") ? sessions : sessions.filter(function(r){ return r.branch===branch; });
+  return filtered.filter(function(r){
+    var res = bookfastClassifyCourse(r.courseName);
+    return res && trialKeys[res.key];
+  });
+}
+
+function bfTrialSeasonSessions(){
+  var szn = bfSeasonResolveSelectedEntry();
+  if(!szn) return { szn:null, sessions:[] };
+  var allSessions = Object.keys(BOOKFAST_DATA.sessions||{}).map(function(k){ return BOOKFAST_DATA.sessions[k]; });
+  var sessions = allSessions.filter(function(r){ return r.date && r.date>=szn.start && r.date<=szn.end; });
+  return { szn:szn, sessions:sessions };
+}
+
+function bfTrialSeasonRenderBranchTabs(activeBranch){
+  var el = document.getElementById("bf-trialrate-season-branch-tabs");
+  if(!el) return;
+  var branches = ["西屯","北屯","合計"];
+  el.innerHTML = branches.map(function(b){
+    return "<button class=\"btn "+(b===activeBranch?"bp":"bs")+" sm\" onclick=\"bfTrialSeasonSetBranch('"+b+"')\">"+b+"</button>";
+  }).join("");
+}
+
+function bfTrialSeasonRenderChart(seasonSessions, buckets){
+  var canvas = document.getElementById("bf-trialrate-season-chart");
+  if(!canvas || typeof Chart === "undefined") return;
+  var branch = BF_TRIAL_SEASON_BRANCH;
+  var capPerBucket = buckets.map(function(b){
+    var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+    var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+    return bookfastSummarize(trialBs).capacity;
+  });
+  var datasets = BF_TRIAL_SEASON_SERIES.map(function(s){
+    return {
+      label: s.label,
+      data: buckets.map(function(b, idx){
+        var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+        var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+        var ticketSum = bookfastTicketSum(trialBs);
+        var cap = capPerBucket[idx];
+        return cap>0 ? Math.round((ticketSum[s.key]||0)/cap*1000)/10 : null;
+      }),
+      borderColor: s.color, backgroundColor: s.color, tension:.3, spanGaps:true, pointRadius:3
+    };
+  });
+  if(_bfTrialSeasonChart){ _bfTrialSeasonChart.destroy(); _bfTrialSeasonChart=null; }
+  _bfTrialSeasonChart = new Chart(canvas, {
+    type:"line",
+    data:{ labels: buckets.map(function(b){ return b.label; }), datasets: datasets },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      scales:{ y:{ ticks:{ callback:function(v){ return v+"%"; } } } },
+      plugins:{
+        legend:{ position:"bottom" },
+        datalabels:{
+          anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx); }, offset:4, font:{ size:10 },
+          color:function(c){ return c.dataset.borderColor; },
+          formatter:function(v){ return v==null ? "" : v+"%"; }
+        },
+        title:{ display:true, text:(BF_TRIAL_SEASON_GRAN==="week"?"週趨勢":"月趨勢")+"｜"+branch+"館 體驗班約課率（依票券別）" }
+      }
+    },
+    plugins: (typeof ChartDataLabels!=="undefined") ? [ChartDataLabels] : []
+  });
+}
+
+function bfTrialSeasonSetBranch(branch){
+  BF_TRIAL_SEASON_BRANCH = branch;
+  bfTrialSeasonRenderBranchTabs(branch);
+  var cur = bfTrialSeasonSessions();
+  if(!cur.szn) return;
+  var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_TRIAL_SEASON_GRAN);
+  bfTrialSeasonRenderChart(cur.sessions, buckets);
+}
+
+function bfTrialSeasonSetGranularity(gran){
+  BF_TRIAL_SEASON_GRAN = gran;
+  var weekBtn = document.getElementById("bf-trialrate-season-gran-week"), monthBtn = document.getElementById("bf-trialrate-season-gran-month");
+  if(weekBtn) weekBtn.className = "btn "+(gran==="week"?"bp":"bs")+" sm";
+  if(monthBtn) monthBtn.className = "btn "+(gran==="month"?"bp":"bs")+" sm";
+  bfTrialSeasonRender();
+}
+
+function bfTrialSeasonRender(){
+  bfSeasonPopulateSelect("bf-trialrate-season-select");
+  var rangeEl = document.getElementById("bf-trialrate-season-range-label");
+  var emptyEl = document.getElementById("bf-trialrate-season-empty");
+  var bodyEl = document.getElementById("bf-trialrate-season-body");
+  var cur = bfTrialSeasonSessions();
+  if(!cur.szn){
+    if(rangeEl) rangeEl.textContent = "";
+    if(emptyEl){ emptyEl.style.display = ""; emptyEl.textContent = "目前日期不在任何已設定的學期區間內，請先至「學期行事曆」設定本學期起訖日期"; }
+    if(bodyEl) bodyEl.style.display = "none";
+    return;
+  }
+  if(emptyEl) emptyEl.style.display = "none";
+  if(bodyEl) bodyEl.style.display = "";
+  if(rangeEl) rangeEl.textContent = cur.szn.year+" "+SEASON_TERM_LABEL[cur.szn.term]+"（"+cur.szn.start+" ～ "+cur.szn.end+"）";
+  bfTrialSeasonRenderBranchTabs(BF_TRIAL_SEASON_BRANCH);
+  var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_TRIAL_SEASON_GRAN);
+  bfTrialSeasonRenderChart(cur.sessions, buckets);
+}
+
 function dashLoadBookfastSection(token){
   return Promise.all([bookfastDataLoad(), bookfastClassifyLoad(), bookfastTicketClassifyLoad()]).then(function(results){
     BOOKFAST_DATA = results[0];
@@ -8399,6 +8636,7 @@ function dashLoadBookfastSection(token){
     bookfastRenderTeacherSection(BOOKFAST_DATA);
     bookfastRenderRateSection(BOOKFAST_DATA);
     bookfastRenderTicketSection(BOOKFAST_DATA);
+    bookfastRenderTrialRateSection(BOOKFAST_DATA);
   }).catch(function(e){
     console.warn("[bookfast] 載入失敗：", e && e.message);
   });
