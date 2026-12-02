@@ -8287,7 +8287,7 @@ function bfFormalSeasonRenderChart(seasonSessions, buckets){
   }
   var datasets = [
     { label:"正式生人數", data:formalData, borderColor:"#8c8c8c", backgroundColor:"#8c8c8c", borderDash:[6,4], tension:.3, spanGaps:true, pointRadius:3,
-      datalabels:{ formatter:function(v){ return v==null ? "" : String(v); } } },
+      datalabels:{ align:"bottom", formatter:function(v){ return v==null ? "" : String(v); } } },
     { label:"體驗券", data:trialData, borderColor:"#3370C4", backgroundColor:"#3370C4", tension:.3, pointRadius:3,
       datalabels:{ formatter:function(v, ctx){ return pctLabel(v, ctx.dataIndex); } } },
     { label:"單次券", data:singleData, borderColor:"#C05E00", backgroundColor:"#C05E00", tension:.3, pointRadius:3,
