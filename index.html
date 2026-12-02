@@ -986,6 +986,27 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       </div>
     </div>
   </details>
+  <details class="dash-sec" id="dash-sec-formal" ontoggle="if(this.open && typeof bfFormalSeasonRender==='function') bfFormalSeasonRender()">
+    <summary class="dash-sec-h">正式生/體驗生/套票生關係分析</summary>
+    <div class="dash-sec-body">
+      <div class="al al-tl" style="margin-bottom:12px">
+        <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>正式生人數為參考線（灰色虛線），體驗券／單次券為每週使用張數，點上數字括號內為該張數佔當週正式生人數的比例。正式生人數每週快照一次（跟進度落後分析的週快照做法相同），26S1/26S2 無快照資料的週次先用固定數字墊底（西屯347／北屯311、西屯384／北屯362），26S3 起從開始使用本功能的這週開始累積真實週快照。</span>
+      </div>
+      <div id="bf-formal-season-section">
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:2px">
+          <div style="font-size:14px;font-weight:600">整季分析</div>
+          <select id="bf-formal-season-select" class="fse" style="width:170px;height:28px;font-size:12px" onchange="bfSeasonSelectChange(this)"></select>
+          <span id="bf-formal-season-range-label" style="font-size:12px;font-weight:400;color:var(--tx3)"></span>
+        </div>
+        <div id="bf-formal-season-empty" style="display:none;color:#bfbfbf;font-size:13px;padding:16px 0"></div>
+        <div id="bf-formal-season-body">
+          <div style="display:flex;gap:6px;margin:10px 0 16px" id="bf-formal-season-branch-tabs"></div>
+          <div style="position:relative;height:320px"><canvas id="bf-formal-season-chart"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </details>
   <div id="dash-err" style="color:var(--rd);font-size:13px;margin-top:12px;white-space:pre-wrap"></div>
 </div>
 </div></div>
@@ -7335,12 +7356,13 @@ function bfSeasonPopulateSelect(selectId){
 
 function bfSeasonSelectChange(el){
   BF_SEASON_SELECTED = el.value;
-  ["bf-season-select","bf-ticket-season-select"].forEach(function(id){
+  ["bf-season-select","bf-ticket-season-select","bf-formal-season-select"].forEach(function(id){
     var other = document.getElementById(id);
     if(other && other!==el) other.value = BF_SEASON_SELECTED;
   });
   if(typeof bfSeasonRender === "function") bfSeasonRender();
   if(typeof bfTicketSeasonRender === "function") bfTicketSeasonRender();
+  if(typeof bfFormalSeasonRender === "function") bfFormalSeasonRender();
 }
 
 function bfSeasonBuildBuckets(seasonStart, seasonEnd, gran){
@@ -8121,6 +8143,221 @@ function bfTicketSeasonRender(){
   bfTicketSeasonRenderChart("small", cur.sessions, buckets);
 }
 
+// ── Phase 5：正式生/體驗生/套票生關係分析 ──────────────────────────────
+// 正式生人數目前系統只抓得到「當下最新」數字，沒有歷史軌跡，所以比照 CPR
+// 快照的做法：每次開啟儀表板時，把當下滿班率表讀到的本學期正式生人數
+// （西屯/北屯 TOTAL 列）存一份快照到這週的 key 下（同一週重複讀取會覆蓋成
+// 最新值，不影響以前週次），從這個功能上線的這一週開始累積歷史軌跡。
+// 快照機制還沒開始前的季別（26S1/26S2），用 Kelvin 提供的固定數字墊底。
+var FORMAL_SNAPSHOT_FILE = "swim-crm-formal-count-snapshots.json";
+var FORMAL_COUNT_SEASON_FALLBACK = {
+  "2026S1": { "西屯":347, "北屯":311 },
+  "2026S2": { "西屯":384, "北屯":362 }
+};
+var BF_FORMAL_SEASON_BRANCH = "合計";
+var FORMAL_SNAPSHOTS = {};
+var FORMAL_LIVE_CURRENT = { "西屯":null, "北屯":null };
+var _bfFormalSeasonChart = null;
+
+function formalSnapshotLoad(){
+  var cfg = permGetConfig();
+  return permGetToken(false).then(function(token){
+    return permResolveDrive(token, cfg).then(function(driveId){
+      return permGraphFetch(permItemUrl(driveId, cfg, FORMAL_SNAPSHOT_FILE), token).then(function(r){
+        if(r.status === 404) throw new Error("not_found");
+        return r.json();
+      });
+    });
+  }).then(function(data){
+    return (data && typeof data==="object") ? data : {};
+  }).catch(function(err){
+    console.warn("[formal] 雲端正式生人數快照讀取失敗，暫用空白紀錄：", err && err.message);
+    return {};
+  });
+}
+function formalSnapshotSave(snapshots){
+  var cfg = permGetConfig();
+  return permGetToken(false).then(function(token){
+    return permResolveDrive(token, cfg).then(function(driveId){
+      var body = JSON.stringify(snapshots);
+      return permGraphFetch(permItemUrl(driveId, cfg, FORMAL_SNAPSHOT_FILE), token, { method:"PUT", headers:{"Content-Type":"application/json"}, body: body });
+    });
+  }).catch(function(err){
+    console.warn("[formal] 雲端正式生人數快照儲存失敗（不影響畫面顯示）：", err && err.message);
+  });
+}
+
+// 給定一個日期字串，算出它所在那一週（週一～週日）的週一日期字串，當作快照 key
+function formalCountWeekKeyFor(dateStr){
+  var d = new Date(dateStr+"T12:00:00");
+  var dow = d.getDay();
+  var offsetToMonday = (dow+6)%7;
+  var monday = new Date(d.getTime() - offsetToMonday*86400000);
+  return bookfastDateToStr(monday);
+}
+// 本週（今天所在週）的週一日期字串，快照固定寫在這個 key 下
+function formalCountThisWeekKey(){
+  var today = new Date();
+  var base = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  var dow = base.getDay();
+  var offsetToMonday = (dow+6)%7;
+  var thisMonday = new Date(base.getTime() - offsetToMonday*86400000);
+  return bookfastDateToStr(thisMonday);
+}
+function formalCountSeasonCodeFor(dateStr){
+  var entry = (SEASON_CALENDAR||[]).filter(function(e){ return dateStr>=e.start && dateStr<=e.end; })[0];
+  return entry ? seasonEntryCode(entry) : null;
+}
+// 單一館別正式生人數的解析優先序：
+// 1. 這週有真實快照 -> 用快照
+// 2. 這個日期落在有固定墊底數字的季別（26S1/26S2） -> 用固定數字
+// 3. 這個日期落在「本學期」且目前有讀到即時滿班率資料 -> 用即時數字（快照機制剛上線、還沒累積到這週的情況）
+// 4. 以上都沒有 -> null（圖表上顯示空白）
+function formalCountOneBranch(dateStr, branch){
+  var wk = formalCountWeekKeyFor(dateStr);
+  var snap = FORMAL_SNAPSHOTS[wk];
+  if(snap && snap[branch]!=null) return snap[branch];
+  var code = formalCountSeasonCodeFor(dateStr);
+  var fb = code && FORMAL_COUNT_SEASON_FALLBACK[code];
+  if(fb && fb[branch]!=null) return fb[branch];
+  if(code && DASH_SEASON_CURRENT && code===DASH_SEASON_CURRENT && FORMAL_LIVE_CURRENT[branch]!=null){
+    return FORMAL_LIVE_CURRENT[branch];
+  }
+  return null;
+}
+function formalCountFor(dateStr, branch){
+  if(branch==="合計"){
+    var a = formalCountOneBranch(dateStr, "西屯"), b = formalCountOneBranch(dateStr, "北屯");
+    return (a==null && b==null) ? null : ((a||0)+(b||0));
+  }
+  return formalCountOneBranch(dateStr, branch);
+}
+// 讀取目前滿班率表（本學期）結果，抽出西屯/北屯正式生人數（TOTAL 列），存一份本週快照
+function dashCaptureFormalSnapshot(capacityResults){
+  var live = { "西屯":null, "北屯":null };
+  (capacityResults||[]).forEach(function(rec){
+    if(!rec.seasonLabel || rec.seasonLabel.indexOf("本學期")!==0) return;
+    if(!live.hasOwnProperty(rec.branch)) return;
+    live[rec.branch] = dashCapacityTotalEnrolled(rec);
+  });
+  FORMAL_LIVE_CURRENT = live;
+  return formalSnapshotLoad().then(function(snapshots){
+    var wk = formalCountThisWeekKey();
+    if(live["西屯"]!=null || live["北屯"]!=null){
+      snapshots[wk] = { "西屯":live["西屯"], "北屯":live["北屯"] };
+      formalSnapshotSave(snapshots);
+    }
+    FORMAL_SNAPSHOTS = snapshots;
+    if(typeof bfFormalSeasonRender === "function") bfFormalSeasonRender();
+  });
+}
+
+function bfFormalSeasonRenderBranchTabs(activeBranch){
+  var el = document.getElementById("bf-formal-season-branch-tabs");
+  if(!el) return;
+  var branches = ["西屯","北屯","合計"];
+  el.innerHTML = branches.map(function(b){
+    return "<button class=\"btn "+(b===activeBranch?"bp":"bs")+" sm\" onclick=\"bfFormalSeasonSetBranch('"+b+"')\">"+b+"</button>";
+  }).join("");
+}
+
+function bfFormalSeasonSessions(){
+  var szn = bfSeasonResolveSelectedEntry();
+  if(!szn) return { szn:null, sessions:[] };
+  var allSessions = Object.keys(BOOKFAST_DATA.sessions||{}).map(function(k){ return BOOKFAST_DATA.sessions[k]; });
+  var sessions = allSessions.filter(function(r){ return r.date && r.date>=szn.start && r.date<=szn.end; });
+  return { szn:szn, sessions:sessions };
+}
+
+function bfFormalSeasonRenderChart(seasonSessions, buckets){
+  var canvas = document.getElementById("bf-formal-season-chart");
+  if(!canvas || typeof Chart === "undefined") return;
+  var branch = BF_FORMAL_SEASON_BRANCH;
+  var formalData = buckets.map(function(b){ return formalCountFor(b.start, branch); });
+  var trialData = buckets.map(function(b){
+    var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+    return bfTicketSeasonKeyCount(bs, "trial", branch);
+  });
+  var singleData = buckets.map(function(b){
+    var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+    return bfTicketSeasonKeyCount(bs, "single", branch);
+  });
+  function pctLabel(v, idx){
+    if(v==null) return "";
+    var ref = formalData[idx];
+    if(ref==null || ref===0) return String(v);
+    return v+"（"+(v/ref*100).toFixed(0)+"%）";
+  }
+  var datasets = [
+    { label:"正式生人數", data:formalData, borderColor:"#8c8c8c", backgroundColor:"#8c8c8c", borderDash:[6,4], tension:.3, spanGaps:true, pointRadius:3,
+      datalabels:{ formatter:function(v){ return v==null ? "" : String(v); } } },
+    { label:"體驗券", data:trialData, borderColor:"#3370C4", backgroundColor:"#3370C4", tension:.3, pointRadius:3,
+      datalabels:{ formatter:function(v, ctx){ return pctLabel(v, ctx.dataIndex); } } },
+    { label:"單次券", data:singleData, borderColor:"#C05E00", backgroundColor:"#C05E00", tension:.3, pointRadius:3,
+      datalabels:{ formatter:function(v, ctx){ return pctLabel(v, ctx.dataIndex); } } }
+  ];
+  if(_bfFormalSeasonChart){ _bfFormalSeasonChart.destroy(); _bfFormalSeasonChart=null; }
+  _bfFormalSeasonChart = new Chart(canvas, {
+    type:"line",
+    data:{ labels: buckets.map(function(b){ return b.label; }), datasets: datasets },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      interaction:{ mode:"index", intersect:false },
+      plugins:{
+        legend:{ position:"bottom" },
+        tooltip:{
+          mode:"index", intersect:false,
+          callbacks:{
+            label:function(ctx){
+              var v = ctx.parsed.y;
+              if(v==null) return ctx.dataset.label+"：-";
+              if(ctx.datasetIndex===0) return ctx.dataset.label+"："+v;
+              var ref = formalData[ctx.dataIndex];
+              var pct = (ref) ? (v/ref*100) : 0;
+              return ctx.dataset.label+"："+v+"（"+pct.toFixed(0)+"%）";
+            }
+          }
+        },
+        datalabels:{
+          anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx); }, offset:4, font:{ size:10 },
+          color:function(c){ return c.dataset.borderColor; }
+        },
+        title:{ display:true, text:"週趨勢｜"+branch+"館 正式生/體驗生/套票生關係" }
+      }
+    },
+    plugins: (typeof ChartDataLabels!=="undefined") ? [ChartDataLabels] : []
+  });
+}
+
+function bfFormalSeasonSetBranch(branch){
+  BF_FORMAL_SEASON_BRANCH = branch;
+  bfFormalSeasonRenderBranchTabs(branch);
+  var cur = bfFormalSeasonSessions();
+  if(!cur.szn) return;
+  var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), "week");
+  bfFormalSeasonRenderChart(cur.sessions, buckets);
+}
+
+function bfFormalSeasonRender(){
+  bfSeasonPopulateSelect("bf-formal-season-select");
+  var rangeEl = document.getElementById("bf-formal-season-range-label");
+  var emptyEl = document.getElementById("bf-formal-season-empty");
+  var bodyEl = document.getElementById("bf-formal-season-body");
+  var cur = bfFormalSeasonSessions();
+  if(!cur.szn){
+    if(rangeEl) rangeEl.textContent = "";
+    if(emptyEl){ emptyEl.style.display = ""; emptyEl.textContent = "目前日期不在任何已設定的學期區間內，請先至「學期行事曆」設定本學期起訖日期"; }
+    if(bodyEl) bodyEl.style.display = "none";
+    return;
+  }
+  if(emptyEl) emptyEl.style.display = "none";
+  if(bodyEl) bodyEl.style.display = "";
+  if(rangeEl) rangeEl.textContent = cur.szn.year+" "+SEASON_TERM_LABEL[cur.szn.term]+"（"+cur.szn.start+" ～ "+cur.szn.end+"）";
+  bfFormalSeasonRenderBranchTabs(BF_FORMAL_SEASON_BRANCH);
+  var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), "week");
+  bfFormalSeasonRenderChart(cur.sessions, buckets);
+}
+
 function bookfastRenderTicketSection(stored){
   var allSessions = Object.keys(stored.sessions||{}).map(function(k){ return stored.sessions[k]; });
   var lastWeek = bookfastLastWeekRange();
@@ -8187,6 +8424,10 @@ function dashLoad(){
     return Promise.all([dashLoadCapacity(token), dashLoadRenewal(token), dashLoadCprSection(token), dashLoadIncidentSection(token), dashLoadBookfastSection(token)]);
   }).then(function(results){
     dashRenderSummary(results[0], results[1]);
+    return dashCaptureFormalSnapshot(results[0]).catch(function(e){
+      console.warn("[formal] 正式生人數快照處理失敗：", e && e.message);
+    });
+  }).then(function(){
     document.getElementById("dash-meta").textContent = "最後整理：" + new Date().toLocaleString("zh-TW");
   }).catch(function(e){
     document.getElementById("dash-err").textContent = "讀取失敗：" + (e && e.message ? e.message : e);
@@ -8572,6 +8813,10 @@ function dashCardHtml(c){
   return "<div class='sc "+c.cls+"'><div class='sl'>"+c.label+"</div><div class='sv' style='white-space:nowrap'>"+c.value+"</div></div>";
 }
 
+function dashCapacityTotalEnrolled(rec){
+  var row = (rec && rec.rows || []).filter(function(r){ return r.category==="TOTAL"; })[0];
+  return (row && row.enrolled!=null && row.enrolled!=="") ? Number(row.enrolled) : null;
+}
 function dashRenderSummary(capacityResults, renewalResults){
   function advancedCapacityRate(rec){
     var row = (rec.rows||[]).filter(function(r){ return r.category==="初階"; })[0];
@@ -8586,20 +8831,29 @@ function dashRenderSummary(capacityResults, renewalResults){
     if(!g){ g = { seasonLabel:rec.seasonLabel, recs:[] }; seasonGroups.push(g); }
     g.recs.push(rec);
   });
-  function buildSeasonCards(g){
+  function buildSeasonCards(g, withFormal){
     var cards = [];
     var rates = [];
+    var enrolledSum = 0, enrolledAny = false;
     g.recs.forEach(function(rec){
       var rate = advancedCapacityRate(rec);
       if(rate!=null){ rates.push(rate); }
       cards.push({ label:rec.branch+" "+g.seasonLabel+" 初階滿班率", value:(rate==null?"-":rate.toFixed(2)+"%"), cls:(rate==null?"":dashRateClass(rate)) });
+      if(withFormal){
+        var enrolled = dashCapacityTotalEnrolled(rec);
+        if(enrolled!=null){ enrolledSum += enrolled; enrolledAny = true; }
+        cards.push({ label:rec.branch+" 正式生人數", value:(enrolled==null?"-":String(enrolled)), cls:"c-bl" });
+      }
     });
     var a = rates.length ? avg(rates) : null;
     cards.push({ label:"平均 "+g.seasonLabel+" 初階滿班率", value:(a==null?"-":a.toFixed(2)+"%"), cls:(a==null?"":dashRateClass(a)) });
+    if(withFormal){
+      cards.push({ label:"合計正式生人數", value:(enrolledAny?String(enrolledSum):"-"), cls:"c-bl" });
+    }
     return cards;
   }
-  var currentCards = seasonGroups[0] ? buildSeasonCards(seasonGroups[0]) : [];
-  var nextCards = seasonGroups[1] ? buildSeasonCards(seasonGroups[1]) : [];
+  var currentCards = seasonGroups[0] ? buildSeasonCards(seasonGroups[0], true) : [];
+  var nextCards = seasonGroups[1] ? buildSeasonCards(seasonGroups[1], false) : [];
   var renCards = [];
   var renRates = [];
   renewalResults.forEach(function(rec){
