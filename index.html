@@ -7157,6 +7157,13 @@ function bookfastClassifyCourse(courseName){
   return null; // 未分類
 }
 
+// 這筆 session 是不是體驗班課程（親子/幼兒/兒童皆算）——體驗班票券分析／
+// 體驗班約課率分析共用同一個母體判斷，避免兩邊統計範圍兜不起來
+function bookfastIsTrialSession(rec){
+  var res = bookfastClassifyCourse(rec && rec.courseName);
+  return !!(res && res.classType === "體驗班");
+}
+
 function bookfastClassifyLoad(){
   var cfg = permGetConfig();
   return permGetToken(false).then(function(token){
@@ -8064,7 +8071,7 @@ function bfTicketSeasonRenderBranchTabs(activeBranch){
 function bfTicketSeasonSessions(){
   var szn = bfSeasonResolveSelectedEntry();
   if(!szn) return { szn:null, sessions:[] };
-  var allSessions = Object.keys(BOOKFAST_DATA.sessions||{}).map(function(k){ return BOOKFAST_DATA.sessions[k]; });
+  var allSessions = Object.keys(BOOKFAST_DATA.sessions||{}).map(function(k){ return BOOKFAST_DATA.sessions[k]; }).filter(bookfastIsTrialSession);
   var sessions = allSessions.filter(function(r){ return r.date && r.date>=szn.start && r.date<=szn.end; });
   return { szn:szn, sessions:sessions };
 }
@@ -8383,7 +8390,7 @@ function bfFormalSeasonRender(){
 }
 
 function bookfastRenderTicketSection(stored){
-  var allSessions = Object.keys(stored.sessions||{}).map(function(k){ return stored.sessions[k]; });
+  var allSessions = Object.keys(stored.sessions||{}).map(function(k){ return stored.sessions[k]; }).filter(bookfastIsTrialSession);
   var lastWeek = bookfastLastWeekRange();
   var weekStartStr = bookfastDateToStr(lastWeek.start), weekEndStr = bookfastDateToStr(lastWeek.end);
   var now = new Date();
