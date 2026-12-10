@@ -1033,6 +1033,18 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
             <button class="btn bp sm" id="bf-trialrate-season-gran-week" onclick="bfTrialSeasonSetGranularity('week')">週分析</button>
             <button class="btn bs sm" id="bf-trialrate-season-gran-month" onclick="bfTrialSeasonSetGranularity('month')">月分析</button>
           </div>
+          <div style="display:flex;align-items:center;gap:6px;margin:0 0 16px" id="bf-trialrate-season-weekday-wrap">
+            <span style="font-size:12px;color:var(--tx3)">只看週幾：</span>
+            <select id="bf-trialrate-season-weekday" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfTrialSeasonSetWeekday(this.value)">
+              <option value="">不限（全週合計）</option>
+              <option value="2">週二</option>
+              <option value="3">週三</option>
+              <option value="4">週四</option>
+              <option value="5">週五</option>
+              <option value="6">週六</option>
+              <option value="0">週日</option>
+            </select>
+          </div>
           <div style="display:flex;gap:6px;margin-bottom:16px" id="bf-trialrate-season-branch-tabs"></div>
           <div style="position:relative;height:320px"><canvas id="bf-trialrate-season-chart"></canvas></div>
         </div>
@@ -8517,6 +8529,8 @@ function bookfastRenderTrialRateSection(stored){
 // ── 體驗班約課率分析：整季分析（折線圖，依票券別呈現佔體驗班開課名額比例）──
 var BF_TRIAL_SEASON_GRAN = "week";
 var BF_TRIAL_SEASON_BRANCH = "合計";
+var BF_TRIAL_SEASON_WEEKDAY = ""; // ""=不限（全週合計），否則是 Date.getDay() 的數字字串："0"=週日,"2"=週二...
+var BF_TRIAL_SEASON_WEEKDAY_LABELS = { "0":"週日", "2":"週二", "3":"週三", "4":"週四", "5":"週五", "6":"週六" };
 var _bfTrialSeasonChart = null;
 var BF_TRIAL_SEASON_SERIES = [
   { key:"trial",  label:"體驗券", color:"#3370C4" },
@@ -8554,12 +8568,25 @@ function bfTrialSeasonRenderBranchTabs(activeBranch){
   }).join("");
 }
 
+function bfTrialSeasonWeekdayOf(dateStr){
+  return new Date(dateStr+"T00:00:00").getDay();
+}
+
+function bfTrialSeasonBucketSessions(seasonSessions, b){
+  var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+  if(BF_TRIAL_SEASON_WEEKDAY !== ""){
+    var wd = Number(BF_TRIAL_SEASON_WEEKDAY);
+    bs = bs.filter(function(r){ return r.date && bfTrialSeasonWeekdayOf(r.date)===wd; });
+  }
+  return bs;
+}
+
 function bfTrialSeasonRenderChart(seasonSessions, buckets){
   var canvas = document.getElementById("bf-trialrate-season-chart");
   if(!canvas || typeof Chart === "undefined") return;
   var branch = BF_TRIAL_SEASON_BRANCH;
   var capPerBucket = buckets.map(function(b){
-    var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+    var bs = bfTrialSeasonBucketSessions(seasonSessions, b);
     var trialBs = bfTrialSeasonFilterTrial(bs, branch);
     return bookfastSummarize(trialBs).capacity;
   });
@@ -8567,7 +8594,7 @@ function bfTrialSeasonRenderChart(seasonSessions, buckets){
     return {
       label: s.label,
       data: buckets.map(function(b, idx){
-        var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+        var bs = bfTrialSeasonBucketSessions(seasonSessions, b);
         var trialBs = bfTrialSeasonFilterTrial(bs, branch);
         var ticketSum = bookfastTicketSum(trialBs);
         var cap = capPerBucket[idx];
@@ -8590,7 +8617,7 @@ function bfTrialSeasonRenderChart(seasonSessions, buckets){
           color:function(c){ return c.dataset.borderColor; },
           formatter:function(v){ return v==null ? "" : v+"%"; }
         },
-        title:{ display:true, text:(BF_TRIAL_SEASON_GRAN==="week"?"週趨勢":"月趨勢")+"｜"+branch+"館 體驗班約課率（依票券別）" }
+        title:{ display:true, text:(BF_TRIAL_SEASON_GRAN==="week"?"週趨勢":"月趨勢")+"｜"+branch+"館 體驗班約課率（依票券別）"+(BF_TRIAL_SEASON_WEEKDAY!==""?"－僅"+BF_TRIAL_SEASON_WEEKDAY_LABELS[BF_TRIAL_SEASON_WEEKDAY]:"") }
       }
     },
     plugins: (typeof ChartDataLabels!=="undefined") ? [ChartDataLabels] : []
@@ -8606,11 +8633,24 @@ function bfTrialSeasonSetBranch(branch){
   bfTrialSeasonRenderChart(cur.sessions, buckets);
 }
 
+function bfTrialSeasonSetWeekday(wd){
+  BF_TRIAL_SEASON_WEEKDAY = wd;
+  var cur = bfTrialSeasonSessions();
+  if(!cur.szn) return;
+  var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_TRIAL_SEASON_GRAN);
+  bfTrialSeasonRenderChart(cur.sessions, buckets);
+}
+
 function bfTrialSeasonSetGranularity(gran){
   BF_TRIAL_SEASON_GRAN = gran;
   var weekBtn = document.getElementById("bf-trialrate-season-gran-week"), monthBtn = document.getElementById("bf-trialrate-season-gran-month");
   if(weekBtn) weekBtn.className = "btn "+(gran==="week"?"bp":"bs")+" sm";
   if(monthBtn) monthBtn.className = "btn "+(gran==="month"?"bp":"bs")+" sm";
+  if(gran === "month"){
+    BF_TRIAL_SEASON_WEEKDAY = "";
+    var wdSel0 = document.getElementById("bf-trialrate-season-weekday");
+    if(wdSel0) wdSel0.value = "";
+  }
   bfTrialSeasonRender();
 }
 
@@ -8629,6 +8669,10 @@ function bfTrialSeasonRender(){
   if(emptyEl) emptyEl.style.display = "none";
   if(bodyEl) bodyEl.style.display = "";
   if(rangeEl) rangeEl.textContent = cur.szn.year+" "+SEASON_TERM_LABEL[cur.szn.term]+"（"+cur.szn.start+" ～ "+cur.szn.end+"）";
+  var wdWrap = document.getElementById("bf-trialrate-season-weekday-wrap");
+  if(wdWrap) wdWrap.style.display = (BF_TRIAL_SEASON_GRAN==="month") ? "none" : "";
+  var wdSel = document.getElementById("bf-trialrate-season-weekday");
+  if(wdSel) wdSel.value = BF_TRIAL_SEASON_WEEKDAY;
   bfTrialSeasonRenderBranchTabs(BF_TRIAL_SEASON_BRANCH);
   var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_TRIAL_SEASON_GRAN);
   bfTrialSeasonRenderChart(cur.sessions, buckets);
