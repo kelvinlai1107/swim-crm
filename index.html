@@ -1058,8 +1058,8 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
             <button class="btn bp sm" id="bf-trialrate-season-gran-week" onclick="bfTrialSeasonSetGranularity('week')">週分析</button>
             <button class="btn bs sm" id="bf-trialrate-season-gran-month" onclick="bfTrialSeasonSetGranularity('month')">月分析</button>
           </div>
-          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin:0 0 16px">
-            <div style="display:flex;align-items:center;gap:6px" id="bf-trialrate-season-weekday-wrap">
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin:0 0 16px" id="bf-trialrate-season-weekday-wrap">
+            <div style="display:flex;align-items:center;gap:6px">
               <span style="font-size:12px;color:var(--tx3)">只看週幾：</span>
               <select id="bf-trialrate-season-weekday" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfTrialSeasonSetWeekday(this.value)">
                 <option value="">不限（全週合計）</option>
@@ -1107,8 +1107,8 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
             <button class="btn bp sm" id="bf-studentrate-season-gran-week" onclick="bfStudentSeasonSetGranularity('week')">週分析</button>
             <button class="btn bs sm" id="bf-studentrate-season-gran-month" onclick="bfStudentSeasonSetGranularity('month')">月分析</button>
           </div>
-          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin:0 0 16px">
-            <div style="display:flex;align-items:center;gap:6px" id="bf-studentrate-season-weekday-wrap">
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin:0 0 16px" id="bf-studentrate-season-weekday-wrap">
+            <div style="display:flex;align-items:center;gap:6px">
               <span style="font-size:12px;color:var(--tx3)">只看週幾：</span>
               <select id="bf-studentrate-season-weekday" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfStudentSeasonSetWeekday(this.value)">
                 <option value="">不限（全週合計）</option>
@@ -7530,27 +7530,18 @@ function bfSeasonBuildBuckets(seasonStart, seasonEnd, gran){
 // 共用：折線圖數字標籤要放在點的上面還是下面。預設都放在點的正上方；但如果同一個時間點上
 // 有別條線的點跟它靠太近（標上去會疊字），就把數值較低的那個改放到點的正下方、數值較高的
 // 留在正上方，兩邊的數字才會分開顯示，而不是硬疊在一起或離開自己對應的點
-// 所有折線圖共用：游標停在某條線的某個點上時，彈窗顯示「這條線」所有點的
-// 完整資訊（不只是當下這一點），formatVal(value, bucketIndex, datasetIndex, dataset)
-// 可依各圖表需求自訂每個值的呈現方式（例如加 % 或加佔比）。
-function bfFullLineTooltip(formatVal){
+// 所有折線圖共用：游標停在某個時間點（某週/某月）上時，彈窗顯示「這個
+// 時間點」所有線的數值（例如 總計/體驗套票生/正式生/其他 同時列出），
+// 彈窗標題沿用該點的 X 軸標籤（週期範圍）。formatVal(value, bucketIndex,
+// datasetIndex, dataset) 可依各圖表需求自訂每條線數值的呈現方式。
+function bfIndexTooltip(formatVal){
   var fmt = formatVal || function(v){ return v==null ? "—" : String(v); };
   return {
-    mode: "nearest", intersect: true,
+    mode: "index", intersect: false,
     callbacks: {
-      title: function(items){ return items.length ? items[0].dataset.label : ""; },
-      label: function(ctx){ return "本點：" + fmt(ctx.raw, ctx.dataIndex, ctx.datasetIndex, ctx.dataset); },
-      afterBody: function(items){
-        if(!items.length) return [];
-        var item = items[0];
-        var ds = item.dataset;
-        var labels = (item.chart.data && item.chart.data.labels) || [];
-        var out = ["－－這條線的所有點－－"];
-        ds.data.forEach(function(v, i){
-          var mark = (i===item.dataIndex) ? "▶ " : "　";
-          out.push(mark + (labels[i]!=null ? labels[i] : ("#"+(i+1))) + "：" + (v==null ? "—" : fmt(v, i, item.datasetIndex, ds)));
-        });
-        return out;
+      label: function(ctx){
+        var v = ctx.parsed.y;
+        return ctx.dataset.label + "：" + (v==null ? "—" : fmt(v, ctx.dataIndex, ctx.datasetIndex, ctx.dataset));
       }
     }
   };
@@ -7633,10 +7624,11 @@ function bfSeasonRenderRateChart(seasonSessions, buckets){
     data:{ labels: buckets.map(function(b){ return b.label; }), datasets: datasets },
     options:{
       responsive:true, maintainAspectRatio:false,
+      interaction:{ mode:"index", intersect:false },
       scales:{ y:{ ticks:{ callback:function(v){ return v+"%"; } } } },
       plugins:{
         legend:{ position:"bottom" },
-        tooltip: bfFullLineTooltip(function(v){ return v==null ? "—" : v+"%"; }),
+        tooltip: bfIndexTooltip(function(v){ return v==null ? "—" : v+"%"; }),
         datalabels:{
           anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx); }, offset:4, font:{ size:10 },
           color:function(c){ return c.dataset.borderColor; },
@@ -7674,9 +7666,10 @@ function bfSeasonRenderCountChart(seasonSessions, buckets){
     data:{ labels: buckets.map(function(b){ return b.label; }), datasets: datasets },
     options:{
       responsive:true, maintainAspectRatio:false,
+      interaction:{ mode:"index", intersect:false },
       plugins:{
         legend:{ position:"bottom" },
-        tooltip: bfFullLineTooltip(function(v, idx){
+        tooltip: bfIndexTooltip(function(v, idx){
           if(v==null) return "—";
           var total = bucketTotals[idx];
           var pct = total>0 ? (v/total*100) : 0;
@@ -8331,10 +8324,10 @@ function bfTicketSeasonRenderChart(which, seasonSessions, buckets){
     data:{ labels: buckets.map(function(b){ return b.label; }), datasets: datasets },
     options:{
       responsive:true, maintainAspectRatio:false,
-      interaction:{ mode:"nearest", intersect:true },
+      interaction:{ mode:"index", intersect:false },
       plugins:{
         legend:{ position:"bottom" },
-        tooltip: bfFullLineTooltip(function(v, idx){
+        tooltip: bfIndexTooltip(function(v, idx){
           if(v==null) return "—";
           var total = bucketTotals[idx];
           var pct = total>0 ? (v/total*100) : 0;
@@ -8555,10 +8548,10 @@ function bfFormalSeasonRenderChart(seasonSessions, buckets){
     data:{ labels: buckets.map(function(b){ return b.label; }), datasets: datasets },
     options:{
       responsive:true, maintainAspectRatio:false,
-      interaction:{ mode:"nearest", intersect:true },
+      interaction:{ mode:"index", intersect:false },
       plugins:{
         legend:{ position:"bottom" },
-        tooltip: bfFullLineTooltip(function(v, idx, dsIdx){
+        tooltip: bfIndexTooltip(function(v, idx, dsIdx){
           if(v==null) return "—";
           if(dsIdx===0) return String(v);
           return pctLabel(v, idx);
@@ -8965,10 +8958,11 @@ function bfTrialSeasonRenderChart(seasonSessions, buckets){
     data:{ labels: buckets.map(function(b){ return b.label; }), datasets: datasets },
     options:{
       responsive:true, maintainAspectRatio:false,
+      interaction:{ mode:"index", intersect:false },
       scales:{ y:{ ticks:{ callback:function(v){ return v+"%"; } } } },
       plugins:{
         legend:{ position:"bottom" },
-        tooltip: bfFullLineTooltip(function(v){ return v==null ? "—" : v+"%"; }),
+        tooltip: bfIndexTooltip(function(v){ return v==null ? "—" : v+"%"; }),
         datalabels:{
           anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx); }, offset:4, font:{ size:10 },
           color:function(c){ return c.dataset.borderColor; },
@@ -9013,8 +9007,11 @@ function bfTrialSeasonSetGranularity(gran){
   if(monthBtn) monthBtn.className = "btn "+(gran==="month"?"bp":"bs")+" sm";
   if(gran === "month"){
     BF_TRIAL_SEASON_WEEKDAY = "";
+    BF_TRIAL_SEASON_TIMESLOT = "";
     var wdSel0 = document.getElementById("bf-trialrate-season-weekday");
     if(wdSel0) wdSel0.value = "";
+    var tsSel0 = document.getElementById("bf-trialrate-season-timeslot");
+    if(tsSel0) tsSel0.value = "";
   }
   bfTrialSeasonRender();
 }
@@ -9120,10 +9117,11 @@ function bfStudentSeasonRenderChart(seasonSessions, buckets){
     data:{ labels: buckets.map(function(b){ return b.label; }), datasets: datasets },
     options:{
       responsive:true, maintainAspectRatio:false,
+      interaction:{ mode:"index", intersect:false },
       scales:{ y:{ ticks:{ callback:function(v){ return v+"%"; } } } },
       plugins:{
         legend:{ position:"bottom" },
-        tooltip: bfFullLineTooltip(function(v){ return v==null ? "—" : v+"%"; }),
+        tooltip: bfIndexTooltip(function(v){ return v==null ? "—" : v+"%"; }),
         datalabels:{
           anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx); }, offset:4, font:{ size:10 },
           color:function(c){ return c.dataset.borderColor; },
@@ -9168,8 +9166,11 @@ function bfStudentSeasonSetGranularity(gran){
   if(monthBtn) monthBtn.className = "btn "+(gran==="month"?"bp":"bs")+" sm";
   if(gran === "month"){
     BF_STUDENT_SEASON_WEEKDAY = "";
+    BF_STUDENT_SEASON_TIMESLOT = "";
     var wdSel0 = document.getElementById("bf-studentrate-season-weekday");
     if(wdSel0) wdSel0.value = "";
+    var tsSel0 = document.getElementById("bf-studentrate-season-timeslot");
+    if(tsSel0) tsSel0.value = "";
   }
   bfStudentSeasonRender();
 }
