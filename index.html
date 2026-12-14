@@ -428,6 +428,27 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
     </div>
   </div>
 </div>
+<div class="mgmt-ov" id="dashsecvis-ov">
+  <div class="mgmt-pn" style="width:480px">
+    <div class="mgmt-hd">
+      <svg width="18" height="18" fill="none" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <span style="font-size:15px;font-weight:700">儀表板區塊顯示</span>
+      <span id="dashsecvis-save-status" style="font-size:12px;color:var(--tx3);margin-left:4px"></span>
+      <button style="margin-left:auto;background:none;border:none;cursor:pointer;color:var(--tx3);font-size:18px" onclick="document.getElementById('dashsecvis-ov').classList.remove('open')">×</button>
+    </div>
+    <div class="mgmt-bd">
+      <div class="al al-tl" style="margin-bottom:16px;font-size:12px">
+        <svg width="14" height="14" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>取消勾選即可在儀表板上隱藏該分析區塊（不會刪除資料，之後隨時可以再勾選顯示回來）。</span>
+      </div>
+      <div id="dashsecvis-list" style="margin-bottom:10px"></div>
+    </div>
+    <div class="mgmt-ft">
+      <button class="btn bs sm" onclick="document.getElementById('dashsecvis-ov').classList.remove('open')">關閉</button>
+      <button class="btn bp sm" id="dashsecvis-save-btn" onclick="dashSecVisSaveAll()">儲存設定</button>
+    </div>
+  </div>
+</div>
 <div class="mgmt-ov" id="bf-upload-ov">
   <div class="mgmt-pn" style="width:640px">
     <div class="mgmt-hd">
@@ -897,8 +918,12 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       <button class="btn bs sm" onclick="courseClsOpen()">開啟</button>
     </div>
     <div style="background:var(--sf);border:1px solid var(--bd);border-radius:var(--rl);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px">
-      <div><div style="font-size:14px;font-weight:600">&#127915; 票券分類設定</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">設定票券種類關鍵字分類規則（體驗班票券分析用）</div></div>
+      <div><div style="font-size:14px;font-weight:600">&#127915; 票券分類設定</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">設定票券種類關鍵字分類規則（所有票券占比分析用）</div></div>
       <button class="btn bs sm" onclick="ticketClsOpen()">開啟</button>
+    </div>
+    <div style="background:var(--sf);border:1px solid var(--bd);border-radius:var(--rl);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+      <div><div style="font-size:14px;font-weight:600">&#128065; 儀表板區塊顯示</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">設定哪些分析區塊要在儀表板上顯示／隱藏</div></div>
+      <button class="btn bs sm" onclick="dashSecVisOpen()">開啟</button>
     </div>
   </div>
 </div>
@@ -981,7 +1006,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
     </div>
   </details>
   <details class="dash-sec" id="dash-sec-ticket" ontoggle="if(this.open && typeof bfTicketSeasonRender==='function') bfTicketSeasonRender()">
-    <summary class="dash-sec-h">體驗班票券分析</summary>
+    <summary class="dash-sec-h">所有票券占比分析</summary>
     <div class="dash-sec-body">
       <div class="al al-tl" style="margin-bottom:12px">
         <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -1033,17 +1058,28 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
             <button class="btn bp sm" id="bf-trialrate-season-gran-week" onclick="bfTrialSeasonSetGranularity('week')">週分析</button>
             <button class="btn bs sm" id="bf-trialrate-season-gran-month" onclick="bfTrialSeasonSetGranularity('month')">月分析</button>
           </div>
-          <div style="display:flex;align-items:center;gap:6px;margin:0 0 16px" id="bf-trialrate-season-weekday-wrap">
-            <span style="font-size:12px;color:var(--tx3)">只看週幾：</span>
-            <select id="bf-trialrate-season-weekday" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfTrialSeasonSetWeekday(this.value)">
-              <option value="">不限（全週合計）</option>
-              <option value="2">週二</option>
-              <option value="3">週三</option>
-              <option value="4">週四</option>
-              <option value="5">週五</option>
-              <option value="6">週六</option>
-              <option value="0">週日</option>
-            </select>
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin:0 0 16px">
+            <div style="display:flex;align-items:center;gap:6px" id="bf-trialrate-season-weekday-wrap">
+              <span style="font-size:12px;color:var(--tx3)">只看週幾：</span>
+              <select id="bf-trialrate-season-weekday" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfTrialSeasonSetWeekday(this.value)">
+                <option value="">不限（全週合計）</option>
+                <option value="2">週二</option>
+                <option value="3">週三</option>
+                <option value="4">週四</option>
+                <option value="5">週五</option>
+                <option value="6">週六</option>
+                <option value="0">週日</option>
+              </select>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span style="font-size:12px;color:var(--tx3)">時段：</span>
+              <select id="bf-trialrate-season-timeslot" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfTrialSeasonSetTimeslot(this.value)">
+                <option value="">不限</option>
+                <option value="am">上午(09-12)</option>
+                <option value="pm">下午(13-17)</option>
+                <option value="ev">晚上(18-20)</option>
+              </select>
+            </div>
           </div>
           <div style="display:flex;gap:6px;margin-bottom:16px" id="bf-trialrate-season-branch-tabs"></div>
           <div style="position:relative;height:320px"><canvas id="bf-trialrate-season-chart"></canvas></div>
@@ -1070,6 +1106,29 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
           <div style="display:flex;gap:6px;margin:10px 0 16px">
             <button class="btn bp sm" id="bf-studentrate-season-gran-week" onclick="bfStudentSeasonSetGranularity('week')">週分析</button>
             <button class="btn bs sm" id="bf-studentrate-season-gran-month" onclick="bfStudentSeasonSetGranularity('month')">月分析</button>
+          </div>
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin:0 0 16px">
+            <div style="display:flex;align-items:center;gap:6px" id="bf-studentrate-season-weekday-wrap">
+              <span style="font-size:12px;color:var(--tx3)">只看週幾：</span>
+              <select id="bf-studentrate-season-weekday" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfStudentSeasonSetWeekday(this.value)">
+                <option value="">不限（全週合計）</option>
+                <option value="2">週二</option>
+                <option value="3">週三</option>
+                <option value="4">週四</option>
+                <option value="5">週五</option>
+                <option value="6">週六</option>
+                <option value="0">週日</option>
+              </select>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span style="font-size:12px;color:var(--tx3)">時段：</span>
+              <select id="bf-studentrate-season-timeslot" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfStudentSeasonSetTimeslot(this.value)">
+                <option value="">不限</option>
+                <option value="am">上午(09-12)</option>
+                <option value="pm">下午(13-17)</option>
+                <option value="ev">晚上(18-20)</option>
+              </select>
+            </div>
           </div>
           <div style="display:flex;gap:6px;margin-bottom:16px" id="bf-studentrate-season-branch-tabs"></div>
           <div style="position:relative;height:320px"><canvas id="bf-studentrate-season-chart"></canvas></div>
@@ -7471,6 +7530,32 @@ function bfSeasonBuildBuckets(seasonStart, seasonEnd, gran){
 // 共用：折線圖數字標籤要放在點的上面還是下面。預設都放在點的正上方；但如果同一個時間點上
 // 有別條線的點跟它靠太近（標上去會疊字），就把數值較低的那個改放到點的正下方、數值較高的
 // 留在正上方，兩邊的數字才會分開顯示，而不是硬疊在一起或離開自己對應的點
+// 所有折線圖共用：游標停在某條線的某個點上時，彈窗顯示「這條線」所有點的
+// 完整資訊（不只是當下這一點），formatVal(value, bucketIndex, datasetIndex, dataset)
+// 可依各圖表需求自訂每個值的呈現方式（例如加 % 或加佔比）。
+function bfFullLineTooltip(formatVal){
+  var fmt = formatVal || function(v){ return v==null ? "—" : String(v); };
+  return {
+    mode: "nearest", intersect: true,
+    callbacks: {
+      title: function(items){ return items.length ? items[0].dataset.label : ""; },
+      label: function(ctx){ return "本點：" + fmt(ctx.raw, ctx.dataIndex, ctx.datasetIndex, ctx.dataset); },
+      afterBody: function(items){
+        if(!items.length) return [];
+        var item = items[0];
+        var ds = item.dataset;
+        var labels = (item.chart.data && item.chart.data.labels) || [];
+        var out = ["－－這條線的所有點－－"];
+        ds.data.forEach(function(v, i){
+          var mark = (i===item.dataIndex) ? "▶ " : "　";
+          out.push(mark + (labels[i]!=null ? labels[i] : ("#"+(i+1))) + "：" + (v==null ? "—" : fmt(v, i, item.datasetIndex, ds)));
+        });
+        return out;
+      }
+    }
+  };
+}
+
 function bfLineLabelAlign(ctx, gapPx){
   gapPx = gapPx || 14;
   var chart = ctx.chart;
@@ -7551,6 +7636,7 @@ function bfSeasonRenderRateChart(seasonSessions, buckets){
       scales:{ y:{ ticks:{ callback:function(v){ return v+"%"; } } } },
       plugins:{
         legend:{ position:"bottom" },
+        tooltip: bfFullLineTooltip(function(v){ return v==null ? "—" : v+"%"; }),
         datalabels:{
           anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx); }, offset:4, font:{ size:10 },
           color:function(c){ return c.dataset.borderColor; },
@@ -7590,6 +7676,12 @@ function bfSeasonRenderCountChart(seasonSessions, buckets){
       responsive:true, maintainAspectRatio:false,
       plugins:{
         legend:{ position:"bottom" },
+        tooltip: bfFullLineTooltip(function(v, idx){
+          if(v==null) return "—";
+          var total = bucketTotals[idx];
+          var pct = total>0 ? (v/total*100) : 0;
+          return v+" ("+pct.toFixed(0)+"%)";
+        }),
         datalabels:{
           anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx); }, offset:4, font:{ size:10 },
           color:function(c){ return c.dataset.borderColor; },
@@ -7898,6 +7990,103 @@ function ticketClsSetBtnsDisabled(disabled){
   });
 }
 
+// ── 儀表板區塊顯示設定（可隱藏指定分析區塊，雲端同步）──────────────
+var DASH_SECTION_VIS_FILE = "swim-crm-dashboard-sections.json";
+var DASH_SECTION_DEFS = [
+  { key:"ticket", label:"所有票券占比分析" }
+];
+var DASH_SECTION_VIS_DEFAULT = { ticket:false }; // 預設：所有票券占比分析先隱藏
+var DASH_SECTION_VISIBILITY = {}; // 已載入的設定（key -> true/false），缺的 key 用上面預設值
+var DASHSECVIS_DRAFT = {};
+
+function dashSecVisResolve(key){
+  if(DASH_SECTION_VISIBILITY.hasOwnProperty(key)) return !!DASH_SECTION_VISIBILITY[key];
+  if(DASH_SECTION_VIS_DEFAULT.hasOwnProperty(key)) return !!DASH_SECTION_VIS_DEFAULT[key];
+  return true;
+}
+
+function dashSecVisApply(){
+  DASH_SECTION_DEFS.forEach(function(def){
+    var el = document.getElementById("dash-sec-"+def.key);
+    if(el) el.style.display = dashSecVisResolve(def.key) ? "" : "none";
+  });
+}
+
+function dashSecVisLoad(){
+  var cfg = permGetConfig();
+  return permGetToken(false).then(function(token){
+    return permResolveDrive(token, cfg).then(function(driveId){
+      return permGraphFetch(permItemUrl(driveId, cfg, DASH_SECTION_VIS_FILE), token).then(function(r){
+        if(r.status === 404) throw new Error("not_found");
+        return r.json();
+      });
+    });
+  }).then(function(data){
+    if(data && data.sections && typeof data.sections==="object") return data.sections;
+    throw new Error("bad_shape");
+  }).catch(function(err){
+    console.warn("[dash] 雲端區塊顯示設定讀取失敗或尚未設定，暫用預設值：", err && err.message);
+    return {};
+  });
+}
+
+function dashSecVisSave(sections){
+  var cfg = permGetConfig();
+  return permGetToken(true).then(function(token){
+    return permResolveDrive(token, cfg).then(function(driveId){
+      var body = JSON.stringify({ sections: sections, savedAt: new Date().toISOString(), savedBy: _msalEmail });
+      return permGraphFetch(permItemUrl(driveId, cfg, DASH_SECTION_VIS_FILE), token, { method:"PUT", headers:{"Content-Type":"application/json"}, body: body });
+    });
+  }).then(function(){ return true; });
+}
+
+function dashSecVisRender(){
+  var html = "";
+  DASH_SECTION_DEFS.forEach(function(def){
+    var checked = DASHSECVIS_DRAFT.hasOwnProperty(def.key) ? DASHSECVIS_DRAFT[def.key] : dashSecVisResolve(def.key);
+    html += "<label style='display:flex;align-items:center;gap:8px;padding:8px 0;font-size:13px;cursor:pointer'>";
+    html += "<input type='checkbox' data-key=\""+def.key+"\" "+(checked?"checked":"")+" onchange='dashSecVisToggle(this)'>";
+    html += "<span>"+def.label+"</span></label>";
+  });
+  document.getElementById("dashsecvis-list").innerHTML = html;
+}
+
+function dashSecVisToggle(el){
+  var key = el.getAttribute("data-key");
+  if(key) DASHSECVIS_DRAFT[key] = el.checked;
+}
+
+function dashSecVisOpen(){
+  if(!((PERM_ROLES[_msalRole]||{}).manage)){ alert("僅限有帳號管理權限的角色使用"); return; }
+  var st = document.getElementById("dashsecvis-save-status");
+  if(st) st.textContent = "";
+  DASHSECVIS_DRAFT = {};
+  DASH_SECTION_DEFS.forEach(function(def){ DASHSECVIS_DRAFT[def.key] = dashSecVisResolve(def.key); });
+  dashSecVisRender();
+  document.getElementById("dashsecvis-ov").classList.add("open");
+}
+
+function dashSecVisSaveAll(){
+  var statusEl = document.getElementById("dashsecvis-save-status");
+  if(statusEl) statusEl.textContent = "儲存中…";
+  var merged = {};
+  DASH_SECTION_DEFS.forEach(function(def){ merged[def.key] = DASHSECVIS_DRAFT.hasOwnProperty(def.key) ? !!DASHSECVIS_DRAFT[def.key] : dashSecVisResolve(def.key); });
+  dashSecVisSave(merged).then(function(){
+    DASH_SECTION_VISIBILITY = merged;
+    dashSecVisApply();
+    if(statusEl) statusEl.textContent = "已儲存";
+    setTimeout(function(){
+      var ov = document.getElementById("dashsecvis-ov");
+      if(ov) ov.classList.remove("open");
+      if(statusEl) statusEl.textContent = "";
+    }, 500);
+  }).catch(function(err){
+    console.error("[dash] 區塊顯示設定儲存失敗", err);
+    if(statusEl) statusEl.textContent = "儲存失敗，請再試一次";
+    alert("儲存失敗：" + (err && err.message ? err.message : "請確認網路連線並再試一次。"));
+  });
+}
+
 function ticketClsOpen(){
   if(!((PERM_ROLES[_msalRole]||{}).manage)){ alert("僅限有帳號管理權限的角色使用"); return; }
   var st = document.getElementById("ticketcls-save-status");
@@ -8142,21 +8331,15 @@ function bfTicketSeasonRenderChart(which, seasonSessions, buckets){
     data:{ labels: buckets.map(function(b){ return b.label; }), datasets: datasets },
     options:{
       responsive:true, maintainAspectRatio:false,
-      interaction:{ mode:"index", intersect:false },
+      interaction:{ mode:"nearest", intersect:true },
       plugins:{
         legend:{ position:"bottom" },
-        tooltip:{
-          mode:"index", intersect:false,
-          callbacks:{
-            label:function(ctx){
-              var v = ctx.parsed.y;
-              if(v==null) return ctx.dataset.label+": -";
-              var total = bucketTotals[ctx.dataIndex];
-              var pct = total>0 ? (v/total*100) : 0;
-              return ctx.dataset.label+"："+v+"（"+pct.toFixed(0)+"%）";
-            }
-          }
-        },
+        tooltip: bfFullLineTooltip(function(v, idx){
+          if(v==null) return "—";
+          var total = bucketTotals[idx];
+          var pct = total>0 ? (v/total*100) : 0;
+          return v+" ("+pct.toFixed(0)+"%)";
+        }),
         datalabels:{
           anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx); }, offset:4, font:{ size:10 },
           color:function(c){ return c.dataset.borderColor; },
@@ -8372,22 +8555,14 @@ function bfFormalSeasonRenderChart(seasonSessions, buckets){
     data:{ labels: buckets.map(function(b){ return b.label; }), datasets: datasets },
     options:{
       responsive:true, maintainAspectRatio:false,
-      interaction:{ mode:"index", intersect:false },
+      interaction:{ mode:"nearest", intersect:true },
       plugins:{
         legend:{ position:"bottom" },
-        tooltip:{
-          mode:"index", intersect:false,
-          callbacks:{
-            label:function(ctx){
-              var v = ctx.parsed.y;
-              if(v==null) return ctx.dataset.label+"：-";
-              if(ctx.datasetIndex===0) return ctx.dataset.label+"："+v;
-              var ref = formalData[ctx.dataIndex];
-              var pct = (ref) ? (v/ref*100) : 0;
-              return ctx.dataset.label+"："+v+"（"+pct.toFixed(0)+"%）";
-            }
-          }
-        },
+        tooltip: bfFullLineTooltip(function(v, idx, dsIdx){
+          if(v==null) return "—";
+          if(dsIdx===0) return String(v);
+          return pctLabel(v, idx);
+        }),
         datalabels:{
           anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx, 26); }, offset:4, font:{ size:10 },
           color:function(c){ return c.dataset.borderColor; }
@@ -8654,11 +8829,60 @@ function bookfastRenderStudentRateSection(stored){
   if(typeof bfStudentSeasonRender === "function") bfStudentSeasonRender();
 }
 
+// ── 體驗班約課率分析：週分析／時段分析共用篩選邏輯（BY票券／BY學員共用）──
+var BF_WEEKDAY_LABELS = { "0":"週日", "2":"週二", "3":"週三", "4":"週四", "5":"週五", "6":"週六" };
+var BF_TIMESLOT_DEFS = [
+  { key:"am", label:"上午(09-12)" },
+  { key:"pm", label:"下午(13-17)" },
+  { key:"ev", label:"晚上(18-20)" }
+];
+var BF_TIMESLOT_LABELS = { am:"上午(09-12)", pm:"下午(13-17)", ev:"晚上(18-20)" };
+
+// 從 bookfast「課程時間」原始欄位字串（格式可能是 "09:00"、"9:00"、"09:00-10:00"
+// 或 "0900" 等，來源報表未經正規化）取出開始時間的小時數，抓第一個冒號前的
+// 1-2 位數字，沒有冒號就抓開頭的 1-2 位數字；都抓不到回傳 null。
+function bfSessionStartHour(timeStr){
+  var s = String(timeStr||"").trim();
+  if(!s) return null;
+  var m = s.match(/(\d{1,2})\s*[:：]/);
+  if(m) return parseInt(m[1],10);
+  m = s.match(/^(\d{1,2})/);
+  if(m) return parseInt(m[1],10);
+  return null;
+}
+
+function bfSessionTimeslot(rec){
+  var h = bfSessionStartHour(rec && rec.time);
+  if(h==null) return "";
+  if(h>=9 && h<=12) return "am";
+  if(h>=13 && h<=17) return "pm";
+  if(h>=18 && h<=20) return "ev";
+  return "";
+}
+
+function bfSessionWeekdayOf(dateStr){
+  return new Date(dateStr+"T00:00:00").getDay();
+}
+
+// weekday: ""=不限，否則 Date.getDay() 數字字串；timeslot: ""=不限，否則 "am"/"pm"/"ev"
+// 兩個條件可疊加（同時套用）。
+function bfApplyWeekdayTimeslotFilter(sessions, weekday, timeslot){
+  var out = sessions;
+  if(weekday !== ""){
+    var wd = Number(weekday);
+    out = out.filter(function(r){ return r.date && bfSessionWeekdayOf(r.date)===wd; });
+  }
+  if(timeslot !== ""){
+    out = out.filter(function(r){ return bfSessionTimeslot(r)===timeslot; });
+  }
+  return out;
+}
+
 // ── 體驗班約課率分析：整季分析（折線圖，依票券別呈現佔體驗班開課名額比例）──
 var BF_TRIAL_SEASON_GRAN = "week";
 var BF_TRIAL_SEASON_BRANCH = "合計";
 var BF_TRIAL_SEASON_WEEKDAY = ""; // ""=不限（全週合計），否則是 Date.getDay() 的數字字串："0"=週日,"2"=週二...
-var BF_TRIAL_SEASON_WEEKDAY_LABELS = { "0":"週日", "2":"週二", "3":"週三", "4":"週四", "5":"週五", "6":"週六" };
+var BF_TRIAL_SEASON_TIMESLOT = ""; // ""=不限，否則 "am"/"pm"/"ev"
 var _bfTrialSeasonChart = null;
 var BF_TRIAL_SEASON_SERIES = [
   { key:"trial",  label:"體驗券", color:"#3370C4" },
@@ -8696,17 +8920,9 @@ function bfTrialSeasonRenderBranchTabs(activeBranch){
   }).join("");
 }
 
-function bfTrialSeasonWeekdayOf(dateStr){
-  return new Date(dateStr+"T00:00:00").getDay();
-}
-
 function bfTrialSeasonBucketSessions(seasonSessions, b){
   var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
-  if(BF_TRIAL_SEASON_WEEKDAY !== ""){
-    var wd = Number(BF_TRIAL_SEASON_WEEKDAY);
-    bs = bs.filter(function(r){ return r.date && bfTrialSeasonWeekdayOf(r.date)===wd; });
-  }
-  return bs;
+  return bfApplyWeekdayTimeslotFilter(bs, BF_TRIAL_SEASON_WEEKDAY, BF_TRIAL_SEASON_TIMESLOT);
 }
 
 function bfTrialSeasonRenderChart(seasonSessions, buckets){
@@ -8740,7 +8956,7 @@ function bfTrialSeasonRenderChart(seasonSessions, buckets){
       var cap = capPerBucket[idx];
       return cap>0 ? Math.round(bookfastTicketTotal(ticketSum)/cap*1000)/10 : null;
     }),
-    borderColor: "#262626", backgroundColor: "#262626", borderWidth:3, tension:.3, spanGaps:true, pointRadius:3,
+    borderColor: "#bfbfbf", backgroundColor: "#bfbfbf", borderWidth:3, tension:.3, spanGaps:true, pointRadius:3,
     datalabels: { align:"bottom" }
   });
   if(_bfTrialSeasonChart){ _bfTrialSeasonChart.destroy(); _bfTrialSeasonChart=null; }
@@ -8752,12 +8968,13 @@ function bfTrialSeasonRenderChart(seasonSessions, buckets){
       scales:{ y:{ ticks:{ callback:function(v){ return v+"%"; } } } },
       plugins:{
         legend:{ position:"bottom" },
+        tooltip: bfFullLineTooltip(function(v){ return v==null ? "—" : v+"%"; }),
         datalabels:{
           anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx); }, offset:4, font:{ size:10 },
           color:function(c){ return c.dataset.borderColor; },
           formatter:function(v){ return v==null ? "" : v+"%"; }
         },
-        title:{ display:true, text:(BF_TRIAL_SEASON_GRAN==="week"?"週趨勢":"月趨勢")+"｜"+branch+"館 體驗班約課率（依票券別）"+(BF_TRIAL_SEASON_WEEKDAY!==""?"－僅"+BF_TRIAL_SEASON_WEEKDAY_LABELS[BF_TRIAL_SEASON_WEEKDAY]:"") }
+        title:{ display:true, text:(BF_TRIAL_SEASON_GRAN==="week"?"週趨勢":"月趨勢")+"｜"+branch+"館 體驗班約課率（依票券別）"+(BF_TRIAL_SEASON_WEEKDAY!==""?"－僅"+BF_WEEKDAY_LABELS[BF_TRIAL_SEASON_WEEKDAY]:"")+(BF_TRIAL_SEASON_TIMESLOT!==""?"－"+BF_TIMESLOT_LABELS[BF_TRIAL_SEASON_TIMESLOT]:"") }
       }
     },
     plugins: (typeof ChartDataLabels!=="undefined") ? [ChartDataLabels] : []
@@ -8775,6 +8992,14 @@ function bfTrialSeasonSetBranch(branch){
 
 function bfTrialSeasonSetWeekday(wd){
   BF_TRIAL_SEASON_WEEKDAY = wd;
+  var cur = bfTrialSeasonSessions();
+  if(!cur.szn) return;
+  var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_TRIAL_SEASON_GRAN);
+  bfTrialSeasonRenderChart(cur.sessions, buckets);
+}
+
+function bfTrialSeasonSetTimeslot(ts){
+  BF_TRIAL_SEASON_TIMESLOT = ts;
   var cur = bfTrialSeasonSessions();
   if(!cur.szn) return;
   var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_TRIAL_SEASON_GRAN);
@@ -8813,6 +9038,8 @@ function bfTrialSeasonRender(){
   if(wdWrap) wdWrap.style.display = (BF_TRIAL_SEASON_GRAN==="month") ? "none" : "";
   var wdSel = document.getElementById("bf-trialrate-season-weekday");
   if(wdSel) wdSel.value = BF_TRIAL_SEASON_WEEKDAY;
+  var tsSel = document.getElementById("bf-trialrate-season-timeslot");
+  if(tsSel) tsSel.value = BF_TRIAL_SEASON_TIMESLOT;
   bfTrialSeasonRenderBranchTabs(BF_TRIAL_SEASON_BRANCH);
   var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_TRIAL_SEASON_GRAN);
   bfTrialSeasonRenderChart(cur.sessions, buckets);
@@ -8821,6 +9048,8 @@ function bfTrialSeasonRender(){
 // ── 體驗班約課率分析(BY學員)：整季分析（折線圖，依學員類型呈現佔體驗班開課名額比例）──
 var BF_STUDENT_SEASON_GRAN = "week";
 var BF_STUDENT_SEASON_BRANCH = "合計";
+var BF_STUDENT_SEASON_WEEKDAY = ""; // ""=不限（全週合計），否則是 Date.getDay() 的數字字串
+var BF_STUDENT_SEASON_TIMESLOT = ""; // ""=不限，否則 "am"/"pm"/"ev"
 var _bfStudentSeasonChart = null;
 var BF_STUDENT_SEASON_SERIES = [
   { key:"formal", label:"正式生",     color:"#3370C4" },
@@ -8834,6 +9063,11 @@ function bfStudentSeasonSessions(){
   var allSessions = Object.keys(BOOKFAST_DATA.sessions||{}).map(function(k){ return BOOKFAST_DATA.sessions[k]; });
   var sessions = allSessions.filter(function(r){ return r.date && r.date>=szn.start && r.date<=szn.end; });
   return { szn:szn, sessions:sessions };
+}
+
+function bfStudentSeasonBucketSessions(seasonSessions, b){
+  var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+  return bfApplyWeekdayTimeslotFilter(bs, BF_STUDENT_SEASON_WEEKDAY, BF_STUDENT_SEASON_TIMESLOT);
 }
 
 function bfStudentSeasonRenderBranchTabs(activeBranch){
@@ -8850,7 +9084,7 @@ function bfStudentSeasonRenderChart(seasonSessions, buckets){
   if(!canvas || typeof Chart === "undefined") return;
   var branch = BF_STUDENT_SEASON_BRANCH;
   var capPerBucket = buckets.map(function(b){
-    var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+    var bs = bfStudentSeasonBucketSessions(seasonSessions, b);
     var trialBs = bfTrialSeasonFilterTrial(bs, branch);
     return bookfastSummarize(trialBs).capacity;
   });
@@ -8858,7 +9092,7 @@ function bfStudentSeasonRenderChart(seasonSessions, buckets){
     return {
       label: s.label,
       data: buckets.map(function(b, idx){
-        var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+        var bs = bfStudentSeasonBucketSessions(seasonSessions, b);
         var trialBs = bfTrialSeasonFilterTrial(bs, branch);
         var studentSum = bookfastStudentTypeSum(bookfastTicketSum(trialBs));
         var cap = capPerBucket[idx];
@@ -8870,14 +9104,14 @@ function bfStudentSeasonRenderChart(seasonSessions, buckets){
   datasets.push({
     label: "總計",
     data: buckets.map(function(b, idx){
-      var bs = seasonSessions.filter(function(r){ return r.date>=b.start && r.date<=b.end; });
+      var bs = bfStudentSeasonBucketSessions(seasonSessions, b);
       var trialBs = bfTrialSeasonFilterTrial(bs, branch);
       var studentSum = bookfastStudentTypeSum(bookfastTicketSum(trialBs));
       var total = bookfastStudentTypeTotal(studentSum);
       var cap = capPerBucket[idx];
       return cap>0 ? Math.round(total/cap*1000)/10 : null;
     }),
-    borderColor: "#262626", backgroundColor: "#262626", borderWidth:3, tension:.3, spanGaps:true, pointRadius:3,
+    borderColor: "#bfbfbf", backgroundColor: "#bfbfbf", borderWidth:3, tension:.3, spanGaps:true, pointRadius:3,
     datalabels: { align:"bottom" }
   });
   if(_bfStudentSeasonChart){ _bfStudentSeasonChart.destroy(); _bfStudentSeasonChart=null; }
@@ -8889,12 +9123,13 @@ function bfStudentSeasonRenderChart(seasonSessions, buckets){
       scales:{ y:{ ticks:{ callback:function(v){ return v+"%"; } } } },
       plugins:{
         legend:{ position:"bottom" },
+        tooltip: bfFullLineTooltip(function(v){ return v==null ? "—" : v+"%"; }),
         datalabels:{
           anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx); }, offset:4, font:{ size:10 },
           color:function(c){ return c.dataset.borderColor; },
           formatter:function(v){ return v==null ? "" : v+"%"; }
         },
-        title:{ display:true, text:(BF_STUDENT_SEASON_GRAN==="week"?"週趨勢":"月趨勢")+"｜"+branch+"館 體驗班約課率（依學員別）" }
+        title:{ display:true, text:(BF_STUDENT_SEASON_GRAN==="week"?"週趨勢":"月趨勢")+"｜"+branch+"館 體驗班約課率（依學員別）"+(BF_STUDENT_SEASON_WEEKDAY!==""?"－僅"+BF_WEEKDAY_LABELS[BF_STUDENT_SEASON_WEEKDAY]:"")+(BF_STUDENT_SEASON_TIMESLOT!==""?"－"+BF_TIMESLOT_LABELS[BF_STUDENT_SEASON_TIMESLOT]:"") }
       }
     },
     plugins: (typeof ChartDataLabels!=="undefined") ? [ChartDataLabels] : []
@@ -8910,11 +9145,32 @@ function bfStudentSeasonSetBranch(branch){
   bfStudentSeasonRenderChart(cur.sessions, buckets);
 }
 
+function bfStudentSeasonSetWeekday(wd){
+  BF_STUDENT_SEASON_WEEKDAY = wd;
+  var cur = bfStudentSeasonSessions();
+  if(!cur.szn) return;
+  var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_STUDENT_SEASON_GRAN);
+  bfStudentSeasonRenderChart(cur.sessions, buckets);
+}
+
+function bfStudentSeasonSetTimeslot(ts){
+  BF_STUDENT_SEASON_TIMESLOT = ts;
+  var cur = bfStudentSeasonSessions();
+  if(!cur.szn) return;
+  var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_STUDENT_SEASON_GRAN);
+  bfStudentSeasonRenderChart(cur.sessions, buckets);
+}
+
 function bfStudentSeasonSetGranularity(gran){
   BF_STUDENT_SEASON_GRAN = gran;
   var weekBtn = document.getElementById("bf-studentrate-season-gran-week"), monthBtn = document.getElementById("bf-studentrate-season-gran-month");
   if(weekBtn) weekBtn.className = "btn "+(gran==="week"?"bp":"bs")+" sm";
   if(monthBtn) monthBtn.className = "btn "+(gran==="month"?"bp":"bs")+" sm";
+  if(gran === "month"){
+    BF_STUDENT_SEASON_WEEKDAY = "";
+    var wdSel0 = document.getElementById("bf-studentrate-season-weekday");
+    if(wdSel0) wdSel0.value = "";
+  }
   bfStudentSeasonRender();
 }
 
@@ -8933,16 +9189,24 @@ function bfStudentSeasonRender(){
   if(emptyEl) emptyEl.style.display = "none";
   if(bodyEl) bodyEl.style.display = "";
   if(rangeEl) rangeEl.textContent = cur.szn.year+" "+SEASON_TERM_LABEL[cur.szn.term]+"（"+cur.szn.start+" ～ "+cur.szn.end+"）";
+  var wdWrap = document.getElementById("bf-studentrate-season-weekday-wrap");
+  if(wdWrap) wdWrap.style.display = (BF_STUDENT_SEASON_GRAN==="month") ? "none" : "";
+  var wdSel = document.getElementById("bf-studentrate-season-weekday");
+  if(wdSel) wdSel.value = BF_STUDENT_SEASON_WEEKDAY;
+  var tsSel = document.getElementById("bf-studentrate-season-timeslot");
+  if(tsSel) tsSel.value = BF_STUDENT_SEASON_TIMESLOT;
   bfStudentSeasonRenderBranchTabs(BF_STUDENT_SEASON_BRANCH);
   var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_STUDENT_SEASON_GRAN);
   bfStudentSeasonRenderChart(cur.sessions, buckets);
 }
 
 function dashLoadBookfastSection(token){
-  return Promise.all([bookfastDataLoad(), bookfastClassifyLoad(), bookfastTicketClassifyLoad()]).then(function(results){
+  return Promise.all([bookfastDataLoad(), bookfastClassifyLoad(), bookfastTicketClassifyLoad(), dashSecVisLoad()]).then(function(results){
     BOOKFAST_DATA = results[0];
     BOOKFAST_CLASSIFY_RULES = results[1];
     BOOKFAST_TICKET_CLS_RULES = results[2];
+    DASH_SECTION_VISIBILITY = results[3];
+    dashSecVisApply();
     bookfastRender(BOOKFAST_DATA);
     bookfastRenderTeacherSection(BOOKFAST_DATA);
     bookfastRenderRateSection(BOOKFAST_DATA);
