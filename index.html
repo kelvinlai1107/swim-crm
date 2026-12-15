@@ -972,9 +972,11 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       </details>
     </div>
   </details>
-  <details class="dash-sec" id="dash-sec-rate" ontoggle="if(this.open && typeof bfSeasonRender==='function') bfSeasonRender()">
-    <summary class="dash-sec-h">約課率分析</summary>
+  <details class="dash-sec" id="dash-sec-combo-ticket" ontoggle="if(this.open) dashComboTicketRender()">
+    <summary class="dash-sec-h">綜合票券分析</summary>
     <div class="dash-sec-body">
+      <div style="display:flex;gap:6px;margin-bottom:16px" id="dash-combo-ticket-tabs"></div>
+      <div id="dash-combo-ticket-panel-rate">
       <div class="al al-tl" style="margin-bottom:12px">
         <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>依課程名稱關鍵字分類「課程／非課程」及各班別，固定顯示上週（週一～週日），月檢視可用下方按鈕切換任一歷史月份（含本月），並列出各館別的堂數、開課名額、預約人數與整體平均約課率。若有課程名稱還沒設定分類規則，會列在下方「待分類課程名稱」（不受統計區間影響，列出全部累積資料），請洽有帳號管理權限的同仁至右上角「課程分類設定」新增規則。</span>
@@ -1004,98 +1006,32 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
         <summary style="cursor:pointer;font-size:12px;color:var(--tx3);margin-bottom:8px">展開「待分類課程名稱」清單</summary>
         <div id="bf-unclassified-list"></div>
       </details>
-    </div>
-  </details>
-  <details class="dash-sec" id="dash-sec-ticket" ontoggle="if(this.open && typeof bfTicketSeasonRender==='function') bfTicketSeasonRender()">
-    <summary class="dash-sec-h">所有票券占比分析</summary>
-    <div class="dash-sec-body">
+      </div>
+      <div id="dash-combo-ticket-panel-formal" style="display:none">
       <div class="al al-tl" style="margin-bottom:12px">
         <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>依課程使用的票券種類（體驗券/課程券/單次券/補課券/其他券）統計使用堂數。固定顯示上週（週一～週日），月檢視可用下方按鈕切換任一歷史月份（含本月）。</span>
+        <span>正式生人數為參考線（灰色虛線），體驗券／單次券為每週使用張數，點上數字括號內為該張數佔當週正式生人數的比例。正式生人數每週快照一次（跟進度落後分析的週快照做法相同），26S1/26S2 無快照資料的週次先用固定數字墊底（西屯347／北屯311、西屯384／北屯362），26S3 起從開始使用本功能的這週開始累積真實週快照。</span>
       </div>
-      <div id="bf-ticket-table" style="margin-top:14px"></div>
-      <div id="bf-ticket-season-section" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--bd)">
+      <div id="bf-formal-season-section">
         <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:2px">
           <div style="font-size:14px;font-weight:600">整季分析</div>
-          <select id="bf-ticket-season-select" class="fse" style="width:170px;height:28px;font-size:12px" onchange="bfSeasonSelectChange(this)"></select>
-          <span id="bf-ticket-season-range-label" style="font-size:12px;font-weight:400;color:var(--tx3)"></span>
+          <select id="bf-formal-season-select" class="fse" style="width:170px;height:28px;font-size:12px" onchange="bfSeasonSelectChange(this)"></select>
+          <span id="bf-formal-season-range-label" style="font-size:12px;font-weight:400;color:var(--tx3)"></span>
         </div>
-        <div id="bf-ticket-season-empty" style="display:none;color:#bfbfbf;font-size:13px;padding:16px 0"></div>
-        <div id="bf-ticket-season-body">
-          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0 16px">
-            <button class="btn bp sm" id="bf-ticket-season-gran-week" onclick="bfTicketSeasonSetGranularity('week')">週分析</button>
-            <button class="btn bs sm" id="bf-ticket-season-gran-month" onclick="bfTicketSeasonSetGranularity('month')">月分析</button>
-            <span style="color:var(--tx3)">|</span>
-            <div style="display:flex;gap:6px" id="bf-ticket-season-branch-tabs"></div>
-          </div>
-          <div style="margin-bottom:4px">
-            <div style="font-size:13px;font-weight:600;margin-bottom:6px">票券張數－課程券／單次券</div>
-            <div style="position:relative;height:320px"><canvas id="bf-ticket-season-large-chart"></canvas></div>
-          </div>
-          <div>
-            <div style="font-size:13px;font-weight:600;margin-bottom:6px">票券張數－體驗券／補課券／其他券</div>
-            <div style="position:relative;height:320px"><canvas id="bf-ticket-season-small-chart"></canvas></div>
-          </div>
+        <div id="bf-formal-season-empty" style="display:none;color:#bfbfbf;font-size:13px;padding:16px 0"></div>
+        <div id="bf-formal-season-body">
+          <div style="display:flex;gap:6px;margin:10px 0 16px" id="bf-formal-season-branch-tabs"></div>
+          <div style="position:relative;height:320px"><canvas id="bf-formal-season-chart"></canvas></div>
         </div>
+      </div>
       </div>
     </div>
   </details>
-  <details class="dash-sec" id="dash-sec-trialrate" ontoggle="if(this.open && typeof bfTrialSeasonRender==='function') bfTrialSeasonRender()">
-    <summary class="dash-sec-h">體驗班約課率分析(BY票券)</summary>
+  <details class="dash-sec" id="dash-sec-trial-analysis" ontoggle="if(this.open) dashTrialAnalysisRender()">
+    <summary class="dash-sec-h">體驗班分析</summary>
     <div class="dash-sec-body">
-      <div class="al al-tl" style="margin-bottom:12px">
-        <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>分母為體驗班（親子／幼兒／兒童）開課名額，分子為各票券種類（體驗券／課程券／單次券／補課券／其他券）使用張數，呈現體驗班名額被各類票券使用的比例。固定顯示上週（週一～週日），月檢視可用下方按鈕切換任一歷史月份（含本月）。</span>
-      </div>
-      <div id="bf-trialrate-table" style="margin-top:14px"></div>
-      <div id="bf-trialrate-season-section" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--bd)">
-        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:2px">
-          <div style="font-size:14px;font-weight:600">整季分析</div>
-          <select id="bf-trialrate-season-select" class="fse" style="width:170px;height:28px;font-size:12px" onchange="bfSeasonSelectChange(this)"></select>
-          <span id="bf-trialrate-season-range-label" style="font-size:12px;font-weight:400;color:var(--tx3)"></span>
-        </div>
-        <div id="bf-trialrate-season-empty" style="display:none;color:#bfbfbf;font-size:13px;padding:16px 0"></div>
-        <div id="bf-trialrate-season-body">
-          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:10px 0 16px">
-            <div style="display:flex;gap:6px">
-              <button class="btn bp sm" id="bf-trialrate-season-gran-week" onclick="bfTrialSeasonSetGranularity('week')">週分析</button>
-              <button class="btn bs sm" id="bf-trialrate-season-gran-month" onclick="bfTrialSeasonSetGranularity('month')">月分析</button>
-            </div>
-            <span style="color:var(--tx3)">|</span>
-            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px" id="bf-trialrate-season-weekday-wrap">
-              <div style="display:flex;align-items:center;gap:6px">
-                <span style="font-size:12px;color:var(--tx3)">只看週幾：</span>
-                <select id="bf-trialrate-season-weekday" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfTrialSeasonSetWeekday(this.value)">
-                  <option value="">不限（全週合計）</option>
-                  <option value="2">週二</option>
-                  <option value="3">週三</option>
-                  <option value="4">週四</option>
-                  <option value="5">週五</option>
-                  <option value="6">週六</option>
-                  <option value="0">週日</option>
-                </select>
-              </div>
-              <div style="display:flex;align-items:center;gap:6px">
-                <span style="font-size:12px;color:var(--tx3)">時段：</span>
-                <select id="bf-trialrate-season-timeslot" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfTrialSeasonSetTimeslot(this.value)">
-                  <option value="">不限</option>
-                  <option value="am">上午(09-12)</option>
-                  <option value="pm">下午(13-17)</option>
-                  <option value="ev">晚上(18-20)</option>
-                </select>
-              </div>
-            </div>
-            <span style="color:var(--tx3)">|</span>
-            <div style="display:flex;gap:6px" id="bf-trialrate-season-branch-tabs"></div>
-          </div>
-          <div style="position:relative;height:320px"><canvas id="bf-trialrate-season-chart"></canvas></div>
-        </div>
-      </div>
-    </div>
-  </details>
-  <details class="dash-sec" id="dash-sec-studentrate" ontoggle="if(this.open && typeof bfStudentSeasonRender==='function') bfStudentSeasonRender()">
-    <summary class="dash-sec-h">體驗班約課率分析(BY學員)</summary>
-    <div class="dash-sec-body">
+      <div style="display:flex;gap:6px;margin-bottom:16px" id="dash-trial-analysis-tabs"></div>
+      <div id="dash-trial-analysis-panel-student">
       <div class="al al-tl" style="margin-bottom:12px">
         <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>跟 BY票券 同一份體驗班開課名額，但改依學員類型分類：「正式生」＝課程券＋補課券、「體驗套票生」＝體驗券＋單次券、「其他」＝其他券。固定顯示上週（週一～週日），月檢視可用下方按鈕切換任一歷史月份（含本月）。</span>
@@ -1144,32 +1080,58 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
           <div style="position:relative;height:320px"><canvas id="bf-studentrate-season-chart"></canvas></div>
         </div>
       </div>
-    </div>
-  </details>
-  <details class="dash-sec" id="dash-sec-formal" ontoggle="if(this.open && typeof bfFormalSeasonRender==='function') bfFormalSeasonRender()">
-    <summary class="dash-sec-h">正式生/體驗生/套票生關係分析</summary>
-    <div class="dash-sec-body">
+      </div>
+      <div id="dash-trial-analysis-panel-ticket" style="display:none">
       <div class="al al-tl" style="margin-bottom:12px">
         <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>正式生人數為參考線（灰色虛線），體驗券／單次券為每週使用張數，點上數字括號內為該張數佔當週正式生人數的比例。正式生人數每週快照一次（跟進度落後分析的週快照做法相同），26S1/26S2 無快照資料的週次先用固定數字墊底（西屯347／北屯311、西屯384／北屯362），26S3 起從開始使用本功能的這週開始累積真實週快照。</span>
+        <span>分母為體驗班（親子／幼兒／兒童）開課名額，分子為各票券種類（體驗券／課程券／單次券／補課券／其他券）使用張數，呈現體驗班名額被各類票券使用的比例。固定顯示上週（週一～週日），月檢視可用下方按鈕切換任一歷史月份（含本月）。</span>
       </div>
-      <div id="bf-formal-season-section">
+      <div id="bf-trialrate-table" style="margin-top:14px"></div>
+      <div id="bf-trialrate-season-section" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--bd)">
         <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:2px">
           <div style="font-size:14px;font-weight:600">整季分析</div>
-          <select id="bf-formal-season-select" class="fse" style="width:170px;height:28px;font-size:12px" onchange="bfSeasonSelectChange(this)"></select>
-          <span id="bf-formal-season-range-label" style="font-size:12px;font-weight:400;color:var(--tx3)"></span>
+          <select id="bf-trialrate-season-select" class="fse" style="width:170px;height:28px;font-size:12px" onchange="bfSeasonSelectChange(this)"></select>
+          <span id="bf-trialrate-season-range-label" style="font-size:12px;font-weight:400;color:var(--tx3)"></span>
         </div>
-        <div id="bf-formal-season-empty" style="display:none;color:#bfbfbf;font-size:13px;padding:16px 0"></div>
-        <div id="bf-formal-season-body">
-          <div style="display:flex;gap:6px;margin:10px 0 16px" id="bf-formal-season-branch-tabs"></div>
-          <div style="position:relative;height:320px"><canvas id="bf-formal-season-chart"></canvas></div>
+        <div id="bf-trialrate-season-empty" style="display:none;color:#bfbfbf;font-size:13px;padding:16px 0"></div>
+        <div id="bf-trialrate-season-body">
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:10px 0 16px">
+            <div style="display:flex;gap:6px">
+              <button class="btn bp sm" id="bf-trialrate-season-gran-week" onclick="bfTrialSeasonSetGranularity('week')">週分析</button>
+              <button class="btn bs sm" id="bf-trialrate-season-gran-month" onclick="bfTrialSeasonSetGranularity('month')">月分析</button>
+            </div>
+            <span style="color:var(--tx3)">|</span>
+            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px" id="bf-trialrate-season-weekday-wrap">
+              <div style="display:flex;align-items:center;gap:6px">
+                <span style="font-size:12px;color:var(--tx3)">只看週幾：</span>
+                <select id="bf-trialrate-season-weekday" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfTrialSeasonSetWeekday(this.value)">
+                  <option value="">不限（全週合計）</option>
+                  <option value="2">週二</option>
+                  <option value="3">週三</option>
+                  <option value="4">週四</option>
+                  <option value="5">週五</option>
+                  <option value="6">週六</option>
+                  <option value="0">週日</option>
+                </select>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <span style="font-size:12px;color:var(--tx3)">時段：</span>
+                <select id="bf-trialrate-season-timeslot" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfTrialSeasonSetTimeslot(this.value)">
+                  <option value="">不限</option>
+                  <option value="am">上午(09-12)</option>
+                  <option value="pm">下午(13-17)</option>
+                  <option value="ev">晚上(18-20)</option>
+                </select>
+              </div>
+            </div>
+            <span style="color:var(--tx3)">|</span>
+            <div style="display:flex;gap:6px" id="bf-trialrate-season-branch-tabs"></div>
+          </div>
+          <div style="position:relative;height:320px"><canvas id="bf-trialrate-season-chart"></canvas></div>
         </div>
       </div>
-    </div>
-  </details>
-  <details class="dash-sec" id="dash-sec-ncc" ontoggle="if(this.open && typeof nccSeasonRender==='function') nccSeasonRender()">
-    <summary class="dash-sec-h">體驗生轉換率分析</summary>
-    <div class="dash-sec-body">
+      </div>
+      <div id="dash-trial-analysis-panel-ncc" style="display:none">
       <div class="al al-tl" style="margin-bottom:12px">
         <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>資料來源為西屯／北屯 NCC 體驗生追蹤表（SharePoint），分母為該季體驗生總數（已排除原正式生／原套票生／親轉幼）。目前僅 2026S1 起的季度有結構化欄位可自動分析，較早季度格式不同暂未納入。</span>
@@ -1219,6 +1181,41 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
         <div style="margin-top:10px;font-size:15px;font-weight:600" id="ncc-plan-result">—</div>
         <div style="font-size:12px;color:var(--tx3);margin-top:4px">公式：（下季新開名額 ＋ 當季正式生數量 × 未續報率）÷ 正式生轉換率</div>
       </details>
+      </div>
+    </div>
+  </details>
+  <details class="dash-sec" id="dash-sec-ticket" ontoggle="if(this.open && typeof bfTicketSeasonRender==='function') bfTicketSeasonRender()">
+    <summary class="dash-sec-h">所有票券占比分析</summary>
+    <div class="dash-sec-body">
+      <div class="al al-tl" style="margin-bottom:12px">
+        <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>依課程使用的票券種類（體驗券/課程券/單次券/補課券/其他券）統計使用堂數。固定顯示上週（週一～週日），月檢視可用下方按鈕切換任一歷史月份（含本月）。</span>
+      </div>
+      <div id="bf-ticket-table" style="margin-top:14px"></div>
+      <div id="bf-ticket-season-section" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--bd)">
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:2px">
+          <div style="font-size:14px;font-weight:600">整季分析</div>
+          <select id="bf-ticket-season-select" class="fse" style="width:170px;height:28px;font-size:12px" onchange="bfSeasonSelectChange(this)"></select>
+          <span id="bf-ticket-season-range-label" style="font-size:12px;font-weight:400;color:var(--tx3)"></span>
+        </div>
+        <div id="bf-ticket-season-empty" style="display:none;color:#bfbfbf;font-size:13px;padding:16px 0"></div>
+        <div id="bf-ticket-season-body">
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0 16px">
+            <button class="btn bp sm" id="bf-ticket-season-gran-week" onclick="bfTicketSeasonSetGranularity('week')">週分析</button>
+            <button class="btn bs sm" id="bf-ticket-season-gran-month" onclick="bfTicketSeasonSetGranularity('month')">月分析</button>
+            <span style="color:var(--tx3)">|</span>
+            <div style="display:flex;gap:6px" id="bf-ticket-season-branch-tabs"></div>
+          </div>
+          <div style="margin-bottom:4px">
+            <div style="font-size:13px;font-weight:600;margin-bottom:6px">票券張數－課程券／單次券</div>
+            <div style="position:relative;height:320px"><canvas id="bf-ticket-season-large-chart"></canvas></div>
+          </div>
+          <div>
+            <div style="font-size:13px;font-weight:600;margin-bottom:6px">票券張數－體驗券／補課券／其他券</div>
+            <div style="position:relative;height:320px"><canvas id="bf-ticket-season-small-chart"></canvas></div>
+          </div>
+        </div>
+      </div>
     </div>
   </details>
   <div id="dash-err" style="color:var(--rd);font-size:13px;margin-top:12px;white-space:pre-wrap"></div>
@@ -7638,6 +7635,30 @@ function bfLineLabelAlign(ctx, gapPx){
   return align;
 }
 
+// 共用的「加法式」折線圖圖例點擊行為（取代 Chart.js 預設的「減法式」toggle）：
+// 預設狀態（全部可見，或不小心點到全部隱藏）下點擊圖例 -> 只顯示被點的那一條線，其餘全部隱藏；
+// 已經處於篩選狀態時點擊「目前可見」的線 -> 從篩選中移除該線；點擊「目前隱藏」的線 -> 加入篩選（累加顯示）；
+// 若移除到最後變成一條都不剩，自動重設回「全部顯示」，避免使用者卡在空白圖表且無法點回來。
+function bfAdditiveLegendClick(e, legendItem, legend){
+  var ci = legend.chart;
+  var idx = legendItem.datasetIndex;
+  var total = ci.data.datasets.length;
+  var visibleCount = 0;
+  for(var i=0;i<total;i++){ if(ci.isDatasetVisible(i)) visibleCount++; }
+  var isFreshState = (visibleCount===total || visibleCount===0);
+  if(isFreshState){
+    for(var i2=0;i2<total;i2++){ ci.setDatasetVisibility(i2, i2===idx); }
+  } else {
+    ci.setDatasetVisibility(idx, !ci.isDatasetVisible(idx));
+    var stillVisible = false;
+    for(var i3=0;i3<total;i3++){ if(ci.isDatasetVisible(i3)){ stillVisible = true; break; } }
+    if(!stillVisible){
+      for(var i4=0;i4<total;i4++){ ci.setDatasetVisibility(i4, true); }
+    }
+  }
+  ci.update();
+}
+
 function bfSeasonClassTypeStats(sessions, classType, branch){
   var booked=0, capacity=0, count=0;
   sessions.forEach(function(r){
@@ -7691,7 +7712,7 @@ function bfSeasonRenderRateChart(seasonSessions, buckets){
       interaction:{ mode:"index", intersect:false },
       scales:{ y:{ ticks:{ callback:function(v){ return v+"%"; } } } },
       plugins:{
-        legend:{ position:"bottom" },
+        legend:{ position:"bottom", onClick:bfAdditiveLegendClick },
         tooltip: bfIndexTooltip(function(v){ return v==null ? "—" : v+"%"; }),
         datalabels:{
           anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx); }, offset:4, font:{ size:10 },
@@ -7732,7 +7753,7 @@ function bfSeasonRenderCountChart(seasonSessions, buckets){
       responsive:true, maintainAspectRatio:false,
       interaction:{ mode:"index", intersect:false },
       plugins:{
-        legend:{ position:"bottom" },
+        legend:{ position:"bottom", onClick:bfAdditiveLegendClick },
         tooltip: bfIndexTooltip(function(v, idx){
           if(v==null) return "—";
           var total = bucketTotals[idx];
@@ -7763,6 +7784,74 @@ function bfSeasonSetBranch(which, branch){
   var buckets = bfSeasonBuildBuckets(new Date(cur.szn.start+"T00:00:00"), new Date(cur.szn.end+"T23:59:59"), BF_SEASON_GRAN);
   if(which==="rate") bfSeasonRenderRateChart(cur.sessions, buckets);
   else bfSeasonRenderCountChart(cur.sessions, buckets);
+}
+
+// ── 儀表板頂層頁籤整併：「綜合票券分析」（約課率分析／正式生-體驗生-套票生關係）──
+// 「體驗班分析」（約課率(學員別)／約課率(票券別)／轉換率）
+// 原本各自獨立可收合的區塊，改成同一個卡片內用頂部頁籤切換；頁籤切換時即時呼叫對應的既有
+// render 函式（沿用各自原本的 lazy-render-on-visible 慣例，確保 Chart.js 畫布切換成可見時才繪製）。
+var DASH_COMBO_TICKET_TAB = "rate"; // "rate"=約課率分析｜"formal"=正式生/體驗生/套票生關係
+var DASH_COMBO_TICKET_TABS = [
+  { key:"rate", label:"約課率分析" },
+  { key:"formal", label:"正式生/體驗生/套票生關係" }
+];
+function dashComboTicketSetTab(k){
+  DASH_COMBO_TICKET_TAB = k;
+  dashComboTicketRender();
+}
+function dashComboTicketRender(){
+  var tabsEl = document.getElementById("dash-combo-ticket-tabs");
+  if(tabsEl){
+    tabsEl.innerHTML = DASH_COMBO_TICKET_TABS.map(function(t){
+      return "<button class=\"btn "+(t.key===DASH_COMBO_TICKET_TAB?"bp":"bs")+" sm\" onclick=\"dashComboTicketSetTab('"+t.key+"')\">"+t.label+"</button>";
+    }).join("");
+  }
+  var panelRate = document.getElementById("dash-combo-ticket-panel-rate");
+  var panelFormal = document.getElementById("dash-combo-ticket-panel-formal");
+  if(panelRate) panelRate.style.display = (DASH_COMBO_TICKET_TAB==="rate") ? "" : "none";
+  if(panelFormal) panelFormal.style.display = (DASH_COMBO_TICKET_TAB==="formal") ? "" : "none";
+  if(DASH_COMBO_TICKET_TAB==="rate" && typeof bfSeasonRender==="function") bfSeasonRender();
+  if(DASH_COMBO_TICKET_TAB==="formal" && typeof bfFormalSeasonRender==="function") bfFormalSeasonRender();
+}
+
+var DASH_TRIAL_TAB = "student"; // "student"=約課率(學員別)｜"ticket"=約課率(票券別)｜"ncc"=轉換率
+var DASH_TRIAL_TABS = [
+  { key:"student", label:"約課率(學員別)" },
+  { key:"ticket", label:"約課率(票券別)" },
+  { key:"ncc", label:"轉換率" }
+];
+var DASH_TRIAL_NCC_VISIBLE = true; // 由「儀表板區塊顯示設定」(DASH_SECTION_DEFS 的 ncc 項) 控制，預設顯示
+function dashTrialAnalysisSetTab(k){
+  DASH_TRIAL_TAB = k;
+  dashTrialAnalysisRender();
+}
+function dashTrialAnalysisApplyNccVisibility(visible){
+  DASH_TRIAL_NCC_VISIBLE = visible;
+  if(!visible && DASH_TRIAL_TAB==="ncc"){
+    DASH_TRIAL_TAB = DASH_TRIAL_TABS[0].key; // 若目前正停在被隱藏的「轉換率」頁籤，自動切回第一個頁籤
+  }
+  // 只有在「體驗班分析」這個 <details> 目前是展開狀態時才重新渲染；若尚未展開（例如頁面剛載入、
+  // 設定在背景套用時），交給該 <details> 自己的 ontoggle 在使用者展開時再渲染即可，
+  // 避免在畫布還是零尺寸（隱藏）的狀態下呼叫 Chart.js 畫圖。
+  var sec = document.getElementById("dash-sec-trial-analysis");
+  if(sec && sec.open && typeof dashTrialAnalysisRender==="function") dashTrialAnalysisRender();
+}
+function dashTrialAnalysisRender(){
+  var tabsEl = document.getElementById("dash-trial-analysis-tabs");
+  var visibleTabs = DASH_TRIAL_TABS.filter(function(t){ return t.key!=="ncc" || DASH_TRIAL_NCC_VISIBLE; });
+  if(tabsEl){
+    tabsEl.innerHTML = visibleTabs.map(function(t){
+      return "<button class=\"btn "+(t.key===DASH_TRIAL_TAB?"bp":"bs")+" sm\" onclick=\"dashTrialAnalysisSetTab('"+t.key+"')\">"+t.label+"</button>";
+    }).join("");
+  }
+  var panelIds = { student:"dash-trial-analysis-panel-student", ticket:"dash-trial-analysis-panel-ticket", ncc:"dash-trial-analysis-panel-ncc" };
+  Object.keys(panelIds).forEach(function(k){
+    var el = document.getElementById(panelIds[k]);
+    if(el) el.style.display = (k===DASH_TRIAL_TAB) ? "" : "none";
+  });
+  if(DASH_TRIAL_TAB==="student" && typeof bfStudentSeasonRender==="function") bfStudentSeasonRender();
+  if(DASH_TRIAL_TAB==="ticket" && typeof bfTrialSeasonRender==="function") bfTrialSeasonRender();
+  if(DASH_TRIAL_TAB==="ncc" && DASH_TRIAL_NCC_VISIBLE && typeof nccSeasonRender==="function") nccSeasonRender();
 }
 
 function bfSeasonSetGranularity(gran){
@@ -8065,6 +8154,12 @@ function dashSecVisResolve(key){
 
 function dashSecVisApply(){
   DASH_SECTION_DEFS.forEach(function(def){
+    if(def.key === "ncc"){
+      // 「體驗生轉換率分析」已併入「體驗班分析」頁籤群組裡的其中一個頁籤，不再是可以整個
+      // display:none 掉的獨立區塊，所以這裡改成控制該頁籤是否出現／內容是否渲染。
+      dashTrialAnalysisApplyNccVisibility(dashSecVisResolve("ncc"));
+      return;
+    }
     var el = document.getElementById("dash-sec-"+def.key);
     if(el) el.style.display = dashSecVisResolve(def.key) ? "" : "none";
   });
@@ -8391,7 +8486,7 @@ function bfTicketSeasonRenderChart(which, seasonSessions, buckets){
       responsive:true, maintainAspectRatio:false,
       interaction:{ mode:"index", intersect:false },
       plugins:{
-        legend:{ position:"bottom" },
+        legend:{ position:"bottom", onClick:bfAdditiveLegendClick },
         tooltip: bfIndexTooltip(function(v, idx){
           if(v==null) return "—";
           var total = bucketTotals[idx];
@@ -8615,7 +8710,7 @@ function bfFormalSeasonRenderChart(seasonSessions, buckets){
       responsive:true, maintainAspectRatio:false,
       interaction:{ mode:"index", intersect:false },
       plugins:{
-        legend:{ position:"bottom" },
+        legend:{ position:"bottom", onClick:bfAdditiveLegendClick },
         tooltip: bfIndexTooltip(function(v, idx, dsIdx){
           if(v==null) return "—";
           if(dsIdx===0) return String(v);
@@ -9002,6 +9097,12 @@ function bfTrialSeasonRenderChart(seasonSessions, buckets){
         var cap = capPerBucket[idx];
         return cap>0 ? Math.round((ticketSum[s.key]||0)/cap*1000)/10 : null;
       }),
+      counts: buckets.map(function(b, idx){
+        var bs = bfTrialSeasonBucketSessions(seasonSessions, b);
+        var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+        var ticketSum = bookfastTicketSum(trialBs);
+        return ticketSum[s.key]||0;
+      }),
       borderColor: s.color, backgroundColor: s.color, tension:.3, spanGaps:true, pointRadius:3
     };
   });
@@ -9013,6 +9114,12 @@ function bfTrialSeasonRenderChart(seasonSessions, buckets){
       var ticketSum = bookfastTicketSum(trialBs);
       var cap = capPerBucket[idx];
       return cap>0 ? Math.round(bookfastTicketTotal(ticketSum)/cap*1000)/10 : null;
+    }),
+    counts: buckets.map(function(b, idx){
+      var bs = bfTrialSeasonBucketSessions(seasonSessions, b);
+      var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+      var ticketSum = bookfastTicketSum(trialBs);
+      return bookfastTicketTotal(ticketSum);
     }),
     borderColor: "#bfbfbf", backgroundColor: "#bfbfbf", borderWidth:3, tension:.3, spanGaps:true, pointRadius:3,
     datalabels: { align:"bottom" }
@@ -9026,12 +9133,17 @@ function bfTrialSeasonRenderChart(seasonSessions, buckets){
       interaction:{ mode:"index", intersect:false },
       scales:{ y:{ ticks:{ callback:function(v){ return v+"%"; } } } },
       plugins:{
-        legend:{ position:"bottom" },
+        legend:{ position:"bottom", onClick:bfAdditiveLegendClick },
         tooltip: bfIndexTooltip(function(v){ return v==null ? "—" : v+"%"; }),
         datalabels:{
           anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx); }, offset:4, font:{ size:10 },
           color:function(c){ return c.dataset.borderColor; },
-          formatter:function(v){ return v==null ? "" : v+"%"; }
+          formatter:function(v, ctx){
+            if(v==null) return "";
+            var counts = ctx.dataset.counts;
+            var n = counts ? counts[ctx.dataIndex] : null;
+            return v+"%"+(n!=null ? "("+n+")" : "");
+          }
         },
         title:{ display:true, text:(BF_TRIAL_SEASON_GRAN==="week"?"週趨勢":"月趨勢")+"｜"+branch+"館 體驗班約課率（依票券別）"+(BF_TRIAL_SEASON_WEEKDAY!==""?"－僅"+BF_WEEKDAY_LABELS[BF_TRIAL_SEASON_WEEKDAY]:"")+(BF_TRIAL_SEASON_TIMESLOT!==""?"－"+BF_TIMESLOT_LABELS[BF_TRIAL_SEASON_TIMESLOT]:"") }
       }
@@ -9160,6 +9272,12 @@ function bfStudentSeasonRenderChart(seasonSessions, buckets){
         var cap = capPerBucket[idx];
         return cap>0 ? Math.round((studentSum[s.key]||0)/cap*1000)/10 : null;
       }),
+      counts: buckets.map(function(b, idx){
+        var bs = bfStudentSeasonBucketSessions(seasonSessions, b);
+        var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+        var studentSum = bookfastStudentTypeSum(bookfastTicketSum(trialBs));
+        return studentSum[s.key]||0;
+      }),
       borderColor: s.color, backgroundColor: s.color, tension:.3, spanGaps:true, pointRadius:3
     };
   });
@@ -9173,6 +9291,12 @@ function bfStudentSeasonRenderChart(seasonSessions, buckets){
       var cap = capPerBucket[idx];
       return cap>0 ? Math.round(total/cap*1000)/10 : null;
     }),
+    counts: buckets.map(function(b, idx){
+      var bs = bfStudentSeasonBucketSessions(seasonSessions, b);
+      var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+      var studentSum = bookfastStudentTypeSum(bookfastTicketSum(trialBs));
+      return bookfastStudentTypeTotal(studentSum);
+    }),
     borderColor: "#bfbfbf", backgroundColor: "#bfbfbf", borderWidth:3, tension:.3, spanGaps:true, pointRadius:3,
     datalabels: { align:"bottom" }
   });
@@ -9185,12 +9309,17 @@ function bfStudentSeasonRenderChart(seasonSessions, buckets){
       interaction:{ mode:"index", intersect:false },
       scales:{ y:{ ticks:{ callback:function(v){ return v+"%"; } } } },
       plugins:{
-        legend:{ position:"bottom" },
+        legend:{ position:"bottom", onClick:bfAdditiveLegendClick },
         tooltip: bfIndexTooltip(function(v){ return v==null ? "—" : v+"%"; }),
         datalabels:{
           anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx); }, offset:4, font:{ size:10 },
           color:function(c){ return c.dataset.borderColor; },
-          formatter:function(v){ return v==null ? "" : v+"%"; }
+          formatter:function(v, ctx){
+            if(v==null) return "";
+            var counts = ctx.dataset.counts;
+            var n = counts ? counts[ctx.dataIndex] : null;
+            return v+"%"+(n!=null ? "("+n+")" : "");
+          }
         },
         title:{ display:true, text:(BF_STUDENT_SEASON_GRAN==="week"?"週趨勢":"月趨勢")+"｜"+branch+"館 體驗班約課率（依學員別）"+(BF_STUDENT_SEASON_WEEKDAY!==""?"－僅"+BF_WEEKDAY_LABELS[BF_STUDENT_SEASON_WEEKDAY]:"")+(BF_STUDENT_SEASON_TIMESLOT!==""?"－"+BF_TIMESLOT_LABELS[BF_STUDENT_SEASON_TIMESLOT]:"") }
       }
@@ -9793,7 +9922,7 @@ function nccSeasonRenderChart(){
       scales:{ y:{ beginAtZero:true, ticks:{ callback:function(v){ return v+"%"; } } } },
       interaction:{ mode:"index", intersect:false },
       plugins:{
-        legend:{ position:"bottom" },
+        legend:{ position:"bottom", onClick:bfAdditiveLegendClick },
         tooltip: bfIndexTooltip(function(v){ return v==null?"—":v.toFixed(1)+"%"; }),
         datalabels:{
           anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx, 20); }, offset:4, font:{ size:10 },
