@@ -9387,8 +9387,12 @@ function nccParseSheet(ws, season, branch){
     if(!parent && !date) continue; // 空列
     var dayAction, followAction;
     if(legacyMode){
-      dayAction = String(r[legacyCol]||"").trim();
-      followAction = "";
+      // 舊格式（如 2025S3）只有單一欄位紀錄行動，沒有「當日／後續」兩階段區分；
+      // 由於分類邏輯只採信 followAction（見 nccResolveAction 說明），這裡把同一個值同時
+      // 存進 dayAction 與 followAction，讓這欄資料能正常被拿來分類，排除判斷也維持兩欄都查。
+      var legacyVal = String(r[legacyCol]||"").trim();
+      dayAction = legacyVal;
+      followAction = legacyVal;
     } else {
       dayAction = String(cAction>=0 ? (r[cAction]||"") : "").trim();
       followAction = String(cFollow>=0 ? (r[cFollow]||"") : "").trim();
@@ -9406,11 +9410,12 @@ function nccParseSheet(ws, season, branch){
   return out;
 }
 
-// 最終行動：後續行動優先，若空白則回落當日行動（尚未解決的最近來訪視用／例外欄位季度也走這條回落路徑）
+// 最終行動：只看「後續行動」欄位本身，若空白代表這筆還沒有確認的最終結果，不回落看「當日行動」。
+// （與 Kelvin 核對多筆真實資料verified：當日行動只是現場當下的暫時記錄，真正代表最終結果的是
+// 後續行動欄位；若後續行動還沒填，即使當日行動已經寫了「買套票」等字樣，也還不算數，應算「無行動」。
+// 當日行動只在下面的排除判斷中仍會被檢查，不用於分類。）
 function nccResolveAction(row){
-  var a = (row && row.followAction || "").trim();
-  if(!a) a = (row && row.dayAction || "").trim();
-  return a;
+  return (row && row.followAction || "").trim();
 }
 
 var NCC_EXCLUDE_KEYWORDS = ["原正式生","原套票生","親轉幼"];
@@ -9419,9 +9424,10 @@ var NCC_EXCLUDE_KEYWORDS = ["原正式生","原套票生","親轉幼"];
 //  excluded — 原本已在籍學員（原正式生/原套票生/親轉幼），不算進分母
 //  formal   — 報正式課
 //  package  — 買套票（包含買套票+候補等複合詞）
-//  none     — 無行動（包含單獨「候補」，依 Kelvin 確認：候補先算無行動，另外用 waitlist 標記單獨追蹤）
+//  none     — 無行動（包含單獨「候補」，依 Kelvin 確認：候補先算無行動，另外用 waitlist 標記單獨追蹤；
+//             也包含後續行動尚未填寫的情況，詳見 nccResolveAction 的說明）
 //
-// 排除判斷：當日行動／後續行動「兩欄只要任一欄」出現排除關鍵字就排除（不只看後續行動優先解析出的單一行動字串）。
+// 排除判斷：當日行動／後續行動「兩欄只要任一欄」出現排除關鍵字就排除（不只看後續行動解析出的單一行動字串）。
 // 這是因為實際資料中，有些學員「當日行動」當下被記為報正式課／買套票，但後來「後續行動」才補記發現其實是
 // 原正式生／原套票生／親轉幼（事後更正身份），也有相反情況（當日就記錄身份，後續行動後來才填其他字）；
 // 只檢查單一解析出來的行動字串，會漏掉其中一欄仍帶有排除關鍵字的情況，造成分母／分子多算。
