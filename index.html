@@ -1165,13 +1165,14 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
         <span>資料來源為西屯／北屯 NCC 體驗生追蹤表（SharePoint），分母為該季體驗生總數（已排除原正式生／原套票生／親轉幼）。目前僅 2026S1 起的季度有結構化欄位可自動分析，較早季度格式不同暂未納入。</span>
       </div>
       <div id="ncc-err" style="color:var(--rd);font-size:13px;margin-bottom:8px"></div>
-      <div style="display:flex;gap:6px;margin-bottom:16px" id="ncc-branch-tabs"></div>
+      <div style="display:flex;gap:6px;margin-bottom:8px" id="ncc-branch-tabs"></div>
+      <div style="display:flex;gap:6px;margin-bottom:16px" id="ncc-course-tabs"></div>
       <div style="font-size:12px;color:var(--tx3);margin-bottom:8px" id="ncc-latest-season-label"></div>
       <div class="dash-cardrow" id="ncc-stat-cards" style="margin-bottom:16px"></div>
       <div style="font-size:13px;font-weight:600;margin-bottom:6px">每季轉換率趨勢</div>
       <div style="position:relative;height:320px;margin-bottom:20px"><canvas id="ncc-season-chart"></canvas></div>
-      <div style="font-size:13px;font-weight:600;margin-bottom:6px">候補正式生名單（仍在等候正式班名額釋出）</div>
-      <div id="ncc-waitlist-table" style="margin-bottom:20px"></div>
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px">歷史季度數字</div>
+      <div id="ncc-history-table" style="margin-bottom:20px"></div>
       <div style="padding-top:16px;border-top:1px solid var(--bd)">
         <div style="font-size:14px;font-weight:600;margin-bottom:10px">規劃計算機：下季需要招募多少體驗生？</div>
         <div class="fgrid">
@@ -9332,20 +9333,35 @@ function nccHeaderIndex(headerRow){
   };
 }
 
-// 把一張季度工作表解析成純文字的行陣列；若沒有「當日行動」+「後續行動」兩欄（較舊格式）則回傳 null，不納入分析
-function nccParseSheet(ws){
+// 特定季度／分館的例外欄位設定：該季儲存格式尚未採用「當日行動/後續行動」兩欄結構化下拉，
+// 但 Kelvin 確認該季文字已可直接分類判讀，故改採固定欄位（0-based 欄位索引）讀取單一欄位文字。
+// 2025S3：西屯抓 N 欄（index 13，即「當日報名／購券」欄本身）；北屯抓 Q 欄（index 16，即「當日未報課／購券主因」欄，
+// 該分館此欄實際記錄了完整分類文字，而非僅填寫未報名原因）。
+var NCC_LEGACY_SEASON_COLS = {
+  "2025S3": { "西屯": 13, "北屯": 16 }
+};
+
+// 把一張季度工作表解析成純文字的行陣列；若沒有「當日行動」+「後續行動」兩欄（較舊格式）
+// 且該季/分館也沒有例外欄位設定，則回傳 null，不納入分析
+function nccParseSheet(ws, season, branch){
   if(!ws) return null;
   var rows = XLSX.utils.sheet_to_json(ws, {header:1, raw:false, defval:""});
   if(!rows.length) return null;
   var hidx = nccHeaderIndex(rows[0]);
-  var cAction = hidx.find("當日行動");
-  var cFollow = hidx.find("後續行動");
-  if(cAction<0 || cFollow<0) return null; // 較舊格式，沒有結構化下拉選單，跳過
+  var legacyCol = (NCC_LEGACY_SEASON_COLS[season] || {})[branch];
+  var legacyMode = (legacyCol != null);
+  var cAction = -1, cFollow = -1;
+  if(!legacyMode){
+    cAction = hidx.find("當日行動");
+    cFollow = hidx.find("後續行動");
+    if(cAction<0 || cFollow<0) return null; // 較舊格式，沒有結構化下拉選單，也沒有例外設定，跳過
+  }
   var cParent = hidx.find("家長姓名");
   var cSlot = hidx.find("課程時段");
   var cDate = hidx.find("首次體驗日期");
   var cPhone = hidx.find("聯絡電話");
   var cChild = hidx.findInclude("孩子名");
+  var cCourse = hidx.find("課程名稱");
   var out = [];
   for(var i=1;i<rows.length;i++){
     var r = rows[i]||[];
@@ -9354,19 +9370,28 @@ function nccParseSheet(ws){
     var parent = String(cParent>=0 ? (r[cParent]||"") : "").trim();
     var date = String(cDate>=0 ? (r[cDate]||"") : "").trim();
     if(!parent && !date) continue; // 空列
+    var dayAction, followAction;
+    if(legacyMode){
+      dayAction = String(r[legacyCol]||"").trim();
+      followAction = "";
+    } else {
+      dayAction = String(cAction>=0 ? (r[cAction]||"") : "").trim();
+      followAction = String(cFollow>=0 ? (r[cFollow]||"") : "").trim();
+    }
     out.push({
       date: date,
       parent: parent,
       phone: String(cPhone>=0 ? (r[cPhone]||"") : "").trim(),
       child: String(cChild>=0 ? (r[cChild]||"") : "").trim(),
-      dayAction: String(cAction>=0 ? (r[cAction]||"") : "").trim(),
-      followAction: String(cFollow>=0 ? (r[cFollow]||"") : "").trim()
+      course: String(cCourse>=0 ? (r[cCourse]||"") : "").trim(),
+      dayAction: dayAction,
+      followAction: followAction
     });
   }
   return out;
 }
 
-// 最終行動：後續行動優先，若空白則回落當日行動（尚未解決的最近來訪視用）
+// 最終行動：後續行動優先，若空白則回落當日行動（尚未解決的最近來訪視用／例外欄位季度也走這條回落路徑）
 function nccResolveAction(row){
   var a = (row && row.followAction || "").trim();
   if(!a) a = (row && row.dayAction || "").trim();
@@ -9379,7 +9404,7 @@ var NCC_EXCLUDE_KEYWORDS = ["原正式生","原套票生","親轉幼"];
 //  excluded — 原本已在籍學員（原正式生/原套票生/親轉幼），不算進分母
 //  formal   — 報正式課
 //  package  — 買套票（包含買套票+候補等複合詞）
-//  none     — 無行動（包含單獨「候補」，依 Kelvin 確認：候補先算無行動，另外用 waitlist 標記單狜追蹤）
+//  none     — 無行動（包含單獨「候補」，依 Kelvin 確認：候補先算無行動，另外用 waitlist 標記單獨追蹤）
 function nccClassifyRow(row){
   var action = nccResolveAction(row);
   if(!action) return { bucket:"none", waitlist:false, excluded:false, action:action };
@@ -9410,22 +9435,7 @@ function nccAggregateRows(rows){
     packageRate: total ? pkg/total*100 : null,
     actionRate: total ? (formal+pkg)/total*100 : null,
     waitlistCount: waitlistRows.length,
-    waitlistRows: waitlistRows
-  };
-}
-
-function nccCombineAgg(a, b){
-  var total=(a?a.total:0)+(b?b.total:0);
-  var formal=(a?a.formal:0)+(b?b.formal:0);
-  var pkg=(a?a.package:0)+(b?b.package:0);
-  var none=(a?a.none:0)+(b?b.none:0);
-  var waitlistRows=[].concat(a?a.waitlistRows:[], b?b.waitlistRows:[]);
-  return {
-    total: total, formal: formal, package: pkg, none: none,
-    formalRate: total ? formal/total*100 : null,
-    packageRate: total ? pkg/total*100 : null,
-    actionRate: total ? (formal+pkg)/total*100 : null,
-    waitlistCount: waitlistRows.length,
+    waitlistRate: total ? waitlistRows.length/total*100 : null,
     waitlistRows: waitlistRows
   };
 }
@@ -9439,13 +9449,23 @@ function nccPlanTrialsNeeded(opts){
   return Math.ceil(demand / fc);
 }
 
-var NCC_DATA = { branches:{}, seasons:[] };
+// 課程類型篩選（依「課程名稱」欄位做包含比對，key:"all" 代表合計不篩選）
+var NCC_COURSE_TYPES = [
+  { key:"all", label:"合計", match:null },
+  { key:"family", label:"親子", match:"親子" },
+  { key:"toddler", label:"幼兒", match:"幼兒" },
+  { key:"child", label:"兒童", match:"兒童" }
+];
+
+var NCC_RAW = { "西屯":{}, "北屯":{} };
+var NCC_SEASONS = [];
 var NCC_BRANCH = "合計";
+var NCC_COURSE = "all";
 var _nccChart = null;
 
 function nccLoadData(token){
   return nccResolveFiles(token).then(function(files){
-    var branches = { "西屯":{}, "北屯":{} };
+    var raw = { "西屯":{}, "北屯":{} };
     var seasonSet = {};
     var chain = Promise.resolve();
     ["西屯","北屯"].forEach(function(b){
@@ -9455,30 +9475,46 @@ function nccLoadData(token){
           (wb.SheetNames||[]).forEach(function(sn){
             var key = nccSeasonSortKey(sn);
             if(key===null) return;
-            var rows = nccParseSheet(wb.Sheets[sn]);
+            var rows = nccParseSheet(wb.Sheets[sn], sn, b);
             if(!rows) return;
-            branches[b][sn] = nccAggregateRows(rows);
+            raw[b][sn] = rows;
             seasonSet[sn] = true;
           });
         });
       });
     });
     return chain.then(function(){
-      var seasons = Object.keys(seasonSet).sort(function(x,y){ return nccSeasonSortKey(x)-nccSeasonSortKey(y); });
-      var combined = {};
-      seasons.forEach(function(sn){
-        combined[sn] = nccCombineAgg(branches["西屯"][sn], branches["北屯"][sn]);
-      });
-      branches["合計"] = combined;
-      NCC_DATA = { branches:branches, seasons:seasons };
-      return NCC_DATA;
+      NCC_RAW = raw;
+      NCC_SEASONS = Object.keys(seasonSet).sort(function(x,y){ return nccSeasonSortKey(x)-nccSeasonSortKey(y); });
+      return { raw:raw, seasons:NCC_SEASONS };
     });
   });
+}
+
+// 取出某分館、某季度的原始列資料；分館="合計" 時合併西屯+北屯
+function nccRowsFor(branch, season){
+  if(branch==="合計"){
+    return [].concat((NCC_RAW["西屯"]||{})[season]||[], (NCC_RAW["北屯"]||{})[season]||[]);
+  }
+  return (NCC_RAW[branch]||{})[season]||[];
+}
+
+function nccFilterCourse(rows, courseKey){
+  var def = null;
+  for(var i=0;i<NCC_COURSE_TYPES.length;i++){ if(NCC_COURSE_TYPES[i].key===courseKey){ def=NCC_COURSE_TYPES[i]; break; } }
+  if(!def || !def.match) return rows||[];
+  return (rows||[]).filter(function(r){ return (r.course||"").indexOf(def.match)>=0; });
+}
+
+// 依目前選擇的課程類型（NCC_COURSE）彙總某分館、某季度的轉換率統計
+function nccGetAgg(branch, season){
+  return nccAggregateRows(nccFilterCourse(nccRowsFor(branch, season), NCC_COURSE));
 }
 
 function nccFmtPct(v){ return (v==null) ? "—" : v.toFixed(1)+"%"; }
 
 function nccSeasonSetBranch(b){ NCC_BRANCH = b; nccSeasonRender(); }
+function nccSeasonSetCourse(c){ NCC_COURSE = c; nccSeasonRender(); }
 
 function nccSeasonRenderBranchTabs(){
   var el = document.getElementById("ncc-branch-tabs");
@@ -9486,6 +9522,14 @@ function nccSeasonRenderBranchTabs(){
   var branches = ["西屯","北屯","合計"];
   el.innerHTML = branches.map(function(b){
     return "<button class=\"btn "+(b===NCC_BRANCH?"bp":"bs")+" sm\" onclick=\"nccSeasonSetBranch('"+b+"')\">"+b+"</button>";
+  }).join("");
+}
+
+function nccSeasonRenderCourseTabs(){
+  var el = document.getElementById("ncc-course-tabs");
+  if(!el) return;
+  el.innerHTML = NCC_COURSE_TYPES.map(function(c){
+    return "<button class=\"btn "+(c.key===NCC_COURSE?"bp":"bs")+" sm\" onclick=\"nccSeasonSetCourse('"+c.key+"')\">"+c.label+"</button>";
   }).join("");
 }
 
@@ -9503,31 +9547,38 @@ function nccSeasonRenderCards(agg){
     "<div class='sc'><div class='sl'>體驗生總數</div><div class='sv'>"+agg.total+"</div></div>" +
     card("正式生轉換", agg.formal, agg.formalRate, "#3F8600") +
     card("套票生轉換", agg.package, agg.packageRate, "#3370C4") +
-    "<div class='sc'><div class='sl'>候補正式生中</div><div class='sv' style='color:#C05E00'>"+agg.waitlistCount+"</div></div>";
+    card("候補正式生中", agg.waitlistCount, agg.waitlistRate, "#C05E00");
 }
 
-function nccSeasonRenderWaitlist(agg){
-  var el = document.getElementById("ncc-waitlist-table");
+function nccSeasonRenderHistoryTable(){
+  var el = document.getElementById("ncc-history-table");
   if(!el) return;
-  if(!agg || !agg.waitlistRows || !agg.waitlistRows.length){
-    el.innerHTML = "<div style='color:var(--tx3);font-size:13px;padding:8px 0'>目前無候補正式生名單</div>";
+  var seasons = (NCC_SEASONS||[]).slice().sort(function(x,y){ return nccSeasonSortKey(y)-nccSeasonSortKey(x); });
+  if(!seasons.length){
+    el.innerHTML = "<div style='color:var(--tx3);font-size:13px;padding:8px 0'>尚無資料</div>";
     return;
   }
-  var body = agg.waitlistRows.map(function(r){
-    return "<tr><td>"+(r.date||"")+"</td><td>"+(r.parent||"")+"</td><td>"+(r.child||"")+"</td><td>"+(r.phone||"")+"</td><td>"+nccResolveAction(r)+"</td></tr>";
+  var body = seasons.map(function(s){
+    var agg = nccGetAgg(NCC_BRANCH, s);
+    if(!agg || !agg.total) return "";
+    return "<tr><td>"+s+"</td><td>"+agg.total+"</td><td>"+agg.formal+"</td><td>"+agg.package+"</td><td>"+agg.waitlistCount+"</td></tr>";
   }).join("");
-  el.innerHTML = "<div class='tw dash-tbl' style='overflow-x:auto'><table><thead><tr><th>體驗日期</th><th>家長</th><th>孩子</th><th>電話</th><th>狀態</th></tr></thead><tbody>"+body+"</tbody></table></div>";
+  if(!body){
+    el.innerHTML = "<div style='color:var(--tx3);font-size:13px;padding:8px 0'>尚無資料</div>";
+    return;
+  }
+  el.innerHTML = "<div class='tw dash-tbl' style='overflow-x:auto'><table><thead><tr><th>季度</th><th>體驗生數</th><th>正式生轉換</th><th>套票生轉換</th><th>候補</th></tr></thead><tbody>"+body+"</tbody></table></div>";
 }
 
 function nccSeasonRenderChart(){
   var canvas = document.getElementById("ncc-season-chart");
   if(!canvas || typeof Chart==="undefined") return;
-  var seasons = NCC_DATA.seasons||[];
-  var branchData = (NCC_DATA.branches||{})[NCC_BRANCH]||{};
+  var seasons = (NCC_SEASONS||[]).slice().sort(function(x,y){ return nccSeasonSortKey(x)-nccSeasonSortKey(y); });
   var datasets = [
-    { label:"正式生轉換率", data: seasons.map(function(s){ var a=branchData[s]; return a?a.formalRate:null; }), borderColor:"#3F8600", backgroundColor:"#3F8600", tension:.3, spanGaps:true, pointRadius:3 },
-    { label:"套票生轉換率", data: seasons.map(function(s){ var a=branchData[s]; return a?a.packageRate:null; }), borderColor:"#3370C4", backgroundColor:"#3370C4", tension:.3, spanGaps:true, pointRadius:3 },
-    { label:"行動轉換率(合計)", data: seasons.map(function(s){ var a=branchData[s]; return a?a.actionRate:null; }), borderColor:"#bfbfbf", backgroundColor:"#bfbfbf", borderWidth:3, tension:.3, spanGaps:true, pointRadius:3 }
+    { label:"正式生轉換率", data: seasons.map(function(s){ var a=nccGetAgg(NCC_BRANCH,s); return (a&&a.total)?a.formalRate:null; }), borderColor:"#3F8600", backgroundColor:"#3F8600", tension:.3, spanGaps:true, pointRadius:3 },
+    { label:"套票生轉換率", data: seasons.map(function(s){ var a=nccGetAgg(NCC_BRANCH,s); return (a&&a.total)?a.packageRate:null; }), borderColor:"#3370C4", backgroundColor:"#3370C4", tension:.3, spanGaps:true, pointRadius:3 },
+    { label:"候補率", data: seasons.map(function(s){ var a=nccGetAgg(NCC_BRANCH,s); return (a&&a.total)?a.waitlistRate:null; }), borderColor:"#C05E00", backgroundColor:"#C05E00", tension:.3, spanGaps:true, pointRadius:3 },
+    { label:"行動轉換率(合計)", data: seasons.map(function(s){ var a=nccGetAgg(NCC_BRANCH,s); return (a&&a.total)?a.actionRate:null; }), borderColor:"#bfbfbf", backgroundColor:"#bfbfbf", borderWidth:3, tension:.3, spanGaps:true, pointRadius:3 }
   ];
   if(_nccChart){ _nccChart.destroy(); _nccChart=null; }
   _nccChart = new Chart(canvas, {
@@ -9578,14 +9629,14 @@ function nccPlanSyncDefaults(agg){
 
 function nccSeasonRender(){
   nccSeasonRenderBranchTabs();
-  var seasons = NCC_DATA.seasons||[];
+  nccSeasonRenderCourseTabs();
+  var seasons = (NCC_SEASONS||[]).slice().sort(function(x,y){ return nccSeasonSortKey(x)-nccSeasonSortKey(y); });
   var latestKey = seasons.length ? seasons[seasons.length-1] : null;
-  var branchData = (NCC_DATA.branches||{})[NCC_BRANCH]||{};
-  var agg = latestKey ? branchData[latestKey] : null;
+  var agg = latestKey ? nccGetAgg(NCC_BRANCH, latestKey) : null;
   var labelEl = document.getElementById("ncc-latest-season-label");
   if(labelEl) labelEl.textContent = latestKey ? ("最新季度："+latestKey) : "尚無結構化資料的季度";
   nccSeasonRenderCards(agg);
-  nccSeasonRenderWaitlist(agg);
+  nccSeasonRenderHistoryTable();
   nccSeasonRenderChart();
   nccPlanSyncDefaults(agg);
 }
