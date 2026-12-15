@@ -546,8 +546,10 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
   <div class="u-area"><div class="av">李M</div><span>李門市</span><span id="u-role-label" style="color:var(--tx3);font-size:11px">門市老師</span></div>
 </div>
 <div class="sidebar">
+  <div class="nl">總覽</div>
+  <div class="ni active" id="ni-dashboard" onclick="G('dashboard')"><svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M3 13V7M8 13V3M13 13V9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ni-label">儀表板</span></div>
   <div class="nl">學員管理</div>
-  <div class="ni active" id="ni-students" onclick="G('students')"><svg width="16" height="16" fill="none" viewBox="0 0 16 16"><circle cx="6" cy="5" r="2.5" stroke="currentColor" stroke-width="1.3"/><path d="M1 13c0-2.5 2-4 5-4s5 1.5 5 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="12" cy="5" r="2" stroke="currentColor" stroke-width="1.3"/><path d="M15 13c0-2-1.5-3-3.5-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span class="ni-label">所有學員</span></div>
+  <div class="ni" id="ni-students" onclick="G('students')"><svg width="16" height="16" fill="none" viewBox="0 0 16 16"><circle cx="6" cy="5" r="2.5" stroke="currentColor" stroke-width="1.3"/><path d="M1 13c0-2.5 2-4 5-4s5 1.5 5 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="12" cy="5" r="2" stroke="currentColor" stroke-width="1.3"/><path d="M15 13c0-2-1.5-3-3.5-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span class="ni-label">所有學員</span></div>
   <div class="ni" id="ni-formal" onclick="G('formal')" style="padding-left:28px;font-size:12px">
     <svg width="14" height="14" fill="none" viewBox="0 0 16 16"><circle cx="8" cy="5" r="2.5" stroke="currentColor" stroke-width="1.3"/><path d="M3 14c0-2.76 2.24-5 5-5s5 2.24 5 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
     <span class="ni-label">正式生</span>
@@ -566,7 +568,6 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
   <div class="ni" id="ni-register" onclick="G('register')"><svg width="16" height="16" fill="none" viewBox="0 0 16 16"><rect x="2" y="1.5" width="12" height="13" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M5 5.5h6M5 8h6M5 10.5h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span class="ni-label">報名紀錄</span><span class="nb">3</span></div>
   <div class="nl">分析</div>
   <div class="ni" id="ni-mkt" onclick="G('mkt')"><svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M2 12L5 8L8 10L11 5L14 7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ni-label">行銷分析</span></div>
-  <div class="ni" id="ni-dashboard" onclick="G('dashboard')"><svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M3 13V7M8 13V3M13 13V9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ni-label">儀表板</span></div>
   <div class="nl">系統</div>
   <div class="ni" id="ni-sysconfig" onclick="G('sysconfig')" style="display:none"><svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M2 5h7M12 5h2M2 11h2M7 11h7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="9.5" cy="5" r="1.6" stroke="currentColor" stroke-width="1.3"/><circle cx="4.5" cy="11" r="1.6" stroke="currentColor" stroke-width="1.3"/></svg><span class="ni-label">系統設定</span></div>
   <div class="sidebar-toggle" onclick="toggleSidebar()" data-tip="收合側欄">
@@ -1021,11 +1022,11 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
         </div>
         <div id="bf-ticket-season-empty" style="display:none;color:#bfbfbf;font-size:13px;padding:16px 0"></div>
         <div id="bf-ticket-season-body">
-          <div style="display:flex;gap:6px;margin:10px 0 16px">
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:10px 0 16px">
             <button class="btn bp sm" id="bf-ticket-season-gran-week" onclick="bfTicketSeasonSetGranularity('week')">週分析</button>
             <button class="btn bs sm" id="bf-ticket-season-gran-month" onclick="bfTicketSeasonSetGranularity('month')">月分析</button>
+            <div style="display:flex;gap:6px;margin-left:auto" id="bf-ticket-season-branch-tabs"></div>
           </div>
-          <div style="display:flex;gap:6px;margin-bottom:16px" id="bf-ticket-season-branch-tabs"></div>
           <div style="margin-bottom:4px">
             <div style="font-size:13px;font-weight:600;margin-bottom:6px">票券張數－課程券／單次券</div>
             <div style="position:relative;height:320px"><canvas id="bf-ticket-season-large-chart"></canvas></div>
@@ -1054,34 +1055,36 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
         </div>
         <div id="bf-trialrate-season-empty" style="display:none;color:#bfbfbf;font-size:13px;padding:16px 0"></div>
         <div id="bf-trialrate-season-body">
-          <div style="display:flex;gap:6px;margin:10px 0 16px">
-            <button class="btn bp sm" id="bf-trialrate-season-gran-week" onclick="bfTrialSeasonSetGranularity('week')">週分析</button>
-            <button class="btn bs sm" id="bf-trialrate-season-gran-month" onclick="bfTrialSeasonSetGranularity('month')">月分析</button>
-          </div>
-          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin:0 0 16px" id="bf-trialrate-season-weekday-wrap">
-            <div style="display:flex;align-items:center;gap:6px">
-              <span style="font-size:12px;color:var(--tx3)">只看週幾：</span>
-              <select id="bf-trialrate-season-weekday" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfTrialSeasonSetWeekday(this.value)">
-                <option value="">不限（全週合計）</option>
-                <option value="2">週二</option>
-                <option value="3">週三</option>
-                <option value="4">週四</option>
-                <option value="5">週五</option>
-                <option value="6">週六</option>
-                <option value="0">週日</option>
-              </select>
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin:10px 0 16px">
+            <div style="display:flex;gap:6px">
+              <button class="btn bp sm" id="bf-trialrate-season-gran-week" onclick="bfTrialSeasonSetGranularity('week')">週分析</button>
+              <button class="btn bs sm" id="bf-trialrate-season-gran-month" onclick="bfTrialSeasonSetGranularity('month')">月分析</button>
             </div>
-            <div style="display:flex;align-items:center;gap:6px">
-              <span style="font-size:12px;color:var(--tx3)">時段：</span>
-              <select id="bf-trialrate-season-timeslot" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfTrialSeasonSetTimeslot(this.value)">
-                <option value="">不限</option>
-                <option value="am">上午(09-12)</option>
-                <option value="pm">下午(13-17)</option>
-                <option value="ev">晚上(18-20)</option>
-              </select>
+            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px" id="bf-trialrate-season-weekday-wrap">
+              <div style="display:flex;align-items:center;gap:6px">
+                <span style="font-size:12px;color:var(--tx3)">只看週幾：</span>
+                <select id="bf-trialrate-season-weekday" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfTrialSeasonSetWeekday(this.value)">
+                  <option value="">不限（全週合計）</option>
+                  <option value="2">週二</option>
+                  <option value="3">週三</option>
+                  <option value="4">週四</option>
+                  <option value="5">週五</option>
+                  <option value="6">週六</option>
+                  <option value="0">週日</option>
+                </select>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <span style="font-size:12px;color:var(--tx3)">時段：</span>
+                <select id="bf-trialrate-season-timeslot" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfTrialSeasonSetTimeslot(this.value)">
+                  <option value="">不限</option>
+                  <option value="am">上午(09-12)</option>
+                  <option value="pm">下午(13-17)</option>
+                  <option value="ev">晚上(18-20)</option>
+                </select>
+              </div>
             </div>
+            <div style="display:flex;gap:6px;margin-left:auto" id="bf-trialrate-season-branch-tabs"></div>
           </div>
-          <div style="display:flex;gap:6px;margin-bottom:16px" id="bf-trialrate-season-branch-tabs"></div>
           <div style="position:relative;height:320px"><canvas id="bf-trialrate-season-chart"></canvas></div>
         </div>
       </div>
@@ -1103,34 +1106,36 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
         </div>
         <div id="bf-studentrate-season-empty" style="display:none;color:#bfbfbf;font-size:13px;padding:16px 0"></div>
         <div id="bf-studentrate-season-body">
-          <div style="display:flex;gap:6px;margin:10px 0 16px">
-            <button class="btn bp sm" id="bf-studentrate-season-gran-week" onclick="bfStudentSeasonSetGranularity('week')">週分析</button>
-            <button class="btn bs sm" id="bf-studentrate-season-gran-month" onclick="bfStudentSeasonSetGranularity('month')">月分析</button>
-          </div>
-          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin:0 0 16px" id="bf-studentrate-season-weekday-wrap">
-            <div style="display:flex;align-items:center;gap:6px">
-              <span style="font-size:12px;color:var(--tx3)">只看週幾：</span>
-              <select id="bf-studentrate-season-weekday" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfStudentSeasonSetWeekday(this.value)">
-                <option value="">不限（全週合計）</option>
-                <option value="2">週二</option>
-                <option value="3">週三</option>
-                <option value="4">週四</option>
-                <option value="5">週五</option>
-                <option value="6">週六</option>
-                <option value="0">週日</option>
-              </select>
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin:10px 0 16px">
+            <div style="display:flex;gap:6px">
+              <button class="btn bp sm" id="bf-studentrate-season-gran-week" onclick="bfStudentSeasonSetGranularity('week')">週分析</button>
+              <button class="btn bs sm" id="bf-studentrate-season-gran-month" onclick="bfStudentSeasonSetGranularity('month')">月分析</button>
             </div>
-            <div style="display:flex;align-items:center;gap:6px">
-              <span style="font-size:12px;color:var(--tx3)">時段：</span>
-              <select id="bf-studentrate-season-timeslot" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfStudentSeasonSetTimeslot(this.value)">
-                <option value="">不限</option>
-                <option value="am">上午(09-12)</option>
-                <option value="pm">下午(13-17)</option>
-                <option value="ev">晚上(18-20)</option>
-              </select>
+            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px" id="bf-studentrate-season-weekday-wrap">
+              <div style="display:flex;align-items:center;gap:6px">
+                <span style="font-size:12px;color:var(--tx3)">只看週幾：</span>
+                <select id="bf-studentrate-season-weekday" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfStudentSeasonSetWeekday(this.value)">
+                  <option value="">不限（全週合計）</option>
+                  <option value="2">週二</option>
+                  <option value="3">週三</option>
+                  <option value="4">週四</option>
+                  <option value="5">週五</option>
+                  <option value="6">週六</option>
+                  <option value="0">週日</option>
+                </select>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <span style="font-size:12px;color:var(--tx3)">時段：</span>
+                <select id="bf-studentrate-season-timeslot" class="fse" style="width:140px;height:28px;font-size:12px" onchange="bfStudentSeasonSetTimeslot(this.value)">
+                  <option value="">不限</option>
+                  <option value="am">上午(09-12)</option>
+                  <option value="pm">下午(13-17)</option>
+                  <option value="ev">晚上(18-20)</option>
+                </select>
+              </div>
             </div>
+            <div style="display:flex;gap:6px;margin-left:auto" id="bf-studentrate-season-branch-tabs"></div>
           </div>
-          <div style="display:flex;gap:6px;margin-bottom:16px" id="bf-studentrate-season-branch-tabs"></div>
           <div style="position:relative;height:320px"><canvas id="bf-studentrate-season-chart"></canvas></div>
         </div>
       </div>
@@ -1165,14 +1170,18 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
         <span>資料來源為西屯／北屯 NCC 體驗生追蹤表（SharePoint），分母為該季體驗生總數（已排除原正式生／原套票生／親轉幼）。目前僅 2026S1 起的季度有結構化欄位可自動分析，較早季度格式不同暂未納入。</span>
       </div>
       <div id="ncc-err" style="color:var(--rd);font-size:13px;margin-bottom:8px"></div>
-      <div style="display:flex;gap:6px;margin-bottom:8px" id="ncc-branch-tabs"></div>
-      <div style="display:flex;gap:6px;margin-bottom:16px" id="ncc-course-tabs"></div>
+      <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:16px">
+        <div style="display:flex;gap:6px" id="ncc-branch-tabs"></div>
+        <div style="display:flex;gap:6px;margin-left:auto" id="ncc-course-tabs"></div>
+      </div>
       <div style="font-size:12px;color:var(--tx3);margin-bottom:8px" id="ncc-latest-season-label"></div>
       <div class="dash-cardrow" id="ncc-stat-cards" style="margin-bottom:16px"></div>
       <div style="font-size:13px;font-weight:600;margin-bottom:6px">每季轉換率趨勢</div>
       <div style="position:relative;height:320px;margin-bottom:20px"><canvas id="ncc-season-chart"></canvas></div>
-      <div style="font-size:13px;font-weight:600;margin-bottom:6px">歷史季度數字</div>
-      <div id="ncc-history-table" style="margin-bottom:20px"></div>
+      <details style="margin-bottom:20px">
+        <summary style="cursor:pointer;font-size:13px;font-weight:600;margin-bottom:6px">歷史季度數字（點開展開）</summary>
+        <div id="ncc-history-table" style="margin-top:10px"></div>
+      </details>
       <div style="padding-top:16px;border-top:1px solid var(--bd)">
         <div style="font-size:14px;font-weight:600;margin-bottom:10px">規劃計算機：下季需要招募多少體驗生？</div>
         <div class="fgrid">
@@ -1317,7 +1326,7 @@ function applyRoleUI(role, email, name){
       uArea.appendChild(btn);
     }
     document.querySelectorAll(".ni").forEach(function(n){ n.style.display=""; });
-    G("students");
+    G("dashboard");
   } else {
     document.querySelectorAll(".ni").forEach(function(n){
       if((n.getAttribute("onclick")||"").indexOf("renewal") < 0) n.style.display="none";
@@ -7442,7 +7451,7 @@ function bookfastRateMergedTable(periodLabel, rangeLabel, sessions, uid){
     return "<tr style='font-weight:700'><td colspan='6' style='padding-top:10px'>課程</td></tr>"+courseRowsHtml+
       "<tr style='font-weight:700'><td colspan='6' style='padding-top:10px'>非課程</td></tr>"+noncourseRowsHtml;
   }
-  var branches = ["西屯","北屯","合計"];
+  var branches = ["合計","西屯","北屯"];
   var tabsHtml = branches.map(function(b, i){
     return "<button class=\"btn "+(i===0?"bp":"bs")+" sm bf-rate-tab-"+uid+"\" data-branch=\""+b+"\" onclick=\"bookfastRateTabSwitch('"+uid+"','"+b+"')\">"+b+"</button>";
   }).join("");
@@ -7621,7 +7630,7 @@ function bfSeasonClassTypeStats(sessions, classType, branch){
 function bfSeasonRenderBranchTabs(which, activeBranch){
   var el = document.getElementById("bf-season-"+which+"-branch-tabs");
   if(!el) return;
-  var branches = ["西屯","北屯","合計"];
+  var branches = ["合計","西屯","北屯"];
   el.innerHTML = branches.map(function(b){
     return "<button class=\"btn "+(b===activeBranch?"bp":"bs")+" sm\" onclick=\"bfSeasonSetBranch('"+which+"','"+b+"')\">"+b+"</button>";
   }).join("");
@@ -8315,7 +8324,7 @@ function bfTicketSeasonKeyCount(sessions, key, branch){
 function bfTicketSeasonRenderBranchTabs(activeBranch){
   var el = document.getElementById("bf-ticket-season-branch-tabs");
   if(!el) return;
-  var branches = ["西屯","北屯","合計"];
+  var branches = ["合計","西屯","北屯"];
   el.innerHTML = branches.map(function(b){
     return "<button class=\"btn "+(b===activeBranch?"bp":"bs")+" sm\" onclick=\"bfTicketSeasonSetBranch('"+b+"')\">"+b+"</button>";
   }).join("");
@@ -8533,7 +8542,7 @@ function dashCaptureFormalSnapshot(capacityResults){
 function bfFormalSeasonRenderBranchTabs(activeBranch){
   var el = document.getElementById("bf-formal-season-branch-tabs");
   if(!el) return;
-  var branches = ["西屯","北屯","合計"];
+  var branches = ["合計","西屯","北屯"];
   el.innerHTML = branches.map(function(b){
     return "<button class=\"btn "+(b===activeBranch?"bp":"bs")+" sm\" onclick=\"bfFormalSeasonSetBranch('"+b+"')\">"+b+"</button>";
   }).join("");
@@ -8734,7 +8743,7 @@ function bookfastTrialRateMergedTable(periodLabel, rangeLabel, sessions, uid){
     rowsHtml += bookfastTrialRateRowHtml("合計", totalS, totalTicketSum, true);
     return rowsHtml;
   }
-  var branches = ["西屯","北屯","合計"];
+  var branches = ["合計","西屯","北屯"];
   var tabsHtml = branches.map(function(b, i){
     return "<button class=\"btn "+(i===0?"bp":"bs")+" sm bf-trialrate-tab-"+uid+"\" data-branch=\""+b+"\" onclick=\"bookfastTrialRateTabSwitch('"+uid+"','"+b+"')\">"+b+"</button>";
   }).join("");
@@ -8817,7 +8826,7 @@ function bookfastStudentRateMergedTable(periodLabel, rangeLabel, sessions, uid){
     rowsHtml += bookfastStudentRateRowHtml("合計", totalS, totalStudentSum, true);
     return rowsHtml;
   }
-  var branches = ["西屯","北屯","合計"];
+  var branches = ["合計","西屯","北屯"];
   var tabsHtml = branches.map(function(b, i){
     return "<button class=\"btn "+(i===0?"bp":"bs")+" sm bf-studentrate-tab-"+uid+"\" data-branch=\""+b+"\" onclick=\"bookfastStudentRateTabSwitch('"+uid+"','"+b+"')\">"+b+"</button>";
   }).join("");
@@ -8939,7 +8948,7 @@ function bfTrialSeasonSessions(){
 function bfTrialSeasonRenderBranchTabs(activeBranch){
   var el = document.getElementById("bf-trialrate-season-branch-tabs");
   if(!el) return;
-  var branches = ["西屯","北屯","合計"];
+  var branches = ["合計","西屯","北屯"];
   el.innerHTML = branches.map(function(b){
     return "<button class=\"btn "+(b===activeBranch?"bp":"bs")+" sm\" onclick=\"bfTrialSeasonSetBranch('"+b+"')\">"+b+"</button>";
   }).join("");
@@ -9102,7 +9111,7 @@ function bfStudentSeasonBucketSessions(seasonSessions, b){
 function bfStudentSeasonRenderBranchTabs(activeBranch){
   var el = document.getElementById("bf-studentrate-season-branch-tabs");
   if(!el) return;
-  var branches = ["西屯","北屯","合計"];
+  var branches = ["合計","西屯","北屯"];
   el.innerHTML = branches.map(function(b){
     return "<button class=\"btn "+(b===activeBranch?"bp":"bs")+" sm\" onclick=\"bfStudentSeasonSetBranch('"+b+"')\">"+b+"</button>";
   }).join("");
@@ -9519,7 +9528,7 @@ function nccSeasonSetCourse(c){ NCC_COURSE = c; nccSeasonRender(); }
 function nccSeasonRenderBranchTabs(){
   var el = document.getElementById("ncc-branch-tabs");
   if(!el) return;
-  var branches = ["西屯","北屯","合計"];
+  var branches = ["合計","西屯","北屯"];
   el.innerHTML = branches.map(function(b){
     return "<button class=\"btn "+(b===NCC_BRANCH?"bp":"bs")+" sm\" onclick=\"nccSeasonSetBranch('"+b+"')\">"+b+"</button>";
   }).join("");
@@ -9558,10 +9567,11 @@ function nccSeasonRenderHistoryTable(){
     el.innerHTML = "<div style='color:var(--tx3);font-size:13px;padding:8px 0'>尚無資料</div>";
     return;
   }
+  function cell(n, rate){ return n+"（"+nccFmtPct(rate)+"）"; }
   var body = seasons.map(function(s){
     var agg = nccGetAgg(NCC_BRANCH, s);
     if(!agg || !agg.total) return "";
-    return "<tr><td>"+s+"</td><td>"+agg.total+"</td><td>"+agg.formal+"</td><td>"+agg.package+"</td><td>"+agg.waitlistCount+"</td></tr>";
+    return "<tr><td>"+s+"</td><td>"+agg.total+"</td><td>"+cell(agg.formal,agg.formalRate)+"</td><td>"+cell(agg.package,agg.packageRate)+"</td><td>"+cell(agg.waitlistCount,agg.waitlistRate)+"</td></tr>";
   }).join("");
   if(!body){
     el.innerHTML = "<div style='color:var(--tx3);font-size:13px;padding:8px 0'>尚無資料</div>";
@@ -9588,8 +9598,16 @@ function nccSeasonRenderChart(){
       responsive:true, maintainAspectRatio:false,
       scales:{ y:{ beginAtZero:true, ticks:{ callback:function(v){ return v+"%"; } } } },
       interaction:{ mode:"index", intersect:false },
-      plugins:{ tooltip: bfIndexTooltip(function(v){ return v==null?"—":v.toFixed(1)+"%"; }) }
-    }
+      plugins:{
+        tooltip: bfIndexTooltip(function(v){ return v==null?"—":v.toFixed(1)+"%"; }),
+        datalabels:{
+          anchor:"end", align:function(ctx){ return bfLineLabelAlign(ctx, 20); }, offset:4, font:{ size:10 },
+          color:function(c){ return c.dataset.borderColor; },
+          formatter:function(v){ return v==null ? "" : v.toFixed(1)+"%"; }
+        }
+      }
+    },
+    plugins: (typeof ChartDataLabels!=="undefined") ? [ChartDataLabels] : []
   });
 }
 
