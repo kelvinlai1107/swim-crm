@@ -1034,9 +1034,8 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       <div id="dash-trial-analysis-panel-student">
       <div class="al al-tl" style="margin-bottom:12px">
         <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>跟 BY票券 同一份體驗班開課名額，但改依學員類型分類：「正式生」＝課程券＋補課券、「體驗套票生」＝體驗券＋單次券、「其他」＝其他券。固定顯示上週（週一～週日），月檢視可用下方按鈕切換任一歷史月份（含本月）。</span>
+        <span>跟 BY票券 同一份體驗班開課名額，但改依學員類型分類：「正式生」＝課程券＋補課券、「體驗套票生」＝體驗券＋單次券、「其他」＝其他券。下方表格預設顯示整季分析目前所在的最新一週/月，點選折線圖上任一週/月的資料點即可切換查看該週/月的明細。</span>
       </div>
-      <div id="bf-studentrate-table" style="margin-top:14px"></div>
       <div id="bf-studentrate-season-section" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--bd)">
         <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:2px">
           <div style="font-size:14px;font-weight:600">整季分析</div>
@@ -1080,13 +1079,13 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
           <div style="position:relative;height:320px"><canvas id="bf-studentrate-season-chart"></canvas></div>
         </div>
       </div>
+      <div id="bf-studentrate-table" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--bd)"></div>
       </div>
       <div id="dash-trial-analysis-panel-ticket" style="display:none">
       <div class="al al-tl" style="margin-bottom:12px">
         <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8l2 2 3-3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>分母為體驗班（親子／幼兒／兒童）開課名額，分子為各票券種類（體驗券／課程券／單次券／補課券／其他券）使用張數，呈現體驗班名額被各類票券使用的比例。固定顯示上週（週一～週日），月檢視可用下方按鈕切換任一歷史月份（含本月）。</span>
+        <span>分母為體驗班（親子／幼兒／兒童）開課名額，分子為各票券種類（體驗券／課程券／單次券／補課券／其他券）使用張數，呈現體驗班名額被各類票券使用的比例。下方表格預設顯示整季分析目前所在的最新一週/月，點選折線圖上任一週/月的資料點即可切換查看該週/月的明細。</span>
       </div>
-      <div id="bf-trialrate-table" style="margin-top:14px"></div>
       <div id="bf-trialrate-season-section" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--bd)">
         <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:2px">
           <div style="font-size:14px;font-weight:600">整季分析</div>
@@ -1130,6 +1129,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
           <div style="position:relative;height:320px"><canvas id="bf-trialrate-season-chart"></canvas></div>
         </div>
       </div>
+      <div id="bf-trialrate-table" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--bd)"></div>
       </div>
       <div id="dash-trial-analysis-panel-ncc" style="display:none">
       <div class="al al-tl" style="margin-bottom:12px">
@@ -1138,10 +1138,6 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       </div>
       <div id="ncc-err" style="color:var(--rd);font-size:13px;margin-bottom:8px"></div>
       <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:16px">
-        <div style="display:flex;gap:6px" id="ncc-branch-tabs"></div>
-        <span style="color:var(--tx3)">|</span>
-        <div style="display:flex;gap:6px" id="ncc-course-tabs"></div>
-        <span style="color:var(--tx3)">|</span>
         <div style="display:flex;gap:6px" id="ncc-gran-tabs"></div>
         <span style="color:var(--tx3)">|</span>
         <select id="ncc-weekday" class="fse" style="width:120px;height:28px;font-size:12px" onchange="nccSetWeekday(this.value)">
@@ -1159,9 +1155,12 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
           <option value="pm">下午(13-17)</option>
           <option value="ev">晚上(18-20)</option>
         </select>
+        <span style="color:var(--tx3)">|</span>
+        <div style="display:flex;gap:6px" id="ncc-branch-tabs"></div>
+        <span style="color:var(--tx3)">|</span>
+        <div style="display:flex;gap:6px" id="ncc-course-tabs"></div>
       </div>
       <div style="font-size:12px;color:var(--tx3);margin-bottom:8px" id="ncc-latest-season-label"></div>
-      <div class="dash-cardrow" id="ncc-stat-cards" style="margin-bottom:16px"></div>
       <div style="font-size:13px;font-weight:600;margin-bottom:6px" id="ncc-chart-title">每季轉換率趨勢</div>
       <div style="position:relative;height:320px;margin-bottom:20px"><canvas id="ncc-season-chart"></canvas></div>
       <details style="margin-bottom:20px">
@@ -7659,6 +7658,15 @@ function bfAdditiveLegendClick(e, legendItem, legend){
   ci.update();
 }
 
+// 共用：折線圖點擊事件 -> 判斷點擊到哪一個時間點（週或月的 bucket 索引）。
+// 優先使用 Chart.js 傳入的 activeElements；若為空則退回用 chart.getElementsAtEventForMode
+// 搭配跟 tooltip 一樣的 index 模式手動判斷一次。
+function bfResolveClickedBucketIndex(evt, elements, chart){
+  var els = (elements && elements.length) ? elements : chart.getElementsAtEventForMode(evt, "index", { intersect:false }, false);
+  if(!els || !els.length) return null;
+  return els[0].index;
+}
+
 function bfSeasonClassTypeStats(sessions, classType, branch){
   var booked=0, capacity=0, count=0;
   sessions.forEach(function(r){
@@ -8878,27 +8886,6 @@ function bookfastTrialRateMergedTable(periodLabel, rangeLabel, sessions, uid){
     "<div style='display:flex;gap:6px;margin-bottom:8px'>"+tabsHtml+"</div>"+panelsHtml;
 }
 
-function bookfastRenderTrialRateSection(stored){
-  var allSessions = Object.keys(stored.sessions||{}).map(function(k){ return stored.sessions[k]; });
-  var lastWeek = bookfastLastWeekRange();
-  var weekStartStr = bookfastDateToStr(lastWeek.start), weekEndStr = bookfastDateToStr(lastWeek.end);
-  function inRange(r, s, e){ return r.date && r.date>=s && r.date<=e; }
-  var weekSessions = allSessions.filter(function(r){ return inRange(r, weekStartStr, weekEndStr); });
-
-  var curMk = bfMonthKeyNow();
-  var monthsDesc = bfAllMonthKeysDesc(allSessions);
-  var tableEl = document.getElementById("bf-trialrate-table");
-  if(tableEl){
-    tableEl.innerHTML =
-      bookfastTrialRateMergedTable("上週", weekStartStr+" ～ "+weekEndStr, weekSessions, "trweek") +
-      bfMonthSwitcherHtml("trialrate", monthsDesc, curMk, function(mk){
-        var ms = allSessions.filter(function(r){ return r.date && r.date.slice(0,7)===mk; });
-        return bookfastTrialRateMergedTable(mk===curMk?"本月":mk, bfMonthRangeLabel(mk), ms, "trmk_"+mk.replace("-","_"));
-      });
-  }
-  if(typeof bfTrialSeasonRender === "function") bfTrialSeasonRender();
-}
-
 function bookfastStudentRateRowHtml(label, s, studentSum, bold){
   var totalCount = bookfastStudentTypeTotal(studentSum);
   return "<tr"+(bold?" style='font-weight:700;background:var(--sf2)'":"")+"><td>"+label+"</td>"+
@@ -8961,27 +8948,6 @@ function bookfastStudentRateMergedTable(periodLabel, rangeLabel, sessions, uid){
     "<div style='display:flex;gap:6px;margin-bottom:8px'>"+tabsHtml+"</div>"+panelsHtml;
 }
 
-function bookfastRenderStudentRateSection(stored){
-  var allSessions = Object.keys(stored.sessions||{}).map(function(k){ return stored.sessions[k]; });
-  var lastWeek = bookfastLastWeekRange();
-  var weekStartStr = bookfastDateToStr(lastWeek.start), weekEndStr = bookfastDateToStr(lastWeek.end);
-  function inRange(r, s, e){ return r.date && r.date>=s && r.date<=e; }
-  var weekSessions = allSessions.filter(function(r){ return inRange(r, weekStartStr, weekEndStr); });
-
-  var curMk = bfMonthKeyNow();
-  var monthsDesc = bfAllMonthKeysDesc(allSessions);
-  var tableEl = document.getElementById("bf-studentrate-table");
-  if(tableEl){
-    tableEl.innerHTML =
-      bookfastStudentRateMergedTable("上週", weekStartStr+" ～ "+weekEndStr, weekSessions, "strweek") +
-      bfMonthSwitcherHtml("studentrate", monthsDesc, curMk, function(mk){
-        var ms = allSessions.filter(function(r){ return r.date && r.date.slice(0,7)===mk; });
-        return bookfastStudentRateMergedTable(mk===curMk?"本月":mk, bfMonthRangeLabel(mk), ms, "strmk_"+mk.replace("-","_"));
-      });
-  }
-  if(typeof bfStudentSeasonRender === "function") bfStudentSeasonRender();
-}
-
 // ── 體驗班約課率分析：週分析／時段分析共用篩選邏輯（BY票券／BY學員共用）──
 var BF_WEEKDAY_LABELS = { "0":"週日", "2":"週二", "3":"週三", "4":"週四", "5":"週五", "6":"週六" };
 var BF_TIMESLOT_DEFS = [
@@ -9036,6 +9002,9 @@ var BF_TRIAL_SEASON_GRAN = "week";
 var BF_TRIAL_SEASON_BRANCH = "合計";
 var BF_TRIAL_SEASON_WEEKDAY = ""; // ""=不限（全週合計），否則是 Date.getDay() 的數字字串："0"=週日,"2"=週二...
 var BF_TRIAL_SEASON_TIMESLOT = ""; // ""=不限，否則 "am"/"pm"/"ev"
+var BF_TRIAL_SEASON_SELECTED_IDX = null; // 下方「上週/上月」表格目前對應整季折線圖的哪一個時間點（週或月的 bucket 索引），null=預設最新一筆
+var BF_TRIAL_SEASON_LAST_SESSIONS = null; // 供圖表點擊事件重新渲染表格用，記住最近一次渲染圖表時的 seasonSessions/buckets
+var BF_TRIAL_SEASON_LAST_BUCKETS = null;
 var _bfTrialSeasonChart = null;
 var BF_TRIAL_SEASON_SERIES = [
   { key:"trial",  label:"體驗券", color:"#3370C4" },
@@ -9079,6 +9048,9 @@ function bfTrialSeasonBucketSessions(seasonSessions, b){
 }
 
 function bfTrialSeasonRenderChart(seasonSessions, buckets){
+  BF_TRIAL_SEASON_LAST_SESSIONS = seasonSessions;
+  BF_TRIAL_SEASON_LAST_BUCKETS = buckets;
+  bfTrialSeasonRenderTable(seasonSessions, buckets);
   var canvas = document.getElementById("bf-trialrate-season-chart");
   if(!canvas || typeof Chart === "undefined") return;
   var branch = BF_TRIAL_SEASON_BRANCH;
@@ -9131,6 +9103,7 @@ function bfTrialSeasonRenderChart(seasonSessions, buckets){
     options:{
       responsive:true, maintainAspectRatio:false,
       interaction:{ mode:"index", intersect:false },
+      onClick: bfTrialSeasonChartClick,
       scales:{ y:{ ticks:{ callback:function(v){ return v+"%"; } } } },
       plugins:{
         legend:{ position:"bottom", onClick:bfAdditiveLegendClick },
@@ -9150,6 +9123,31 @@ function bfTrialSeasonRenderChart(seasonSessions, buckets){
     },
     plugins: (typeof ChartDataLabels!=="undefined") ? [ChartDataLabels] : []
   });
+}
+
+// 折線圖點擊 -> 切換下方「上週/上月」表格對應的時間點（點擊哪一個週/月的資料點，表格就顯示那一筆）。
+function bfTrialSeasonChartClick(evt, elements, chart){
+  var idx = bfResolveClickedBucketIndex(evt, elements, chart);
+  if(idx==null) return;
+  BF_TRIAL_SEASON_SELECTED_IDX = idx;
+  if(BF_TRIAL_SEASON_LAST_BUCKETS) bfTrialSeasonRenderTable(BF_TRIAL_SEASON_LAST_SESSIONS, BF_TRIAL_SEASON_LAST_BUCKETS);
+}
+
+// 原本固定顯示「上週」的表格，現在改成跟整季折線圖共用同一張：週分析時預設顯示最新一週，
+// 月分析時預設顯示最新一個月；點擊折線圖上的資料點可切換成該週/該月的數據（沿用跟圖表完全
+// 相同的館別無關、僅依日期範圍＋周幾/時段篩選的 bfTrialSeasonBucketSessions，數字才會跟圖表對得起來）。
+function bfTrialSeasonRenderTable(seasonSessions, buckets){
+  var tableEl = document.getElementById("bf-trialrate-table");
+  if(!tableEl) return;
+  if(!buckets || !buckets.length){ tableEl.innerHTML = ""; return; }
+  var idx = BF_TRIAL_SEASON_SELECTED_IDX;
+  if(idx==null || idx<0 || idx>=buckets.length) idx = buckets.length-1;
+  BF_TRIAL_SEASON_SELECTED_IDX = idx;
+  var bucket = buckets[idx];
+  var bs = bfTrialSeasonBucketSessions(seasonSessions, bucket);
+  var periodLabel = bucket.label + (idx===buckets.length-1 ? "・最新" : "");
+  var rangeLabel = bucket.start+" ～ "+bucket.end;
+  tableEl.innerHTML = bookfastTrialRateMergedTable(periodLabel, rangeLabel, bs, "trseasonsel");
 }
 
 function bfTrialSeasonSetBranch(branch){
@@ -9194,6 +9192,7 @@ function bfTrialSeasonSetGranularity(gran){
 }
 
 function bfTrialSeasonRender(){
+  BF_TRIAL_SEASON_SELECTED_IDX = null; // 切換學期／週月分析時，下方表格重設回預設（最新一筆）
   bfSeasonPopulateSelect("bf-trialrate-season-select");
   var rangeEl = document.getElementById("bf-trialrate-season-range-label");
   var emptyEl = document.getElementById("bf-trialrate-season-empty");
@@ -9224,6 +9223,9 @@ var BF_STUDENT_SEASON_GRAN = "week";
 var BF_STUDENT_SEASON_BRANCH = "合計";
 var BF_STUDENT_SEASON_WEEKDAY = ""; // ""=不限（全週合計），否則是 Date.getDay() 的數字字串
 var BF_STUDENT_SEASON_TIMESLOT = ""; // ""=不限，否則 "am"/"pm"/"ev"
+var BF_STUDENT_SEASON_SELECTED_IDX = null; // 下方「上週/上月」表格目前對應整季折線圖的哪一個時間點，null=預設最新一筆
+var BF_STUDENT_SEASON_LAST_SESSIONS = null;
+var BF_STUDENT_SEASON_LAST_BUCKETS = null;
 var _bfStudentSeasonChart = null;
 var BF_STUDENT_SEASON_SERIES = [
   { key:"formal", label:"正式生",     color:"#3370C4" },
@@ -9254,6 +9256,9 @@ function bfStudentSeasonRenderBranchTabs(activeBranch){
 }
 
 function bfStudentSeasonRenderChart(seasonSessions, buckets){
+  BF_STUDENT_SEASON_LAST_SESSIONS = seasonSessions;
+  BF_STUDENT_SEASON_LAST_BUCKETS = buckets;
+  bfStudentSeasonRenderTable(seasonSessions, buckets);
   var canvas = document.getElementById("bf-studentrate-season-chart");
   if(!canvas || typeof Chart === "undefined") return;
   var branch = BF_STUDENT_SEASON_BRANCH;
@@ -9307,6 +9312,7 @@ function bfStudentSeasonRenderChart(seasonSessions, buckets){
     options:{
       responsive:true, maintainAspectRatio:false,
       interaction:{ mode:"index", intersect:false },
+      onClick: bfStudentSeasonChartClick,
       scales:{ y:{ ticks:{ callback:function(v){ return v+"%"; } } } },
       plugins:{
         legend:{ position:"bottom", onClick:bfAdditiveLegendClick },
@@ -9326,6 +9332,30 @@ function bfStudentSeasonRenderChart(seasonSessions, buckets){
     },
     plugins: (typeof ChartDataLabels!=="undefined") ? [ChartDataLabels] : []
   });
+}
+
+// 折線圖點擊 -> 切換下方「上週/上月」表格對應的時間點。
+function bfStudentSeasonChartClick(evt, elements, chart){
+  var idx = bfResolveClickedBucketIndex(evt, elements, chart);
+  if(idx==null) return;
+  BF_STUDENT_SEASON_SELECTED_IDX = idx;
+  if(BF_STUDENT_SEASON_LAST_BUCKETS) bfStudentSeasonRenderTable(BF_STUDENT_SEASON_LAST_SESSIONS, BF_STUDENT_SEASON_LAST_BUCKETS);
+}
+
+// 原本固定顯示「上週」的表格，現在改成跟整季折線圖共用同一張：週分析時預設顯示最新一週，
+// 月分析時預設顯示最新一個月；點擊折線圖上的資料點可切換成該週/該月的數據。
+function bfStudentSeasonRenderTable(seasonSessions, buckets){
+  var tableEl = document.getElementById("bf-studentrate-table");
+  if(!tableEl) return;
+  if(!buckets || !buckets.length){ tableEl.innerHTML = ""; return; }
+  var idx = BF_STUDENT_SEASON_SELECTED_IDX;
+  if(idx==null || idx<0 || idx>=buckets.length) idx = buckets.length-1;
+  BF_STUDENT_SEASON_SELECTED_IDX = idx;
+  var bucket = buckets[idx];
+  var bs = bfStudentSeasonBucketSessions(seasonSessions, bucket);
+  var periodLabel = bucket.label + (idx===buckets.length-1 ? "・最新" : "");
+  var rangeLabel = bucket.start+" ～ "+bucket.end;
+  tableEl.innerHTML = bookfastStudentRateMergedTable(periodLabel, rangeLabel, bs, "strseasonsel");
 }
 
 function bfStudentSeasonSetBranch(branch){
@@ -9370,6 +9400,7 @@ function bfStudentSeasonSetGranularity(gran){
 }
 
 function bfStudentSeasonRender(){
+  BF_STUDENT_SEASON_SELECTED_IDX = null; // 切換學期／週月分析時，下方表格重設回預設（最新一筆）
   bfSeasonPopulateSelect("bf-studentrate-season-select");
   var rangeEl = document.getElementById("bf-studentrate-season-range-label");
   var emptyEl = document.getElementById("bf-studentrate-season-empty");
@@ -9406,8 +9437,8 @@ function dashLoadBookfastSection(token){
     bookfastRenderTeacherSection(BOOKFAST_DATA);
     bookfastRenderRateSection(BOOKFAST_DATA);
     bookfastRenderTicketSection(BOOKFAST_DATA);
-    bookfastRenderTrialRateSection(BOOKFAST_DATA);
-    bookfastRenderStudentRateSection(BOOKFAST_DATA);
+    if(typeof bfTrialSeasonRender === "function") bfTrialSeasonRender();
+    if(typeof bfStudentSeasonRender === "function") bfStudentSeasonRender();
   }).catch(function(e){
     console.warn("[bookfast] 載入失敗：", e && e.message);
   });
@@ -9855,22 +9886,6 @@ function nccSeasonSyncWeekdayTimeslotSelects(){
   if(tsSel) tsSel.value = NCC_TIMESLOT;
 }
 
-function nccSeasonRenderCards(agg){
-  var el = document.getElementById("ncc-stat-cards");
-  if(!el) return;
-  if(!agg || !agg.total){
-    el.innerHTML = "<div class='sc'><div class='sl'>尚無資料</div></div>";
-    return;
-  }
-  function card(label, n, rate, color){
-    return "<div class='sc'><div class='sl'>"+label+"</div><div class='sv' style='color:"+color+"'>"+n+"</div><div class='ss'>"+nccFmtPct(rate)+"</div></div>";
-  }
-  el.innerHTML =
-    "<div class='sc'><div class='sl'>體驗生總數</div><div class='sv'>"+agg.total+"</div></div>" +
-    card("正式生轉換", agg.formal, agg.formalRate, "#3F8600") +
-    card("套票生轉換", agg.package, agg.packageRate, "#3370C4");
-}
-
 function nccSeasonRenderHistoryTable(){
   var el = document.getElementById("ncc-history-table");
   if(!el) return;
@@ -9982,7 +9997,6 @@ function nccSeasonRender(){
     var periodWord = (NCC_GRAN==="month") ? "月份" : "季度";
     labelEl.textContent = latestKey ? ("最新"+periodWord+"："+nccPeriodLabel(latestKey)) : ("尚無結構化資料的"+periodWord);
   }
-  nccSeasonRenderCards(agg);
   nccSeasonRenderHistoryTable();
   nccSeasonRenderChart();
   nccPlanSyncDefaults(agg);
