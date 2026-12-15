@@ -1179,10 +1179,28 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
         <div style="display:flex;gap:6px" id="ncc-branch-tabs"></div>
         <span style="color:var(--tx3)">|</span>
         <div style="display:flex;gap:6px" id="ncc-course-tabs"></div>
+        <span style="color:var(--tx3)">|</span>
+        <div style="display:flex;gap:6px" id="ncc-gran-tabs"></div>
+        <span style="color:var(--tx3)">|</span>
+        <select id="ncc-weekday" class="fse" style="width:120px;height:28px;font-size:12px" onchange="nccSetWeekday(this.value)">
+          <option value="">周幾：不限</option>
+          <option value="2">週二</option>
+          <option value="3">週三</option>
+          <option value="4">週四</option>
+          <option value="5">週五</option>
+          <option value="6">週六</option>
+          <option value="0">週日</option>
+        </select>
+        <select id="ncc-timeslot" class="fse" style="width:140px;height:28px;font-size:12px" onchange="nccSetTimeslot(this.value)">
+          <option value="">時段：不限</option>
+          <option value="am">上午(09-12)</option>
+          <option value="pm">下午(13-17)</option>
+          <option value="ev">晚上(18-20)</option>
+        </select>
       </div>
       <div style="font-size:12px;color:var(--tx3);margin-bottom:8px" id="ncc-latest-season-label"></div>
       <div class="dash-cardrow" id="ncc-stat-cards" style="margin-bottom:16px"></div>
-      <div style="font-size:13px;font-weight:600;margin-bottom:6px">每季轉換率趨勢</div>
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px" id="ncc-chart-title">每季轉換率趨勢</div>
       <div style="position:relative;height:320px;margin-bottom:20px"><canvas id="ncc-season-chart"></canvas></div>
       <details style="margin-bottom:20px">
         <summary style="cursor:pointer;font-size:13px;font-weight:600;margin-bottom:6px">歷史季度數字（點開展開）</summary>
@@ -9356,12 +9374,45 @@ var NCC_LEGACY_SEASON_COLS = {
   "2025S3": { "西屯": 13, "北屯": 16 }
 };
 
+// Excel 序列值（整數部份代表天數，從 1899-12-30 起算）換算成西元日期字串 "yyyy-mm-dd"；
+// 若給的不是數字（例如測試資料直接給已格式化的文字日期），退回沿用既有的 bookfastNormDate 文字正規化規則。
+// 用序列值換算是因為「首次體驗日期」儲存格的顯示格式常因來源報表設定不同而不一致（yyyy/mm/dd、
+// mm/dd/yy...等），直接用底層數值換算才能保證月檢視的月份分組與周幾篩選正確。
+function nccExcelSerialToDateStr(v){
+  if(v==null || v==="") return "";
+  if(typeof v === "number" && isFinite(v)){
+    var ms = Math.round((v - 25569) * 86400000);
+    var d = new Date(ms);
+    if(isNaN(d.getTime())) return "";
+    var yyyy = d.getUTCFullYear();
+    var mm = String(d.getUTCMonth()+1); if(mm.length<2) mm = "0"+mm;
+    var dd = String(d.getUTCDate()); if(dd.length<2) dd = "0"+dd;
+    return yyyy+"-"+mm+"-"+dd;
+  }
+  return bookfastNormDate(v);
+}
+
+// Excel 時間序列值（0~1之間的小數部份代表當天時刻，若含日期部份則先取小數餘數）換算成
+// 0-23 的小時數；若給的不是數字，退回既有的 bfSessionStartHour 文字時間解析規則。查無時回傳 null。
+function nccExcelSerialToHour(v){
+  if(v==null || v==="") return null;
+  if(typeof v === "number" && isFinite(v)){
+    var frac = v - Math.floor(v);
+    var totalMin = Math.round(frac*24*60);
+    return Math.floor(totalMin/60) % 24;
+  }
+  return bfSessionStartHour(v);
+}
+
 // 把一張季度工作表解析成純文字的行陣列；若沒有「當日行動」+「後續行動」兩欄（較舊格式）
 // 且該季/分館也沒有例外欄位設定，則回傳 null，不納入分析
 function nccParseSheet(ws, season, branch){
   if(!ws) return null;
   var rows = XLSX.utils.sheet_to_json(ws, {header:1, raw:false, defval:""});
   if(!rows.length) return null;
+  // 另外用 raw:true 重新取一次原始數值（同一張工作表），專供「首次體驗日期」「課程時段」換算
+  // 成可靠的 ISO 日期字串／0-23 小時數使用，供月檢視分組與周幾／時段篩選使用。
+  var rowsRaw = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:""});
   var hidx = nccHeaderIndex(rows[0]);
   var legacyCol = (NCC_LEGACY_SEASON_COLS[season] || {})[branch];
   var legacyMode = (legacyCol != null);
@@ -9380,11 +9431,14 @@ function nccParseSheet(ws, season, branch){
   var out = [];
   for(var i=1;i<rows.length;i++){
     var r = rows[i]||[];
+    var rRaw = rowsRaw[i]||[];
     var slot = String(cSlot>=0 ? (r[cSlot]||"") : "");
     if(slot.indexOf("勿動")>=0) continue; // 範本列（公式列 勿動）
     var parent = String(cParent>=0 ? (r[cParent]||"") : "").trim();
     var date = String(cDate>=0 ? (r[cDate]||"") : "").trim();
     if(!parent && !date) continue; // 空列
+    var dateISO = nccExcelSerialToDateStr(cDate>=0 ? rRaw[cDate] : date) || date;
+    var slotHour = nccExcelSerialToHour(cSlot>=0 ? rRaw[cSlot] : slot);
     var dayAction, followAction;
     if(legacyMode){
       // 舊格式（如 2025S3）只有單一欄位紀錄行動，沒有「當日／後續」兩階段區分；
@@ -9398,10 +9452,11 @@ function nccParseSheet(ws, season, branch){
       followAction = String(cFollow>=0 ? (r[cFollow]||"") : "").trim();
     }
     out.push({
-      date: date,
+      date: dateISO,
       parent: parent,
       phone: String(cPhone>=0 ? (r[cPhone]||"") : "").trim(),
       child: String(cChild>=0 ? (r[cChild]||"") : "").trim(),
+      slotHour: slotHour,
       course: String(cCourse>=0 ? (r[cCourse]||"") : "").trim(),
       dayAction: dayAction,
       followAction: followAction
@@ -9492,6 +9547,9 @@ var NCC_RAW = { "西屯":{}, "北屯":{} };
 var NCC_SEASONS = [];
 var NCC_BRANCH = "合計";
 var NCC_COURSE = "all";
+var NCC_GRAN = "season";  // "season"=季檢視（預設，依工作表所屬季度分組）｜"month"=月檢視（依「首次體驗日期」所在月份分組）
+var NCC_WEEKDAY = "";     // ""=不限；否則 Date.getDay() 數字字串："0"=週日,"2"=週二...（同約課率分析慣例，不含週一公休）
+var NCC_TIMESLOT = "";    // ""=不限；否則 "am"(上午09-12)／"pm"(下午13-17)／"ev"(晚上18-20)
 var _nccChart = null;
 
 function nccLoadData(token){
@@ -9530,6 +9588,35 @@ function nccRowsFor(branch, season){
   return (NCC_RAW[branch]||{})[season]||[];
 }
 
+// 取出某分館「所有已載入季度」的原始列資料攤平後的陣列（供月檢視依個別列的體驗日期重新分組用，
+// 不受資料來源季度工作表的季度邊界限制）
+function nccAllRowsFor(branch){
+  var out = [];
+  (NCC_SEASONS||[]).forEach(function(s){ out = out.concat(nccRowsFor(branch, s)); });
+  return out;
+}
+
+// 從列的 date（"yyyy-mm-dd"）取出所屬月份 key "yyyy-mm"；查無回傳 null
+function nccMonthOf(row){
+  var m = row && row.date && String(row.date).match(/^(\d{4}-\d{2})/);
+  return m ? m[1] : null;
+}
+
+function nccMonthsAvailable(branch){
+  var set = {};
+  nccAllRowsFor(branch).forEach(function(r){ var mk = nccMonthOf(r); if(mk) set[mk]=true; });
+  return Object.keys(set);
+}
+
+function nccRowsForMonth(branch, month){
+  return nccAllRowsFor(branch).filter(function(r){ return nccMonthOf(r)===month; });
+}
+
+// 依目前的檢視模式（NCC_GRAN）取出某分館、某期間（季度字串或月份字串）的原始列資料
+function nccRowsForPeriod(branch, period){
+  return (NCC_GRAN==="month") ? nccRowsForMonth(branch, period) : nccRowsFor(branch, period);
+}
+
 function nccFilterCourse(rows, courseKey){
   var def = null;
   for(var i=0;i<NCC_COURSE_TYPES.length;i++){ if(NCC_COURSE_TYPES[i].key===courseKey){ def=NCC_COURSE_TYPES[i]; break; } }
@@ -9537,15 +9624,74 @@ function nccFilterCourse(rows, courseKey){
   return (rows||[]).filter(function(r){ return (r.course||"").indexOf(def.match)>=0; });
 }
 
-// 依目前選擇的課程類型（NCC_COURSE）彙總某分館、某季度的轉換率統計
-function nccGetAgg(branch, season){
-  return nccAggregateRows(nccFilterCourse(nccRowsFor(branch, season), NCC_COURSE));
+// 列的體驗日期（"yyyy-mm-dd"）換算成星期幾（0=週日...6=週六）；查無回傳 null
+function nccRowWeekday(row){
+  if(!row || !row.date) return null;
+  var d = new Date(row.date+"T00:00:00");
+  if(isNaN(d.getTime())) return null;
+  return d.getDay();
+}
+
+// 列的課程時段小時數換算成「上午(09-12)／下午(13-17)／晚上(18-20)」時段 key；查無或不在這三個時段內回傳 ""
+function nccRowTimeslot(row){
+  var h = row && row.slotHour;
+  if(h==null) return "";
+  if(h>=9 && h<=12) return "am";
+  if(h>=13 && h<=17) return "pm";
+  if(h>=18 && h<=20) return "ev";
+  return "";
+}
+
+// weekday: ""=不限，否則 Date.getDay() 數字字串；timeslot: ""=不限，否則 "am"/"pm"/"ev"；兩者可疊加套用
+function nccApplyWeekdayTimeslot(rows, weekday, timeslot){
+  var out = rows||[];
+  if(weekday !== ""){
+    var wd = Number(weekday);
+    out = out.filter(function(r){ return nccRowWeekday(r)===wd; });
+  }
+  if(timeslot !== ""){
+    out = out.filter(function(r){ return nccRowTimeslot(r)===timeslot; });
+  }
+  return out;
+}
+
+// 依目前選擇的課程類型（NCC_COURSE）、周幾（NCC_WEEKDAY）、時段（NCC_TIMESLOT）彙總
+// 某分館、某期間（季檢視時傳季度字串，月檢視時傳 "yyyy-mm" 月份字串）的轉換率統計
+function nccGetAgg(branch, period){
+  var rows = nccRowsForPeriod(branch, period);
+  rows = nccApplyWeekdayTimeslot(rows, NCC_WEEKDAY, NCC_TIMESLOT);
+  rows = nccFilterCourse(rows, NCC_COURSE);
+  return nccAggregateRows(rows);
+}
+
+// 期間排序比較：季檢視沿用既有的季度排序規則；月檢視的 "yyyy-mm" 字串本身即可直接字串排序
+function nccPeriodCompare(a,b){
+  if(NCC_GRAN==="month") return a<b ? -1 : (a>b ? 1 : 0);
+  return nccSeasonSortKey(a)-nccSeasonSortKey(b);
+}
+
+// 依目前檢視模式（NCC_GRAN）取得某分館所有可用期間（季度或月份），由舊到新排序
+function nccPeriodsAvailable(branch){
+  var periods = (NCC_GRAN==="month") ? nccMonthsAvailable(branch) : (NCC_SEASONS||[]).slice();
+  return periods.sort(nccPeriodCompare);
+}
+
+// 期間顯示文字：月檢視把 "2026-10" 轉成 "2026年10月"，季檢視直接顯示季度字串（如 "2026S3"）
+function nccPeriodLabel(period){
+  if(NCC_GRAN==="month"){
+    var m = String(period).match(/^(\d{4})-(\d{2})$/);
+    return m ? (m[1]+"年"+parseInt(m[2],10)+"月") : period;
+  }
+  return period;
 }
 
 function nccFmtPct(v){ return (v==null) ? "—" : v.toFixed(1)+"%"; }
 
 function nccSeasonSetBranch(b){ NCC_BRANCH = b; nccSeasonRender(); }
 function nccSeasonSetCourse(c){ NCC_COURSE = c; nccSeasonRender(); }
+function nccSetGran(g){ NCC_GRAN = g; nccSeasonRender(); }
+function nccSetWeekday(w){ NCC_WEEKDAY = w; nccSeasonRender(); }
+function nccSetTimeslot(t){ NCC_TIMESLOT = t; nccSeasonRender(); }
 
 function nccSeasonRenderBranchTabs(){
   var el = document.getElementById("ncc-branch-tabs");
@@ -9562,6 +9708,22 @@ function nccSeasonRenderCourseTabs(){
   el.innerHTML = NCC_COURSE_TYPES.map(function(c){
     return "<button class=\"btn "+(c.key===NCC_COURSE?"bp":"bs")+" sm\" onclick=\"nccSeasonSetCourse('"+c.key+"')\">"+c.label+"</button>";
   }).join("");
+}
+
+function nccSeasonRenderGranTabs(){
+  var el = document.getElementById("ncc-gran-tabs");
+  if(!el) return;
+  var grans = [ { key:"season", label:"季分析" }, { key:"month", label:"月分析" } ];
+  el.innerHTML = grans.map(function(g){
+    return "<button class=\"btn "+(g.key===NCC_GRAN?"bp":"bs")+" sm\" onclick=\"nccSetGran('"+g.key+"')\">"+g.label+"</button>";
+  }).join("");
+}
+
+function nccSeasonSyncWeekdayTimeslotSelects(){
+  var wdSel = document.getElementById("ncc-weekday");
+  if(wdSel) wdSel.value = NCC_WEEKDAY;
+  var tsSel = document.getElementById("ncc-timeslot");
+  if(tsSel) tsSel.value = NCC_TIMESLOT;
 }
 
 function nccSeasonRenderCards(agg){
@@ -9583,37 +9745,49 @@ function nccSeasonRenderCards(agg){
 function nccSeasonRenderHistoryTable(){
   var el = document.getElementById("ncc-history-table");
   if(!el) return;
-  var seasons = (NCC_SEASONS||[]).slice().sort(function(x,y){ return nccSeasonSortKey(y)-nccSeasonSortKey(x); });
-  if(!seasons.length){
+  var periods = nccPeriodsAvailable(NCC_BRANCH).slice().sort(function(x,y){ return nccPeriodCompare(y,x); });
+  if(!periods.length){
     el.innerHTML = "<div style='color:var(--tx3);font-size:13px;padding:8px 0'>尚無資料</div>";
     return;
   }
   function cell(n, rate){ return n+"（"+nccFmtPct(rate)+"）"; }
-  var body = seasons.map(function(s){
-    var agg = nccGetAgg(NCC_BRANCH, s);
+  var body = periods.map(function(p){
+    var agg = nccGetAgg(NCC_BRANCH, p);
     if(!agg || !agg.total) return "";
-    return "<tr><td>"+s+"</td><td>"+agg.total+"</td><td>"+cell(agg.formal,agg.formalRate)+"</td><td>"+cell(agg.package,agg.packageRate)+"</td><td>"+cell(agg.waitlistCount,agg.waitlistRate)+"</td></tr>";
+    return "<tr><td>"+nccPeriodLabel(p)+"</td><td>"+agg.total+"</td><td>"+cell(agg.formal,agg.formalRate)+"</td><td>"+cell(agg.package,agg.packageRate)+"</td><td>"+cell(agg.waitlistCount,agg.waitlistRate)+"</td></tr>";
   }).join("");
   if(!body){
     el.innerHTML = "<div style='color:var(--tx3);font-size:13px;padding:8px 0'>尚無資料</div>";
     return;
   }
-  el.innerHTML = "<div class='tw dash-tbl' style='overflow-x:auto'><table><thead><tr><th>季度</th><th>體驗生數</th><th>正式生轉換</th><th>套票生轉換</th><th>候補</th></tr></thead><tbody>"+body+"</tbody></table></div>";
+  var periodHeader = (NCC_GRAN==="month") ? "月份" : "季度";
+  el.innerHTML = "<div class='tw dash-tbl' style='overflow-x:auto'><table><thead><tr><th>"+periodHeader+"</th><th>體驗生數</th><th>正式生轉換</th><th>套票生轉換</th><th>候補</th></tr></thead><tbody>"+body+"</tbody></table></div>";
+}
+
+function nccChartTitle(){
+  var base = (NCC_GRAN==="month") ? "每月轉換率趨勢" : "每季轉換率趨勢";
+  var extra = "";
+  if(NCC_WEEKDAY !== "") extra += "－僅"+(BF_WEEKDAY_LABELS[NCC_WEEKDAY]||NCC_WEEKDAY);
+  if(NCC_TIMESLOT !== "") extra += "－"+(BF_TIMESLOT_LABELS[NCC_TIMESLOT]||NCC_TIMESLOT);
+  return base+extra;
 }
 
 function nccSeasonRenderChart(){
+  var titleEl = document.getElementById("ncc-chart-title");
+  if(titleEl) titleEl.textContent = nccChartTitle();
   var canvas = document.getElementById("ncc-season-chart");
   if(!canvas || typeof Chart==="undefined") return;
-  var seasons = (NCC_SEASONS||[]).slice().sort(function(x,y){ return nccSeasonSortKey(x)-nccSeasonSortKey(y); });
+  var periods = nccPeriodsAvailable(NCC_BRANCH);
+  var labels = periods.map(nccPeriodLabel);
   var datasets = [
-    { label:"正式生轉換率", data: seasons.map(function(s){ var a=nccGetAgg(NCC_BRANCH,s); return (a&&a.total)?a.formalRate:null; }), borderColor:"#3F8600", backgroundColor:"#3F8600", tension:.3, spanGaps:true, pointRadius:3 },
-    { label:"套票生轉換率", data: seasons.map(function(s){ var a=nccGetAgg(NCC_BRANCH,s); return (a&&a.total)?a.packageRate:null; }), borderColor:"#3370C4", backgroundColor:"#3370C4", tension:.3, spanGaps:true, pointRadius:3 },
-    { label:"行動轉換率(合計)", data: seasons.map(function(s){ var a=nccGetAgg(NCC_BRANCH,s); return (a&&a.total)?a.actionRate:null; }), borderColor:"#bfbfbf", backgroundColor:"#bfbfbf", borderWidth:3, tension:.3, spanGaps:true, pointRadius:3 }
+    { label:"正式生轉換率", data: periods.map(function(p){ var a=nccGetAgg(NCC_BRANCH,p); return (a&&a.total)?a.formalRate:null; }), borderColor:"#3F8600", backgroundColor:"#3F8600", tension:.3, spanGaps:true, pointRadius:3 },
+    { label:"套票生轉換率", data: periods.map(function(p){ var a=nccGetAgg(NCC_BRANCH,p); return (a&&a.total)?a.packageRate:null; }), borderColor:"#3370C4", backgroundColor:"#3370C4", tension:.3, spanGaps:true, pointRadius:3 },
+    { label:"行動轉換率(合計)", data: periods.map(function(p){ var a=nccGetAgg(NCC_BRANCH,p); return (a&&a.total)?a.actionRate:null; }), borderColor:"#bfbfbf", backgroundColor:"#bfbfbf", borderWidth:3, tension:.3, spanGaps:true, pointRadius:3 }
   ];
   if(_nccChart){ _nccChart.destroy(); _nccChart=null; }
   _nccChart = new Chart(canvas, {
     type:"line",
-    data:{ labels: seasons, datasets: datasets },
+    data:{ labels: labels, datasets: datasets },
     options:{
       responsive:true, maintainAspectRatio:false,
       scales:{ y:{ beginAtZero:true, ticks:{ callback:function(v){ return v+"%"; } } } },
@@ -9669,11 +9843,16 @@ function nccPlanSyncDefaults(agg){
 function nccSeasonRender(){
   nccSeasonRenderBranchTabs();
   nccSeasonRenderCourseTabs();
-  var seasons = (NCC_SEASONS||[]).slice().sort(function(x,y){ return nccSeasonSortKey(x)-nccSeasonSortKey(y); });
-  var latestKey = seasons.length ? seasons[seasons.length-1] : null;
+  nccSeasonRenderGranTabs();
+  nccSeasonSyncWeekdayTimeslotSelects();
+  var periods = nccPeriodsAvailable(NCC_BRANCH);
+  var latestKey = periods.length ? periods[periods.length-1] : null;
   var agg = latestKey ? nccGetAgg(NCC_BRANCH, latestKey) : null;
   var labelEl = document.getElementById("ncc-latest-season-label");
-  if(labelEl) labelEl.textContent = latestKey ? ("最新季度："+latestKey) : "尚無結構化資料的季度";
+  if(labelEl){
+    var periodWord = (NCC_GRAN==="month") ? "月份" : "季度";
+    labelEl.textContent = latestKey ? ("最新"+periodWord+"："+nccPeriodLabel(latestKey)) : ("尚無結構化資料的"+periodWord);
+  }
   nccSeasonRenderCards(agg);
   nccSeasonRenderHistoryTable();
   nccSeasonRenderChart();
