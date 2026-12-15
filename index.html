@@ -9420,12 +9420,22 @@ var NCC_EXCLUDE_KEYWORDS = ["原正式生","原套票生","親轉幼"];
 //  formal   — 報正式課
 //  package  — 買套票（包含買套票+候補等複合詞）
 //  none     — 無行動（包含單獨「候補」，依 Kelvin 確認：候補先算無行動，另外用 waitlist 標記單獨追蹤）
+//
+// 排除判斷：當日行動／後續行動「兩欄只要任一欄」出現排除關鍵字就排除（不只看後續行動優先解析出的單一行動字串）。
+// 這是因為實際資料中，有些學員「當日行動」當下被記為報正式課／買套票，但後來「後續行動」才補記發現其實是
+// 原正式生／原套票生／親轉幼（事後更正身份），也有相反情況（當日就記錄身份，後續行動後來才填其他字）；
+// 只檢查單一解析出來的行動字串，會漏掉其中一欄仍帶有排除關鍵字的情況，造成分母／分子多算。
 function nccClassifyRow(row){
+  var dayA = (row && row.dayAction || "").trim();
+  var followA = (row && row.followAction || "").trim();
+  for(var i=0;i<NCC_EXCLUDE_KEYWORDS.length;i++){
+    var kw = NCC_EXCLUDE_KEYWORDS[i];
+    if(dayA.indexOf(kw)>=0 || followA.indexOf(kw)>=0){
+      return { bucket:"excluded", waitlist:false, excluded:true, action:nccResolveAction(row) };
+    }
+  }
   var action = nccResolveAction(row);
   if(!action) return { bucket:"none", waitlist:false, excluded:false, action:action };
-  for(var i=0;i<NCC_EXCLUDE_KEYWORDS.length;i++){
-    if(action.indexOf(NCC_EXCLUDE_KEYWORDS[i])>=0) return { bucket:"excluded", waitlist:false, excluded:true, action:action };
-  }
   var waitlist = action.indexOf("候補")>=0;
   if(action.indexOf("報正式課")>=0) return { bucket:"formal", waitlist:waitlist, excluded:false, action:action };
   if(action.indexOf("買套票")>=0) return { bucket:"package", waitlist:waitlist, excluded:false, action:action };
