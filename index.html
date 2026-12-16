@@ -1046,6 +1046,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
             <div style="display:flex;gap:6px">
               <button class="btn bp sm" id="bf-studentrate-season-gran-week" onclick="bfStudentSeasonSetGranularity('week')">週分析</button>
               <button class="btn bs sm" id="bf-studentrate-season-gran-month" onclick="bfStudentSeasonSetGranularity('month')">月分析</button>
+              <button class="btn bs sm" id="bf-studentrate-season-gran-season" onclick="bfStudentSeasonSetGranularity('season')">季分析</button>
             </div>
             <span style="color:var(--tx3)">|</span>
             <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px" id="bf-studentrate-season-weekday-wrap">
@@ -1062,6 +1063,11 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
                   <option value="ev">晚上(18-20)</option>
                 </select>
               </div>
+            </div>
+            <span style="color:var(--tx3)">|</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span style="font-size:12px;color:var(--tx3)">年齡：</span>
+              <div style="display:flex;gap:4px;flex-wrap:wrap" id="bf-studentrate-season-age-tabs"></div>
             </div>
             <span style="color:var(--tx3)">|</span>
             <div style="display:flex;gap:6px" id="bf-studentrate-season-branch-tabs"></div>
@@ -1086,6 +1092,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
             <div style="display:flex;gap:6px">
               <button class="btn bp sm" id="bf-trialrate-season-gran-week" onclick="bfTrialSeasonSetGranularity('week')">週分析</button>
               <button class="btn bs sm" id="bf-trialrate-season-gran-month" onclick="bfTrialSeasonSetGranularity('month')">月分析</button>
+              <button class="btn bs sm" id="bf-trialrate-season-gran-season" onclick="bfTrialSeasonSetGranularity('season')">季分析</button>
             </div>
             <span style="color:var(--tx3)">|</span>
             <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px" id="bf-trialrate-season-weekday-wrap">
@@ -1104,6 +1111,11 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
               </div>
             </div>
             <span style="color:var(--tx3)">|</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span style="font-size:12px;color:var(--tx3)">年齡：</span>
+              <div style="display:flex;gap:4px;flex-wrap:wrap" id="bf-trialrate-season-age-tabs"></div>
+            </div>
+            <span style="color:var(--tx3)">|</span>
             <div style="display:flex;gap:6px" id="bf-trialrate-season-branch-tabs"></div>
           </div>
           <div style="position:relative;height:320px"><canvas id="bf-trialrate-season-chart"></canvas></div>
@@ -1117,9 +1129,14 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
         <span>資料來源為西屯／北屯 NCC 體驗生追蹤表（SharePoint），分母為該季體驗生總數（已排除原正式生／原套票生／親轉幼）。目前僅 2026S1 起的季度有結構化欄位可自動分析，較早季度格式不同暂未納入。</span>
       </div>
       <div id="ncc-err" style="color:var(--rd);font-size:13px;margin-bottom:8px"></div>
-      <div style="font-size:13px;font-weight:600;margin-bottom:6px">選擇季度（可複選，依時間先後呈現所選季度的月分析）</div>
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px">選擇季度（可複選，依時間先後呈現所選季度的月/季分析）</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px" id="ncc-season-tabs"></div>
       <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:16px">
+        <div style="display:flex;gap:6px">
+          <button class="btn bp sm" id="ncc-gran-month" onclick="nccSetGranularity('month')">月分析</button>
+          <button class="btn bs sm" id="ncc-gran-season" onclick="nccSetGranularity('season')">季分析</button>
+        </div>
+        <span style="color:var(--tx3)">|</span>
         <span style="font-size:12px;color:var(--tx3)">周幾（可複選）：</span>
         <div style="display:flex;gap:4px;flex-wrap:wrap" id="ncc-weekday-tabs"></div>
         <select id="ncc-timeslot" class="fse" style="width:140px;height:28px;font-size:12px" onchange="nccSetTimeslot(this.value)">
@@ -8952,6 +8969,20 @@ function bfWeekdayMultiRenderTabs(containerId, selectedArr, toggleFnName){
   el.innerHTML = allBtn + dayBtns;
 }
 
+// 親子/幼兒/兒童年齡篩選（單選，約課率(學員/票券) 新增，跟轉換率(NCC) 的課程類別頁籤統一篩選器
+// 外觀）：selectedAge 空字串＝不限。setFnName 的函式簽名是 (age)。
+var BF_AGE_OPTIONS = ["親子","幼兒","兒童"];
+function bfAgeRenderTabs(containerId, selectedAge, setFnName){
+  var el = document.getElementById(containerId);
+  if(!el) return;
+  var allBtn = "<button class=\"btn "+(selectedAge===""?"bp":"bs")+" sm\" onclick=\""+setFnName+"('')\">不限</button>";
+  var ageBtns = BF_AGE_OPTIONS.map(function(a){
+    var active = selectedAge===a;
+    return "<button class=\"btn "+(active?"bp":"bs")+" sm\" onclick=\""+setFnName+"('"+a+"')\">"+a+"</button>";
+  }).join("");
+  el.innerHTML = allBtn + ageBtns;
+}
+
 // ── 約課率(學員/票券) 共用：季度複選＋多季串接成一條連續時間軸 ──
 // （沿用「整季分析」原本的學期行事曆 SEASON_CALENDAR；約課率分析、轉換率分析可各自獨立複選
 // 不同的季度組合，不再跟其他 bookfast 區塊共用同一個全域單選的 BF_SEASON_SELECTED。）
@@ -8964,6 +8995,20 @@ function bfSeasonsDefaultCode(){
   if(curEntry) return seasonEntryCode(curEntry);
   var sorted = bfSeasonsSortedDesc();
   return sorted.length ? seasonEntryCode(sorted[0]) : null;
+}
+
+// 預設季度代碼「陣列」版：從預設的那一季（本學期，或沒有本學期時取最新一季）往回數 n 季
+// （含自己），用於月檢視／季檢視的預設「最新一季＋往回2季」。週檢視仍只用單一季的
+// bfSeasonsDefaultCode()。
+function bfSeasonsDefaultCodes(n){
+  var sorted = bfSeasonsSortedDesc(); // 新到舊
+  if(!sorted.length) return [];
+  var anchor = bfSeasonsDefaultCode();
+  var idx = 0;
+  if(anchor){
+    for(var i=0;i<sorted.length;i++){ if(seasonEntryCode(sorted[i])===anchor){ idx=i; break; } }
+  }
+  return sorted.slice(idx, idx+n).map(seasonEntryCode);
 }
 
 // 依 selectedCodes（季度代碼陣列）解析出對應的學期行事曆物件，由舊到新排序（供串接時間軸用）；
@@ -8994,36 +9039,77 @@ function bfSeasonsRangeLabel(entries){
 
 // 把複選的多個季各自的週/月 bucket 陣列，依時間先後（entries 已由舊到新排序）串接成一條連續
 // 時間軸；選取超過一季時，在每個 bucket 的 label 前面加上季別短碼（例如「26S3」），避免跨季/
-// 跨年時週或月標籤重複混淆（例如兩個不同年份的「9月」）。
+// 跨年時週或月標籤重複混淆（例如兩個不同年份的「9月」）。gran="season" 時不展開週/月，每個
+// 選取的季度本身就是一個資料點（整季平均）。季跟季交接處如果剛好落在同一個真實週/月（例如
+// 季度邊界不是月初），兩季各自算出來的 bucket 會合併成同一個資料點（底層資料加總），X 軸標籤
+// 同時標出兩個季的短碼。
 function bfSeasonsBuildConcatBuckets(entries, gran){
-  var buckets = [];
-  var multi = entries.length>1;
+  if(gran === "season"){
+    return entries.map(function(e){
+      return { label: seasonEntryCode(e), seasonCodes:[seasonEntryCode(e)], start: e.start, end: e.end };
+    });
+  }
+  var raw = [];
   entries.forEach(function(e){
     var segs = bfSeasonBuildBuckets(new Date(e.start+"T00:00:00"), new Date(e.end+"T23:59:59"), gran);
-    var tag = String(e.year).slice(2)+"S"+e.term;
     segs.forEach(function(b){
-      b.seasonCode = seasonEntryCode(e);
-      if(multi) b.label = tag+" "+b.label;
-      buckets.push(b);
+      b.seasonCodes = [seasonEntryCode(e)];
+      raw.push(b);
     });
   });
-  return buckets;
+  // 合併判斷：週檢視用 bucket 的起始日（週一對齊，相鄰季的邊界週會算出同一個起始日）；
+  // 月檢視用真實的「年-月」（bucket.start 的前 7 碼），不是印出來的 label 文字，避免跨年同名月份誤判。
+  function dateKey(b){ return gran==="week" ? b.start : String(b.start).slice(0,7); }
+  var merged = [];
+  raw.forEach(function(b){
+    var prev = merged.length ? merged[merged.length-1] : null;
+    if(prev && dateKey(prev)===dateKey(b)){
+      prev.start = (prev.start < b.start) ? prev.start : b.start;
+      prev.end = (prev.end > b.end) ? prev.end : b.end;
+      prev.seasonCodes = prev.seasonCodes.concat(b.seasonCodes);
+    } else {
+      merged.push(b);
+    }
+  });
+  var multi = entries.length>1;
+  if(multi){
+    var tagByCode = {};
+    entries.forEach(function(e){ tagByCode[seasonEntryCode(e)] = String(e.year).slice(2)+"S"+e.term; });
+    merged.forEach(function(b){
+      var tags = b.seasonCodes.map(function(c){ return tagByCode[c]||c; });
+      var uniqTags = tags.filter(function(t,i){ return tags.indexOf(t)===i; });
+      b.label = uniqTags.join("/")+" "+b.label;
+    });
+  }
+  return merged;
 }
 
-// 季度複選頁籤：由新到舊顯示所有學期行事曆裡的季度，目前本學期額外標註「（本學期）」。
+// 季度複選頁籤：由新到舊顯示所有學期行事曆裡的季度，格式比照轉換率(NCC)用簡短代碼（如「2026S3」），
+// 不再額外標註「（本學期）」，統一兩邊篩選器外觀。
 function bfSeasonsRenderMultiTabs(containerId, selectedCodes, toggleFnName){
   var el = document.getElementById(containerId);
   if(!el) return;
   var sorted = bfSeasonsSortedDesc();
   if(!sorted.length){ el.innerHTML = ""; return; }
-  var curEntry = seasonComputeCurrent(new Date());
-  var curCode = curEntry ? seasonEntryCode(curEntry) : null;
   el.innerHTML = sorted.map(function(e){
     var code = seasonEntryCode(e);
     var active = selectedCodes.indexOf(code)>=0;
-    var label = e.year+" "+SEASON_TERM_LABEL[e.term]+(code===curCode?"（本學期）":"");
-    return "<button class=\"btn "+(active?"bp":"bs")+" sm\" onclick=\""+toggleFnName+"('"+code+"')\">"+label+"</button>";
+    return "<button class=\"btn "+(active?"bp":"bs")+" sm\" onclick=\""+toggleFnName+"('"+code+"')\">"+code+"</button>";
   }).join("");
+}
+
+// 粒度頁籤（週/月/季、或 NCC 的月/季）共用的按鈕 class 同步：btnIds 是 {gran值: 按鈕id} 的對照表。
+function bfGranSyncButtons(btnIds, gran){
+  Object.keys(btnIds).forEach(function(key){
+    var btn = document.getElementById(btnIds[key]);
+    if(btn) btn.className = "btn "+(gran===key?"bp":"bs")+" sm";
+  });
+}
+
+function bfGranLabel(gran){
+  if(gran==="week") return "週趨勢";
+  if(gran==="season") return "季趨勢";
+  return "月趨勢";
 }
 
 // ── 體驗班約課率分析：整季分析（折線圖，依票券別呈現佔體驗班開課名額比例）──
@@ -9032,6 +9118,7 @@ var BF_TRIAL_SEASON_BRANCH = "合計";
 var BF_TRIAL_SEASON_SELECTED_SEASONS = []; // 複選的季度代碼陣列（如 ["2026S2","2026S3"]）；空陣列＝尚未解析，由 bfTrialSeasonSessions() 補上預設（本學期）
 var BF_TRIAL_SEASON_WEEKDAYS = []; // 複選的星期幾數字字串陣列；空陣列＝不限（全週合計）
 var BF_TRIAL_SEASON_TIMESLOT = ""; // ""=不限，否則 "am"/"pm"/"ev"
+var BF_TRIAL_SEASON_AGE = ""; // ""=不限，否則 "親子"/"幼兒"/"兒童"
 var BF_TRIAL_SEASON_SELECTED_IDX = null; // 下方「上週/上月」表格目前對應整季折線圖的哪一個時間點（週或月的 bucket 索引），null=預設最新一筆
 var BF_TRIAL_SEASON_LAST_SESSIONS = null; // 供圖表點擊事件重新渲染表格用，記住最近一次渲染圖表時的 seasonSessions/buckets
 var BF_TRIAL_SEASON_LAST_BUCKETS = null;
@@ -9044,21 +9131,26 @@ var BF_TRIAL_SEASON_SERIES = [
   { key:"other",  label:"其他券", color:"#08979C" }
 ];
 
-function bfTrialSeasonFilterTrial(sessions, branch){
+// age：""=不限，否則 "親子"/"幼兒"/"兒童"（來自 bookfastClassifyCourse 分類結果的 res.age，
+// 跟轉換率(NCC)的課程類別篩選是同一套年齡分級，統一約課率、轉換率兩邊的篩選器）。
+function bfTrialSeasonFilterTrial(sessions, branch, age){
   var trialResults = BOOKFAST_CLASSIFY_RESULTS.filter(function(r){ return r.classType==="體驗班"; });
   var trialKeys = {};
   trialResults.forEach(function(r){ trialKeys[r.key] = true; });
   var filtered = (branch==="合計") ? sessions : sessions.filter(function(r){ return r.branch===branch; });
   return filtered.filter(function(r){
     var res = bookfastClassifyCourse(r.courseName);
-    return res && trialKeys[res.key];
+    if(!(res && trialKeys[res.key])) return false;
+    if(age && res.age !== age) return false;
+    return true;
   });
 }
 
 function bfTrialSeasonSessions(){
   if(!BF_TRIAL_SEASON_SELECTED_SEASONS.length){
-    var d = bfSeasonsDefaultCode();
-    if(d) BF_TRIAL_SEASON_SELECTED_SEASONS = [d];
+    var n = (BF_TRIAL_SEASON_GRAN==="week") ? 1 : 3; // 月/季檢視預設最新一季＋往回2季（共3季），週檢視維持預設1季
+    var defaults = bfSeasonsDefaultCodes(n);
+    if(defaults.length) BF_TRIAL_SEASON_SELECTED_SEASONS = defaults;
   }
   var seasons = bfSeasonsResolveSelected(BF_TRIAL_SEASON_SELECTED_SEASONS);
   if(!seasons.length) return { seasons:[], sessions:[] };
@@ -9094,6 +9186,15 @@ function bfTrialSeasonToggleWeekday(w){
   bfTrialSeasonRenderChart(cur.sessions, buckets);
 }
 
+function bfTrialSeasonSetAge(age){
+  BF_TRIAL_SEASON_AGE = age;
+  bfAgeRenderTabs("bf-trialrate-season-age-tabs", BF_TRIAL_SEASON_AGE, "bfTrialSeasonSetAge");
+  var cur = bfTrialSeasonSessions();
+  if(!cur.seasons.length) return;
+  var buckets = bfSeasonsBuildConcatBuckets(cur.seasons, BF_TRIAL_SEASON_GRAN);
+  bfTrialSeasonRenderChart(cur.sessions, buckets);
+}
+
 function bfTrialSeasonRenderChart(seasonSessions, buckets){
   BF_TRIAL_SEASON_LAST_SESSIONS = seasonSessions;
   BF_TRIAL_SEASON_LAST_BUCKETS = buckets;
@@ -9103,7 +9204,7 @@ function bfTrialSeasonRenderChart(seasonSessions, buckets){
   var branch = BF_TRIAL_SEASON_BRANCH;
   var capPerBucket = buckets.map(function(b){
     var bs = bfTrialSeasonBucketSessions(seasonSessions, b);
-    var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+    var trialBs = bfTrialSeasonFilterTrial(bs, branch, BF_TRIAL_SEASON_AGE);
     return bookfastSummarize(trialBs).capacity;
   });
   var datasets = BF_TRIAL_SEASON_SERIES.map(function(s){
@@ -9111,14 +9212,14 @@ function bfTrialSeasonRenderChart(seasonSessions, buckets){
       label: s.label,
       data: buckets.map(function(b, idx){
         var bs = bfTrialSeasonBucketSessions(seasonSessions, b);
-        var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+        var trialBs = bfTrialSeasonFilterTrial(bs, branch, BF_TRIAL_SEASON_AGE);
         var ticketSum = bookfastTicketSum(trialBs);
         var cap = capPerBucket[idx];
         return cap>0 ? Math.round((ticketSum[s.key]||0)/cap*1000)/10 : null;
       }),
       counts: buckets.map(function(b, idx){
         var bs = bfTrialSeasonBucketSessions(seasonSessions, b);
-        var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+        var trialBs = bfTrialSeasonFilterTrial(bs, branch, BF_TRIAL_SEASON_AGE);
         var ticketSum = bookfastTicketSum(trialBs);
         return ticketSum[s.key]||0;
       }),
@@ -9129,14 +9230,14 @@ function bfTrialSeasonRenderChart(seasonSessions, buckets){
     label: "總計",
     data: buckets.map(function(b, idx){
       var bs = bfTrialSeasonBucketSessions(seasonSessions, b);
-      var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+      var trialBs = bfTrialSeasonFilterTrial(bs, branch, BF_TRIAL_SEASON_AGE);
       var ticketSum = bookfastTicketSum(trialBs);
       var cap = capPerBucket[idx];
       return cap>0 ? Math.round(bookfastTicketTotal(ticketSum)/cap*1000)/10 : null;
     }),
     counts: buckets.map(function(b, idx){
       var bs = bfTrialSeasonBucketSessions(seasonSessions, b);
-      var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+      var trialBs = bfTrialSeasonFilterTrial(bs, branch, BF_TRIAL_SEASON_AGE);
       var ticketSum = bookfastTicketSum(trialBs);
       return bookfastTicketTotal(ticketSum);
     }),
@@ -9165,7 +9266,7 @@ function bfTrialSeasonRenderChart(seasonSessions, buckets){
             return v+"%"+(n!=null ? "("+n+")" : "");
           }
         },
-        title:{ display:true, text:(BF_TRIAL_SEASON_GRAN==="week"?"週趨勢":"月趨勢")+"｜"+branch+"館 體驗班約課率（依票券別）"+(BF_TRIAL_SEASON_WEEKDAYS.length?"－僅"+BF_TRIAL_SEASON_WEEKDAYS.map(function(w){ return BF_WEEKDAY_LABELS[w]; }).join("/"):"")+(BF_TRIAL_SEASON_TIMESLOT!==""?"－"+BF_TIMESLOT_LABELS[BF_TRIAL_SEASON_TIMESLOT]:"") }
+        title:{ display:true, text:bfGranLabel(BF_TRIAL_SEASON_GRAN)+"｜"+branch+"館 體驗班約課率（依票券別）"+(BF_TRIAL_SEASON_WEEKDAYS.length?"－僅"+BF_TRIAL_SEASON_WEEKDAYS.map(function(w){ return BF_WEEKDAY_LABELS[w]; }).join("/"):"")+(BF_TRIAL_SEASON_TIMESLOT!==""?"－"+BF_TIMESLOT_LABELS[BF_TRIAL_SEASON_TIMESLOT]:"")+(BF_TRIAL_SEASON_AGE?"－"+BF_TRIAL_SEASON_AGE:"") }
       }
     },
     plugins: (typeof ChartDataLabels!=="undefined") ? [ChartDataLabels] : []
@@ -9188,7 +9289,7 @@ function bfTrialSeasonChartClick(evt, elements, chart){
 function bfTrialSeasonFindLatestBucketWithData(seasonSessions, buckets, branch){
   for(var i=buckets.length-1;i>=0;i--){
     var bs = bfTrialSeasonBucketSessions(seasonSessions, buckets[i]);
-    var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+    var trialBs = bfTrialSeasonFilterTrial(bs, branch, BF_TRIAL_SEASON_AGE);
     if(bookfastSummarize(trialBs).capacity>0) return i;
   }
   return buckets.length-1; // 整季都沒有資料時，還是退回最後一筆，不要整個留白
@@ -9229,20 +9330,12 @@ function bfTrialSeasonSetTimeslot(ts){
 
 function bfTrialSeasonSetGranularity(gran){
   BF_TRIAL_SEASON_GRAN = gran;
-  var weekBtn = document.getElementById("bf-trialrate-season-gran-week"), monthBtn = document.getElementById("bf-trialrate-season-gran-month");
-  if(weekBtn) weekBtn.className = "btn "+(gran==="week"?"bp":"bs")+" sm";
-  if(monthBtn) monthBtn.className = "btn "+(gran==="month"?"bp":"bs")+" sm";
-  if(gran === "month"){
-    BF_TRIAL_SEASON_WEEKDAYS = [];
-    BF_TRIAL_SEASON_TIMESLOT = "";
-    var tsSel0 = document.getElementById("bf-trialrate-season-timeslot");
-    if(tsSel0) tsSel0.value = "";
-  }
+  bfGranSyncButtons({week:"bf-trialrate-season-gran-week", month:"bf-trialrate-season-gran-month", season:"bf-trialrate-season-gran-season"}, gran);
   bfTrialSeasonRender();
 }
 
 function bfTrialSeasonRender(){
-  BF_TRIAL_SEASON_SELECTED_IDX = null; // 切換學期／週月分析時，下方表格重設回預設（最新一筆）
+  BF_TRIAL_SEASON_SELECTED_IDX = null; // 切換學期／週月季分析時，下方表格重設回預設（最新一筆）
   var rangeEl = document.getElementById("bf-trialrate-season-range-label");
   var emptyEl = document.getElementById("bf-trialrate-season-empty");
   var bodyEl = document.getElementById("bf-trialrate-season-body");
@@ -9257,11 +9350,11 @@ function bfTrialSeasonRender(){
   if(emptyEl) emptyEl.style.display = "none";
   if(bodyEl) bodyEl.style.display = "";
   if(rangeEl) rangeEl.textContent = bfSeasonsRangeLabel(cur.seasons);
-  var wdWrap = document.getElementById("bf-trialrate-season-weekday-wrap");
-  if(wdWrap) wdWrap.style.display = (BF_TRIAL_SEASON_GRAN==="month") ? "none" : "";
+  // 周幾/時段/年齡篩選在週/月/季三種粒度都可以用，不再因為切到月或季檢視就隱藏或重設。
   bfWeekdayMultiRenderTabs("bf-trialrate-season-weekday-tabs", BF_TRIAL_SEASON_WEEKDAYS, "bfTrialSeasonToggleWeekday");
   var tsSel = document.getElementById("bf-trialrate-season-timeslot");
   if(tsSel) tsSel.value = BF_TRIAL_SEASON_TIMESLOT;
+  bfAgeRenderTabs("bf-trialrate-season-age-tabs", BF_TRIAL_SEASON_AGE, "bfTrialSeasonSetAge");
   bfTrialSeasonRenderBranchTabs(BF_TRIAL_SEASON_BRANCH);
   var buckets = bfSeasonsBuildConcatBuckets(cur.seasons, BF_TRIAL_SEASON_GRAN);
   bfTrialSeasonRenderChart(cur.sessions, buckets);
@@ -9273,6 +9366,7 @@ var BF_STUDENT_SEASON_BRANCH = "合計";
 var BF_STUDENT_SEASON_SELECTED_SEASONS = []; // 複選的季度代碼陣列；空陣列＝尚未解析，由 bfStudentSeasonSessions() 補上預設（本學期）
 var BF_STUDENT_SEASON_WEEKDAYS = []; // 複選的星期幾數字字串陣列；空陣列＝不限（全週合計）
 var BF_STUDENT_SEASON_TIMESLOT = ""; // ""=不限，否則 "am"/"pm"/"ev"
+var BF_STUDENT_SEASON_AGE = ""; // ""=不限，否則 "親子"/"幼兒"/"兒童"
 var BF_STUDENT_SEASON_SELECTED_IDX = null; // 下方「上週/上月」表格目前對應整季折線圖的哪一個時間點，null=預設最新一筆
 var BF_STUDENT_SEASON_LAST_SESSIONS = null;
 var BF_STUDENT_SEASON_LAST_BUCKETS = null;
@@ -9285,8 +9379,9 @@ var BF_STUDENT_SEASON_SERIES = [
 
 function bfStudentSeasonSessions(){
   if(!BF_STUDENT_SEASON_SELECTED_SEASONS.length){
-    var d = bfSeasonsDefaultCode();
-    if(d) BF_STUDENT_SEASON_SELECTED_SEASONS = [d];
+    var n = (BF_STUDENT_SEASON_GRAN==="week") ? 1 : 3; // 月/季檢視預設最新一季＋往回2季（共3季），週檢視維持預設1季
+    var defaults = bfSeasonsDefaultCodes(n);
+    if(defaults.length) BF_STUDENT_SEASON_SELECTED_SEASONS = defaults;
   }
   var seasons = bfSeasonsResolveSelected(BF_STUDENT_SEASON_SELECTED_SEASONS);
   if(!seasons.length) return { seasons:[], sessions:[] };
@@ -9302,6 +9397,15 @@ function bfStudentSeasonToggleWeekday(w){
   if(w===""){ BF_STUDENT_SEASON_WEEKDAYS = []; }
   else { BF_STUDENT_SEASON_WEEKDAYS = bfMultiToggle(BF_STUDENT_SEASON_WEEKDAYS, w, true); }
   bfWeekdayMultiRenderTabs("bf-studentrate-season-weekday-tabs", BF_STUDENT_SEASON_WEEKDAYS, "bfStudentSeasonToggleWeekday");
+  var cur = bfStudentSeasonSessions();
+  if(!cur.seasons.length) return;
+  var buckets = bfSeasonsBuildConcatBuckets(cur.seasons, BF_STUDENT_SEASON_GRAN);
+  bfStudentSeasonRenderChart(cur.sessions, buckets);
+}
+
+function bfStudentSeasonSetAge(age){
+  BF_STUDENT_SEASON_AGE = age;
+  bfAgeRenderTabs("bf-studentrate-season-age-tabs", BF_STUDENT_SEASON_AGE, "bfStudentSeasonSetAge");
   var cur = bfStudentSeasonSessions();
   if(!cur.seasons.length) return;
   var buckets = bfSeasonsBuildConcatBuckets(cur.seasons, BF_STUDENT_SEASON_GRAN);
@@ -9331,7 +9435,7 @@ function bfStudentSeasonRenderChart(seasonSessions, buckets){
   var branch = BF_STUDENT_SEASON_BRANCH;
   var capPerBucket = buckets.map(function(b){
     var bs = bfStudentSeasonBucketSessions(seasonSessions, b);
-    var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+    var trialBs = bfTrialSeasonFilterTrial(bs, branch, BF_STUDENT_SEASON_AGE);
     return bookfastSummarize(trialBs).capacity;
   });
   var datasets = BF_STUDENT_SEASON_SERIES.map(function(s){
@@ -9339,14 +9443,14 @@ function bfStudentSeasonRenderChart(seasonSessions, buckets){
       label: s.label,
       data: buckets.map(function(b, idx){
         var bs = bfStudentSeasonBucketSessions(seasonSessions, b);
-        var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+        var trialBs = bfTrialSeasonFilterTrial(bs, branch, BF_STUDENT_SEASON_AGE);
         var studentSum = bookfastStudentTypeSum(bookfastTicketSum(trialBs));
         var cap = capPerBucket[idx];
         return cap>0 ? Math.round((studentSum[s.key]||0)/cap*1000)/10 : null;
       }),
       counts: buckets.map(function(b, idx){
         var bs = bfStudentSeasonBucketSessions(seasonSessions, b);
-        var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+        var trialBs = bfTrialSeasonFilterTrial(bs, branch, BF_STUDENT_SEASON_AGE);
         var studentSum = bookfastStudentTypeSum(bookfastTicketSum(trialBs));
         return studentSum[s.key]||0;
       }),
@@ -9357,7 +9461,7 @@ function bfStudentSeasonRenderChart(seasonSessions, buckets){
     label: "總計",
     data: buckets.map(function(b, idx){
       var bs = bfStudentSeasonBucketSessions(seasonSessions, b);
-      var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+      var trialBs = bfTrialSeasonFilterTrial(bs, branch, BF_STUDENT_SEASON_AGE);
       var studentSum = bookfastStudentTypeSum(bookfastTicketSum(trialBs));
       var total = bookfastStudentTypeTotal(studentSum);
       var cap = capPerBucket[idx];
@@ -9365,7 +9469,7 @@ function bfStudentSeasonRenderChart(seasonSessions, buckets){
     }),
     counts: buckets.map(function(b, idx){
       var bs = bfStudentSeasonBucketSessions(seasonSessions, b);
-      var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+      var trialBs = bfTrialSeasonFilterTrial(bs, branch, BF_STUDENT_SEASON_AGE);
       var studentSum = bookfastStudentTypeSum(bookfastTicketSum(trialBs));
       return bookfastStudentTypeTotal(studentSum);
     }),
@@ -9394,7 +9498,7 @@ function bfStudentSeasonRenderChart(seasonSessions, buckets){
             return v+"%"+(n!=null ? "("+n+")" : "");
           }
         },
-        title:{ display:true, text:(BF_STUDENT_SEASON_GRAN==="week"?"週趨勢":"月趨勢")+"｜"+branch+"館 體驗班約課率（依學員別）"+(BF_STUDENT_SEASON_WEEKDAYS.length?"－僅"+BF_STUDENT_SEASON_WEEKDAYS.map(function(w){ return BF_WEEKDAY_LABELS[w]; }).join("/"):"")+(BF_STUDENT_SEASON_TIMESLOT!==""?"－"+BF_TIMESLOT_LABELS[BF_STUDENT_SEASON_TIMESLOT]:"") }
+        title:{ display:true, text:bfGranLabel(BF_STUDENT_SEASON_GRAN)+"｜"+branch+"館 體驗班約課率（依學員別）"+(BF_STUDENT_SEASON_WEEKDAYS.length?"－僅"+BF_STUDENT_SEASON_WEEKDAYS.map(function(w){ return BF_WEEKDAY_LABELS[w]; }).join("/"):"")+(BF_STUDENT_SEASON_TIMESLOT!==""?"－"+BF_TIMESLOT_LABELS[BF_STUDENT_SEASON_TIMESLOT]:"")+(BF_STUDENT_SEASON_AGE?"－"+BF_STUDENT_SEASON_AGE:"") }
       }
     },
     plugins: (typeof ChartDataLabels!=="undefined") ? [ChartDataLabels] : []
@@ -9414,7 +9518,7 @@ function bfStudentSeasonChartClick(evt, elements, chart){
 function bfStudentSeasonFindLatestBucketWithData(seasonSessions, buckets, branch){
   for(var i=buckets.length-1;i>=0;i--){
     var bs = bfStudentSeasonBucketSessions(seasonSessions, buckets[i]);
-    var trialBs = bfTrialSeasonFilterTrial(bs, branch);
+    var trialBs = bfTrialSeasonFilterTrial(bs, branch, BF_STUDENT_SEASON_AGE);
     if(bookfastSummarize(trialBs).capacity>0) return i;
   }
   return buckets.length-1; // 整季都沒有資料時，還是退回最後一筆，不要整個留白
@@ -9458,20 +9562,12 @@ function bfStudentSeasonSetTimeslot(ts){
 
 function bfStudentSeasonSetGranularity(gran){
   BF_STUDENT_SEASON_GRAN = gran;
-  var weekBtn = document.getElementById("bf-studentrate-season-gran-week"), monthBtn = document.getElementById("bf-studentrate-season-gran-month");
-  if(weekBtn) weekBtn.className = "btn "+(gran==="week"?"bp":"bs")+" sm";
-  if(monthBtn) monthBtn.className = "btn "+(gran==="month"?"bp":"bs")+" sm";
-  if(gran === "month"){
-    BF_STUDENT_SEASON_WEEKDAYS = [];
-    BF_STUDENT_SEASON_TIMESLOT = "";
-    var tsSel0 = document.getElementById("bf-studentrate-season-timeslot");
-    if(tsSel0) tsSel0.value = "";
-  }
+  bfGranSyncButtons({week:"bf-studentrate-season-gran-week", month:"bf-studentrate-season-gran-month", season:"bf-studentrate-season-gran-season"}, gran);
   bfStudentSeasonRender();
 }
 
 function bfStudentSeasonRender(){
-  BF_STUDENT_SEASON_SELECTED_IDX = null; // 切換學期／週月分析時，下方表格重設回預設（最新一筆）
+  BF_STUDENT_SEASON_SELECTED_IDX = null; // 切換學期／週月季分析時，下方表格重設回預設（最新一筆）
   var rangeEl = document.getElementById("bf-studentrate-season-range-label");
   var emptyEl = document.getElementById("bf-studentrate-season-empty");
   var bodyEl = document.getElementById("bf-studentrate-season-body");
@@ -9486,11 +9582,11 @@ function bfStudentSeasonRender(){
   if(emptyEl) emptyEl.style.display = "none";
   if(bodyEl) bodyEl.style.display = "";
   if(rangeEl) rangeEl.textContent = bfSeasonsRangeLabel(cur.seasons);
-  var wdWrap = document.getElementById("bf-studentrate-season-weekday-wrap");
-  if(wdWrap) wdWrap.style.display = (BF_STUDENT_SEASON_GRAN==="month") ? "none" : "";
+  // 周幾/時段/年齡篩選在週/月/季三種粒度都可以用，不再因為切到月或季檢視就隱藏或重設。
   bfWeekdayMultiRenderTabs("bf-studentrate-season-weekday-tabs", BF_STUDENT_SEASON_WEEKDAYS, "bfStudentSeasonToggleWeekday");
   var tsSel = document.getElementById("bf-studentrate-season-timeslot");
   if(tsSel) tsSel.value = BF_STUDENT_SEASON_TIMESLOT;
+  bfAgeRenderTabs("bf-studentrate-season-age-tabs", BF_STUDENT_SEASON_AGE, "bfStudentSeasonSetAge");
   bfStudentSeasonRenderBranchTabs(BF_STUDENT_SEASON_BRANCH);
   var buckets = bfSeasonsBuildConcatBuckets(cur.seasons, BF_STUDENT_SEASON_GRAN);
   bfStudentSeasonRenderChart(cur.sessions, buckets);
@@ -9777,9 +9873,10 @@ var NCC_RAW = { "西屯":{}, "北屯":{} };
 var NCC_SEASONS = [];
 var NCC_BRANCH = "合計";
 var NCC_COURSE = "all";
-var NCC_SELECTED_SEASONS = []; // 複選的季度代碼陣列（如 ["2026S2","2026S3"]）；空陣列＝尚未解析，由 nccResolveSelectedSeasons() 補上預設（最新一季）
+var NCC_SELECTED_SEASONS = []; // 複選的季度代碼陣列（如 ["2026S2","2026S3"]）；空陣列＝尚未解析，由 nccResolveSelectedSeasons() 補上預設（最新一季＋往回2季）
 var NCC_WEEKDAYS = []; // 複選的星期幾數字字串陣列；空陣列＝不限（全週合計）
 var NCC_TIMESLOT = "";    // ""=不限；否則 "am"(上午09-12)／"pm"(下午13-17)／"ev"(晚上18-20)
+var NCC_GRAN = "month"; // "month"=月分析（逐月明細，預設）｜"season"=季分析（每個選取季度一個資料點，整季平均）
 var _nccChart = null;
 var NCC_SELECTED_PERIOD_IDX = null; // 點選折線圖上某個月份 bucket 後，歷史季度數字表格要顯示哪一個 bucket 的 index
 var NCC_LAST_BUCKETS = null; // 供圖表點擊事件重新渲染表格用，記住最近一次渲染圖表時的 buckets
@@ -9899,18 +9996,24 @@ function nccSeasonsDefaultCode(){
   return sorted.length ? sorted[0] : null; // 最新一季
 }
 
+// 最新 n 季（含最新一季本身，往回數），用於月/季檢視的預設「最新一季＋往回2季」。
+function nccSeasonsDefaultCodes(n){
+  var sorted = nccSeasonsSortedDesc(); // 新到舊
+  return sorted.slice(0, n);
+}
+
 // 解析 NCC_SELECTED_SEASONS（複選的季度代碼陣列）：為空、或裡面的代碼對不到目前已載入的季度時，
-// 退回預設（最新一季）；回傳時已由舊到新排序，供串接時間軸用。
+// 退回預設（最新一季＋往回2季，共3季；月檢視、季檢視都是同一套預設邏輯，NCC 沒有週檢視）；
+// 回傳時已由舊到新排序，供串接時間軸用。
 function nccResolveSelectedSeasons(){
   if(!NCC_SELECTED_SEASONS.length){
-    var d = nccSeasonsDefaultCode();
-    if(d) NCC_SELECTED_SEASONS = [d];
+    var defaults = nccSeasonsDefaultCodes(3);
+    if(defaults.length) NCC_SELECTED_SEASONS = defaults.slice();
   }
   var all = NCC_SEASONS||[];
   var picked = NCC_SELECTED_SEASONS.filter(function(s){ return all.indexOf(s)>=0; });
   if(!picked.length){
-    var d2 = nccSeasonsDefaultCode();
-    picked = d2 ? [d2] : [];
+    picked = nccSeasonsDefaultCodes(3);
   }
   return picked.slice().sort(function(a,b){ return nccSeasonSortKey(a)-nccSeasonSortKey(b); });
 }
@@ -9945,28 +10048,54 @@ function nccSeasonMonthKeys(season){
   return Object.keys(set).sort();
 }
 
-// 把複選的多個季各自實際出現過的月份，依時間先後（seasons 已由舊到新排序）串成一條連續時間軸；
-// 每個 bucket 記住屬於哪一季（seasonCode）＋哪個月（monthKey），選取超過一季時在 label 前面加上
-// 季別短碼，避免跨季/跨年時月份標籤重複混淆（例如兩個不同年的「9月」）。
-function nccBuildConcatBuckets(seasons){
-  var buckets = [];
-  var multi = seasons.length>1;
+// 把複選的多個季建成折線圖的時間軸 bucket 陣列（seasons 已由舊到新排序）。
+// gran="season" 時不展開月份，每個選取的季度本身就是一個資料點（整季平均）；
+// gran="month"（預設）時，把每一季實際出現過的月份依時間先後串成一條連續時間軸，選取超過
+// 一季時在 label 前面加上季別代碼，避免跨季/跨年時月份標籤重複混淆。季跟季交接處如果剛好
+// 出現同一個真實月份（monthKey 相同，例如季度邊界不是月初），兩季的 bucket 會合併成同一個
+// 資料點（底層列資料加總），X 軸標籤同時標出兩個季的代碼。
+function nccBuildConcatBuckets(seasons, gran){
+  if(gran === "season"){
+    return seasons.map(function(s){ return { label:s, seasonCodes:[s] }; });
+  }
+  var raw = [];
   seasons.forEach(function(season){
     nccSeasonMonthKeys(season).forEach(function(mk){
       var m = mk.match(/^(\d{4})-(\d{2})$/);
       var label = m ? (parseInt(m[2],10)+"月") : mk;
-      if(multi) label = season+" "+label;
-      buckets.push({ label:label, seasonCode:season, monthKey:mk });
+      raw.push({ label:label, seasonCodes:[season], monthKey:mk });
     });
   });
-  return buckets;
+  var merged = [];
+  raw.forEach(function(b){
+    var prev = merged.length ? merged[merged.length-1] : null;
+    if(prev && prev.monthKey===b.monthKey){
+      prev.seasonCodes = prev.seasonCodes.concat(b.seasonCodes);
+    } else {
+      merged.push(b);
+    }
+  });
+  var multi = seasons.length>1;
+  if(multi){
+    merged.forEach(function(b){
+      var uniq = b.seasonCodes.filter(function(c,i){ return b.seasonCodes.indexOf(c)===i; });
+      b.label = uniq.join("/")+" "+b.label;
+    });
+  }
+  return merged;
 }
 
-// 給定某個月份 bucket 與分館，取出該月份範圍內、套用周幾/時段篩選後的原始列資料——刻意不套用
+// 給定某個 bucket（月份或整季）與分館，取出套用周幾/時段篩選後的原始列資料——刻意不套用
 // NCC_COURSE（課程類別頁籤），因為歷史季度數字表格固定要同時列出親子／幼兒／兒童＋合計，不受
-// 上方課程類別頁籤選擇影響（跟 bf 約課率表格固定顯示全部類別+合計的邏輯一致）。
+// 上方課程類別頁籤選擇影響（跟 bf 約課率表格固定顯示全部類別+合計的邏輯一致）。bucket.monthKey
+// 有值時（月檢視，含合併後的 bucket）限定該月份；季檢視的 bucket 沒有 monthKey，取整季資料。
 function nccBucketBaseRows(bucket, branch){
-  var rows = nccRowsFor(branch, bucket.seasonCode).filter(function(r){ return nccMonthOf(r)===bucket.monthKey; });
+  var rows = [];
+  (bucket.seasonCodes||[]).forEach(function(sc){
+    var r = nccRowsFor(branch, sc);
+    if(bucket.monthKey) r = r.filter(function(row){ return nccMonthOf(row)===bucket.monthKey; });
+    rows = rows.concat(r);
+  });
   return nccApplyWeekdayTimeslot(rows, NCC_WEEKDAYS, NCC_TIMESLOT);
 }
 
@@ -10025,12 +10154,13 @@ function nccSeasonRenderHistoryTable(buckets){
   body += rowHtml("合計", totalAgg, true);
 
   var periodLabel = bucket.label + (idx===latestWithDataIdx ? "・最新" : "");
-  el.innerHTML = "<div style='font-size:12px;color:var(--tx3);margin:0 0 4px'>月份："+periodLabel+"・"+branch+"館</div>"+
+  var periodHeader = (NCC_GRAN==="season") ? "季度" : "月份";
+  el.innerHTML = "<div style='font-size:12px;color:var(--tx3);margin:0 0 4px'>"+periodHeader+"："+periodLabel+"・"+branch+"館</div>"+
     "<div class='tw dash-tbl' style='overflow-x:auto'><table><thead><tr><th>類別</th><th>體驗生數</th><th>正式生轉換</th><th>套票生轉換</th><th>候補</th></tr></thead><tbody>"+body+"</tbody></table></div>";
 }
 
 function nccChartTitle(){
-  var base = "月趨勢"; // 已改成「先選季(可複選)、再看月分析」，不再有單獨的季度長期趨勢模式
+  var base = (NCC_GRAN==="season") ? "季趨勢" : "月趨勢";
   var extra = "";
   if(NCC_WEEKDAYS.length) extra += "－僅"+NCC_WEEKDAYS.map(function(w){ return BF_WEEKDAY_LABELS[w]; }).join("/");
   if(NCC_TIMESLOT !== "") extra += "－"+(BF_TIMESLOT_LABELS[NCC_TIMESLOT]||NCC_TIMESLOT);
@@ -10106,17 +10236,24 @@ function nccPlanSyncDefaults(agg){
   nccPlanCompute();
 }
 
+function nccSetGranularity(gran){
+  NCC_GRAN = gran;
+  bfGranSyncButtons({month:"ncc-gran-month", season:"ncc-gran-season"}, gran);
+  nccSeasonRender();
+}
+
 function nccSeasonRender(){
-  NCC_SELECTED_PERIOD_IDX = null; // 篩選條件（分館/課程/周幾/時段/季度複選）改變時，歷史季度數字表格回到預設的「最新一期」
+  NCC_SELECTED_PERIOD_IDX = null; // 篩選條件（分館/課程/周幾/時段/季度複選/月季檢視）改變時，歷史季度數字表格回到預設的「最新一期」
   nccSeasonRenderBranchTabs();
   nccSeasonRenderCourseTabs();
   nccSeasonsRenderTabs();
+  bfGranSyncButtons({month:"ncc-gran-month", season:"ncc-gran-season"}, NCC_GRAN);
   bfWeekdayMultiRenderTabs("ncc-weekday-tabs", NCC_WEEKDAYS, "nccToggleWeekday");
   var tsSel = document.getElementById("ncc-timeslot");
   if(tsSel) tsSel.value = NCC_TIMESLOT;
   var seasons = nccResolveSelectedSeasons();
   nccSeasonsRenderTabs(); // 若剛才補上了預設季度，重畫一次頁籤才會反映出來
-  var buckets = nccBuildConcatBuckets(seasons);
+  var buckets = nccBuildConcatBuckets(seasons, NCC_GRAN);
   NCC_LAST_BUCKETS = buckets;
   var latestIdx = buckets.length ? nccFindLatestBucketWithData(buckets, NCC_BRANCH) : null;
   var agg = (latestIdx!=null) ? nccBucketAgg(buckets[latestIdx], NCC_BRANCH) : null;
