@@ -9112,6 +9112,17 @@ function bfGranLabel(gran){
   return "月趨勢";
 }
 
+// 下方明細表格「預設」（尚未點擊折線圖任何一個資料點）時用的標籤：把目前整段時間軸涵蓋到的
+// 所有季度代碼（去重、依出現順序）列出來，標註這是整段區間的合計數字，而不是某一週/月/季的
+// 單點數字。約課率(BF)、轉換率(NCC) 共用（兩邊的 bucket 都有 seasonCodes 陣列）。
+function bfBucketsSeasonCodesLabel(buckets){
+  var codes = [];
+  (buckets||[]).forEach(function(b){
+    (b.seasonCodes||[]).forEach(function(c){ if(codes.indexOf(c)<0) codes.push(c); });
+  });
+  return codes.join("、")+"（整段區間合計）";
+}
+
 // ── 體驗班約課率分析：整季分析（折線圖，依票券別呈現佔體驗班開課名額比例）──
 var BF_TRIAL_SEASON_GRAN = "week";
 var BF_TRIAL_SEASON_BRANCH = "合計";
@@ -9119,7 +9130,7 @@ var BF_TRIAL_SEASON_SELECTED_SEASONS = []; // 複選的季度代碼陣列（如 
 var BF_TRIAL_SEASON_WEEKDAYS = []; // 複選的星期幾數字字串陣列；空陣列＝不限（全週合計）
 var BF_TRIAL_SEASON_TIMESLOT = ""; // ""=不限，否則 "am"/"pm"/"ev"
 var BF_TRIAL_SEASON_AGE = ""; // ""=不限，否則 "親子"/"幼兒"/"兒童"
-var BF_TRIAL_SEASON_SELECTED_IDX = null; // 下方「上週/上月」表格目前對應整季折線圖的哪一個時間點（週或月的 bucket 索引），null=預設最新一筆
+var BF_TRIAL_SEASON_SELECTED_IDX = null; // 下方「上週/上月」表格目前對應整季折線圖的哪一個時間點（週或月的 bucket 索引），null=預設顯示整段區間合計
 var BF_TRIAL_SEASON_LAST_SESSIONS = null; // 供圖表點擊事件重新渲染表格用，記住最近一次渲染圖表時的 seasonSessions/buckets
 var BF_TRIAL_SEASON_LAST_BUCKETS = null;
 var _bfTrialSeasonChart = null;
@@ -9281,11 +9292,12 @@ function bfTrialSeasonChartClick(evt, elements, chart){
   if(BF_TRIAL_SEASON_LAST_BUCKETS) bfTrialSeasonRenderTable(BF_TRIAL_SEASON_LAST_SESSIONS, BF_TRIAL_SEASON_LAST_BUCKETS);
 }
 
-// 原本固定顯示「上週」的表格，現在改成跟整季折線圖共用同一張：週分析時預設顯示最新一週，
-// 月分析時預設顯示最新一個月；點擊折線圖上的資料點可切換成該週/該月的數據（沿用跟圖表完全
-// 相同的館別無關、僅依日期範圍＋周幾/時段篩選的 bfTrialSeasonBucketSessions，數字才會跟圖表對得起來）。
+// 下方表格跟整季折線圖共用同一張：預設（尚未點擊圖表任何一點）顯示目前整段選取區間（所有
+// 週/月/季 bucket）加總的總計數字；點擊折線圖上的某個資料點後，才切換成該週/該月/該季自己的
+// 數據（沿用跟圖表完全相同的館別無關、僅依日期範圍＋周幾/時段篩選的 bfTrialSeasonBucketSessions，
+// 數字才會跟圖表對得起來）。
 // 由後往前找「有值」的最後一個時間點：跟折線圖本身的邏輯一致（開課名額>0 該點才會畫出數字，
-// 否則是斷點/null），避免表格預設落在季末還沒有資料的未來週/月，顯示一片空白的「合計」列。
+// 否則是斷點/null），點擊到的點如果剛好是這一筆，表格上額外標註「・最新」方便辨識。
 function bfTrialSeasonFindLatestBucketWithData(seasonSessions, buckets, branch){
   for(var i=buckets.length-1;i>=0;i--){
     var bs = bfTrialSeasonBucketSessions(seasonSessions, buckets[i]);
@@ -9300,14 +9312,21 @@ function bfTrialSeasonRenderTable(seasonSessions, buckets){
   if(!tableEl) return;
   if(!buckets || !buckets.length){ tableEl.innerHTML = ""; return; }
   var branch = BF_TRIAL_SEASON_BRANCH;
-  var latestWithDataIdx = bfTrialSeasonFindLatestBucketWithData(seasonSessions, buckets, branch);
   var idx = BF_TRIAL_SEASON_SELECTED_IDX;
-  if(idx==null || idx<0 || idx>=buckets.length) idx = latestWithDataIdx;
-  BF_TRIAL_SEASON_SELECTED_IDX = idx;
-  var bucket = buckets[idx];
-  var bs = bfTrialSeasonBucketSessions(seasonSessions, bucket);
-  var periodLabel = bucket.label + (idx===latestWithDataIdx ? "・最新" : "");
-  var rangeLabel = bucket.start+" ～ "+bucket.end;
+  var bs, periodLabel, rangeLabel;
+  if(idx==null || idx<0 || idx>=buckets.length){
+    // 預設：顯示目前整段選取區間（所有 bucket）加總的總計數字，不再自動跳到「最新一筆有資料」
+    // 的單一週/月/季——使用者點擊圖表上的點之後，才會切換成該點自己的數字。
+    bs = bfApplyWeekdayTimeslotFilter(seasonSessions, BF_TRIAL_SEASON_WEEKDAYS, BF_TRIAL_SEASON_TIMESLOT);
+    periodLabel = bfBucketsSeasonCodesLabel(buckets);
+    rangeLabel = buckets[0].start+" ～ "+buckets[buckets.length-1].end;
+  } else {
+    var latestWithDataIdx = bfTrialSeasonFindLatestBucketWithData(seasonSessions, buckets, branch);
+    var bucket = buckets[idx];
+    bs = bfTrialSeasonBucketSessions(seasonSessions, bucket);
+    periodLabel = bucket.label + (idx===latestWithDataIdx ? "・最新" : "");
+    rangeLabel = bucket.start+" ～ "+bucket.end;
+  }
   tableEl.innerHTML = bookfastTrialRateMergedTable(periodLabel, rangeLabel, bs, branch);
 }
 
@@ -9335,7 +9354,7 @@ function bfTrialSeasonSetGranularity(gran){
 }
 
 function bfTrialSeasonRender(){
-  BF_TRIAL_SEASON_SELECTED_IDX = null; // 切換學期／週月季分析時，下方表格重設回預設（最新一筆）
+  BF_TRIAL_SEASON_SELECTED_IDX = null; // 切換學期／週月季分析時，下方表格重設回預設（整段區間合計）
   var rangeEl = document.getElementById("bf-trialrate-season-range-label");
   var emptyEl = document.getElementById("bf-trialrate-season-empty");
   var bodyEl = document.getElementById("bf-trialrate-season-body");
@@ -9367,7 +9386,7 @@ var BF_STUDENT_SEASON_SELECTED_SEASONS = []; // 複選的季度代碼陣列；�
 var BF_STUDENT_SEASON_WEEKDAYS = []; // 複選的星期幾數字字串陣列；空陣列＝不限（全週合計）
 var BF_STUDENT_SEASON_TIMESLOT = ""; // ""=不限，否則 "am"/"pm"/"ev"
 var BF_STUDENT_SEASON_AGE = ""; // ""=不限，否則 "親子"/"幼兒"/"兒童"
-var BF_STUDENT_SEASON_SELECTED_IDX = null; // 下方「上週/上月」表格目前對應整季折線圖的哪一個時間點，null=預設最新一筆
+var BF_STUDENT_SEASON_SELECTED_IDX = null; // 下方「上週/上月」表格目前對應整季折線圖的哪一個時間點，null=預設顯示整段區間合計
 var BF_STUDENT_SEASON_LAST_SESSIONS = null;
 var BF_STUDENT_SEASON_LAST_BUCKETS = null;
 var _bfStudentSeasonChart = null;
@@ -9514,7 +9533,7 @@ function bfStudentSeasonChartClick(evt, elements, chart){
 }
 
 // 由後往前找「有值」的最後一個時間點：跟折線圖本身的邏輯一致（開課名額>0 該點才會畫出數字，
-// 否則是斷點/null），避免表格預設落在季末還沒有資料的未來週/月，顯示一片空白的「合計」列。
+// 否則是斷點/null）；點擊到的點如果剛好是這一筆，表格上額外標註「・最新」方便辨識。
 function bfStudentSeasonFindLatestBucketWithData(seasonSessions, buckets, branch){
   for(var i=buckets.length-1;i>=0;i--){
     var bs = bfStudentSeasonBucketSessions(seasonSessions, buckets[i]);
@@ -9524,22 +9543,27 @@ function bfStudentSeasonFindLatestBucketWithData(seasonSessions, buckets, branch
   return buckets.length-1; // 整季都沒有資料時，還是退回最後一筆，不要整個留白
 }
 
-// 原本固定顯示「上週」的表格，現在改成跟整季折線圖共用同一張：週分析時預設顯示最新一週，
-// 月分析時預設顯示最新一個月；點擊折線圖上的資料點可切換成該週/該月的數據。
-// 館別跟著整季折線圖上方選的館別走（不再有自己獨立的館別頁籤）。
+// 下方表格跟整季折線圖共用同一張：預設（尚未點擊圖表任何一點）顯示目前整段選取區間（所有
+// 週/月/季 bucket）加總的總計數字；點擊折線圖上的某個資料點後，才切換成該週/該月/該季自己的
+// 數據。館別跟著整季折線圖上方選的館別走（不再有自己獨立的館別頁籤）。
 function bfStudentSeasonRenderTable(seasonSessions, buckets){
   var tableEl = document.getElementById("bf-studentrate-table");
   if(!tableEl) return;
   if(!buckets || !buckets.length){ tableEl.innerHTML = ""; return; }
   var branch = BF_STUDENT_SEASON_BRANCH;
-  var latestWithDataIdx = bfStudentSeasonFindLatestBucketWithData(seasonSessions, buckets, branch);
   var idx = BF_STUDENT_SEASON_SELECTED_IDX;
-  if(idx==null || idx<0 || idx>=buckets.length) idx = latestWithDataIdx;
-  BF_STUDENT_SEASON_SELECTED_IDX = idx;
-  var bucket = buckets[idx];
-  var bs = bfStudentSeasonBucketSessions(seasonSessions, bucket);
-  var periodLabel = bucket.label + (idx===latestWithDataIdx ? "・最新" : "");
-  var rangeLabel = bucket.start+" ～ "+bucket.end;
+  var bs, periodLabel, rangeLabel;
+  if(idx==null || idx<0 || idx>=buckets.length){
+    bs = bfApplyWeekdayTimeslotFilter(seasonSessions, BF_STUDENT_SEASON_WEEKDAYS, BF_STUDENT_SEASON_TIMESLOT);
+    periodLabel = bfBucketsSeasonCodesLabel(buckets);
+    rangeLabel = buckets[0].start+" ～ "+buckets[buckets.length-1].end;
+  } else {
+    var latestWithDataIdx = bfStudentSeasonFindLatestBucketWithData(seasonSessions, buckets, branch);
+    var bucket = buckets[idx];
+    bs = bfStudentSeasonBucketSessions(seasonSessions, bucket);
+    periodLabel = bucket.label + (idx===latestWithDataIdx ? "・最新" : "");
+    rangeLabel = bucket.start+" ～ "+bucket.end;
+  }
   tableEl.innerHTML = bookfastStudentRateMergedTable(periodLabel, rangeLabel, bs, branch);
 }
 
@@ -9567,7 +9591,7 @@ function bfStudentSeasonSetGranularity(gran){
 }
 
 function bfStudentSeasonRender(){
-  BF_STUDENT_SEASON_SELECTED_IDX = null; // 切換學期／週月季分析時，下方表格重設回預設（最新一筆）
+  BF_STUDENT_SEASON_SELECTED_IDX = null; // 切換學期／週月季分析時，下方表格重設回預設（整段區間合計）
   var rangeEl = document.getElementById("bf-studentrate-season-range-label");
   var emptyEl = document.getElementById("bf-studentrate-season-empty");
   var bodyEl = document.getElementById("bf-studentrate-season-body");
@@ -10099,6 +10123,16 @@ function nccBucketBaseRows(bucket, branch){
   return nccApplyWeekdayTimeslot(rows, NCC_WEEKDAYS, NCC_TIMESLOT);
 }
 
+// 整段選取區間（所有 bucket）加總的原始列資料：bucket 彼此已經是互斥、不重複的區段（相鄰
+// 季度交接處的合併邏輯已經處理過），直接把每個 bucket 自己的列資料串起來，加總起來就是目前
+// 整段區間（不分月份/季度）的總表資料；用於下方明細表格「預設」（尚未點擊圖表任何一點）時
+// 顯示整段區間合計，而不是單一月份/季度。
+function nccAllSelectedRows(buckets, branch){
+  var rows = [];
+  (buckets||[]).forEach(function(b){ rows = rows.concat(nccBucketBaseRows(b, branch)); });
+  return rows;
+}
+
 // 依目前選擇的課程類型（NCC_COURSE）彙總某個月份 bucket、某分館的轉換率統計（圖表折線用）。
 function nccBucketAgg(bucket, branch){
   var rows = nccFilterCourse(nccBucketBaseRows(bucket, branch), NCC_COURSE);
@@ -10122,8 +10156,9 @@ function nccSeasonChartClick(evt, elements, chart){
   if(NCC_LAST_BUCKETS) nccSeasonRenderHistoryTable(NCC_LAST_BUCKETS);
 }
 
-// 原本列出「所有期間」每列一季/月的表格，改成跟約課率表格一樣：點擊折線圖上哪個月份，就顯示那個
-// 月份的明細；表格固定展開（不收折）；並且依親子／幼兒／兒童分列的細項（＋合計列）。
+// 下方明細表格：預設（尚未點擊折線圖任何一個資料點）顯示目前整段選取區間（所有月/季 bucket）
+// 加總的總計數字；點擊折線圖上哪個月份/季度，才切換成那一筆自己的明細。表格固定展開（不收
+// 折）；並且依親子／幼兒／兒童分列的細項（＋合計列）。
 function nccSeasonRenderHistoryTable(buckets){
   var el = document.getElementById("ncc-history-table");
   if(!el) return;
@@ -10132,12 +10167,21 @@ function nccSeasonRenderHistoryTable(buckets){
     el.innerHTML = "<div style='color:var(--tx3);font-size:13px;padding:8px 0'>尚無資料</div>";
     return;
   }
-  var latestWithDataIdx = nccFindLatestBucketWithData(buckets, branch);
   var idx = NCC_SELECTED_PERIOD_IDX;
-  if(idx==null || idx<0 || idx>=buckets.length) idx = latestWithDataIdx;
-  NCC_SELECTED_PERIOD_IDX = idx;
-  var bucket = buckets[idx];
-  var baseRows = nccBucketBaseRows(bucket, branch);
+  var baseRows, periodLabel, periodHeader;
+  if(idx==null || idx<0 || idx>=buckets.length){
+    // 預設：顯示目前整段選取區間（所有 bucket）加總的總計數字，不再自動跳到「最新一筆有資料」
+    // 的單一月份/季度——使用者點擊圖表上的點之後，才會切換成該點自己的數字。
+    baseRows = nccAllSelectedRows(buckets, branch);
+    periodLabel = bfBucketsSeasonCodesLabel(buckets);
+    periodHeader = "期間";
+  } else {
+    var latestWithDataIdx = nccFindLatestBucketWithData(buckets, branch);
+    var bucket = buckets[idx];
+    baseRows = nccBucketBaseRows(bucket, branch);
+    periodLabel = bucket.label + (idx===latestWithDataIdx ? "・最新" : "");
+    periodHeader = (NCC_GRAN==="season") ? "季度" : "月份";
+  }
 
   function cell(n, rate){ return n+"（"+nccFmtPct(rate)+"）"; }
   function rowHtml(label, agg, bold){
@@ -10153,8 +10197,6 @@ function nccSeasonRenderHistoryTable(buckets){
   var totalAgg = nccAggregateRows(baseRows);
   body += rowHtml("合計", totalAgg, true);
 
-  var periodLabel = bucket.label + (idx===latestWithDataIdx ? "・最新" : "");
-  var periodHeader = (NCC_GRAN==="season") ? "季度" : "月份";
   el.innerHTML = "<div style='font-size:12px;color:var(--tx3);margin:0 0 4px'>"+periodHeader+"："+periodLabel+"・"+branch+"館</div>"+
     "<div class='tw dash-tbl' style='overflow-x:auto'><table><thead><tr><th>類別</th><th>體驗生數</th><th>正式生轉換</th><th>套票生轉換</th><th>候補</th></tr></thead><tbody>"+body+"</tbody></table></div>";
 }
@@ -10243,7 +10285,7 @@ function nccSetGranularity(gran){
 }
 
 function nccSeasonRender(){
-  NCC_SELECTED_PERIOD_IDX = null; // 篩選條件（分館/課程/周幾/時段/季度複選/月季檢視）改變時，歷史季度數字表格回到預設的「最新一期」
+  NCC_SELECTED_PERIOD_IDX = null; // 篩選條件（分館/課程/周幾/時段/季度複選/月季檢視）改變時，歷史季度數字表格回到預設的「整段區間合計」
   nccSeasonRenderBranchTabs();
   nccSeasonRenderCourseTabs();
   nccSeasonsRenderTabs();
