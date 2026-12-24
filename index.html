@@ -6631,6 +6631,16 @@ function dashBuildCapacitySources(){
 // 從學期行事曆算出「今天算哪個學期」，來更新 DASH_SEASON_CURRENT/NEXT（代碼，用於
 // 满班率檔案名精準配對）與 DASH_SEASON_*_FOLDER（中文資料夾名，用於續報資料夾精準
 // 配對）。行事曆尚未設定或讀取失敗時，全部保持預設值不變。
+// 讓出主執行緒一個 tick：Promise 的 .then() 鏈本身不會中斷同一輪已經在跑的同步運算，
+// 所以像「解析整本 Excel」「跑完一整輪分類＋重畫好幾個區塊」這種前後緊接著的大量同步運算，
+// 即使寫成好幾個 .then()，瀏覽器在這整段期間都完全沒有機會重繪畫面或處理使用者輸入，
+// 連續超過幾秒就會跳出「網頁沒有回應」。在幾個耗時最長的同步運算之間插入
+// dashYield()，讓瀏覽器有機會喘口氣，是直接針對「跳出無回應視窗」這個症狀的做法
+// （不一定會縮短總運算時間，但能避免被瀏覽器判定成卡死）。
+function dashYield(){
+  return new Promise(function(resolve){ setTimeout(resolve, 0); });
+}
+
 function dashResolveSeason(){
   return seasonCalLoad().then(function(){
     var cur = seasonComputeCurrent(new Date());
@@ -7292,16 +7302,31 @@ function bookfastResultByKey(key){
   return null;
 }
 
+// courseName -> 分類結果的記憶快取：同一次讀取資料／渲染，同一個課程名稱常常會被
+// bookfastClassifyCourse 重複分類好幾次（約課率、票券、教師、季度折線圖等好幾個區塊
+// 各自都要跑一次全部課程紀錄），但全學院實際出現過的課程名稱種類很少（通常幾十種），
+// 把結果記住起來，同一個名稱只需真正比對一次規則，大幅減少重複的關鍵字掃描，是「進入
+// 網頁讀取資料很久、瀏覽器跳出無回應」最主要的效能瓶頸來源。
+// 快取只在 BOOKFAST_CLASSIFY_RULES 本身真的被換掉／編輯過的那幾個時間點清空
+// （見 bookfastClassifyCacheClear 的呼叫處），其餘時間（例如切換分館/季度/篩選器）
+// 規則都沒變，快取可以安心沿用，不會有讀到舊分類結果的問題。
+var BOOKFAST_CLASSIFY_CACHE = {};
+function bookfastClassifyCacheClear(){
+  BOOKFAST_CLASSIFY_CACHE = {};
+}
 function bookfastClassifyCourse(courseName){
   courseName = courseName || "";
+  if(BOOKFAST_CLASSIFY_CACHE.hasOwnProperty(courseName)) return BOOKFAST_CLASSIFY_CACHE[courseName];
+  var result = null;
   for(var i=0;i<BOOKFAST_CLASSIFY_RULES.length;i++){
     var rule = BOOKFAST_CLASSIFY_RULES[i];
     if(rule && rule.keyword && courseName.indexOf(rule.keyword)>=0){
       var res = bookfastResultByKey(rule.resultKey);
-      if(res) return res;
+      if(res){ result = res; break; }
     }
   }
-  return null; // 未分類
+  BOOKFAST_CLASSIFY_CACHE[courseName] = result;
+  return result; // 未分類時 result 維持 null
 }
 
 // 這筆 session 是不是體驗班課程（親子/幼兒/兒童皆算）——體驗班票券分析／
@@ -8055,6 +8080,7 @@ function courseClsOpen(){
   document.getElementById("coursecls-ov").classList.add("open");
   bookfastClassifyLoad().then(function(rules){
     BOOKFAST_CLASSIFY_RULES = rules;
+    bookfastClassifyCacheClear(); // 規則剛從雲端重新讀回來，清掉舊快取
     courseClsRender();
     courseClsSetBtnsDisabled(false);
   }).catch(function(err){
@@ -8070,6 +8096,7 @@ function courseClsSaveAll(){
   if(statusEl) statusEl.textContent = "儲存中…";
   bookfastClassifySave(BOOKFAST_CLASSIFY_RULES).then(function(){
     if(statusEl) statusEl.textContent = "已儲存";
+    bookfastClassifyCacheClear(); // 規則剛被編輯過，清掉舊快取才不會重畫出編輯前的舊分類結果
     bookfastRenderRateSection(BOOKFAST_DATA);
     setTimeout(function(){
       var ov = document.getElementById("coursecls-ov");
@@ -9622,11 +9649,14 @@ function dashLoadBookfastSection(token){
     BOOKFAST_CLASSIFY_RULES = results[1];
     BOOKFAST_TICKET_CLS_RULES = results[2];
     DASH_SECTION_VISIBILITY = results[3];
+    bookfastClassifyCacheClear(); // 規則剛重新載入，清掉舊快取（見 bookfastClassifyCourse 上方說明）
     dashSecVisApply();
     bookfastRender(BOOKFAST_DATA);
     bookfastRenderTeacherSection(BOOKFAST_DATA);
+  }).then(dashYield).then(function(){
     bookfastRenderRateSection(BOOKFAST_DATA);
     bookfastRenderTicketSection(BOOKFAST_DATA);
+  }).then(dashYield).then(function(){
     if(typeof bfTrialSeasonRender === "function") bfTrialSeasonRender();
     if(typeof bfStudentSeasonRender === "function") bfStudentSeasonRender();
   }).catch(function(e){
@@ -9909,23 +9939,27 @@ function nccLoadData(token){
   return nccResolveFiles(token).then(function(files){
     var raw = { "西屯":{}, "北屯":{} };
     var seasonSet = {};
-    var chain = Promise.resolve();
-    ["西屯","北屯"].forEach(function(b){
-      chain = chain.then(function(){
-        if(!files[b]) return;
-        return nccDownloadWorkbook(token, files[b]).then(function(wb){
-          (wb.SheetNames||[]).forEach(function(sn){
-            var key = nccSeasonSortKey(sn);
-            if(key===null) return;
+    function loadBranch(b){
+      if(!files[b]) return Promise.resolve();
+      return nccDownloadWorkbook(token, files[b]).then(function(wb){
+        var sheetNames = (wb.SheetNames||[]).filter(function(sn){ return nccSeasonSortKey(sn)!==null; });
+        // 逐張季度工作表解析，中間穿插 dashYield() 讓瀏覽器有機會喘口氣：每張工作表都要
+        // 跑兩次完整的 XLSX.utils.sheet_to_json（nccParseSheet 裡一次要文字格式、一次要
+        // 原始數值），一本活頁簿裡好幾季的工作表這樣接連解析，是整個頁面讀取過程數一數二
+        // 耗時的同步運算，不插入讓步點很容易連續卡住超過瀏覽器判定「無回應」的門檻。
+        return sheetNames.reduce(function(chain, sn){
+          return chain.then(dashYield).then(function(){
             var rows = nccParseSheet(wb.Sheets[sn], sn, b);
             if(!rows) return;
             raw[b][sn] = rows;
             seasonSet[sn] = true;
           });
-        });
+        }, Promise.resolve());
       });
-    });
-    return chain.then(function(){
+    }
+    // 西屯／北屯是兩個獨立檔案，下載＋解析彼此互不相依，平行處理讓兩館的網路下載時間
+    // 重疊，不用像以前那樣排隊等前一館全部處理完才開始下一館。
+    return Promise.all(["西屯","北屯"].map(loadBranch)).then(function(){
       NCC_RAW = raw;
       NCC_SEASONS = Object.keys(seasonSet).sort(function(x,y){ return nccSeasonSortKey(x)-nccSeasonSortKey(y); });
       return { raw:raw, seasons:NCC_SEASONS };
