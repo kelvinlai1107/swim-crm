@@ -3078,10 +3078,12 @@ function stuParseExcel(file, hallName, hallCode){
 // 班次完全不動——避免因為匯入檔案只涵蓋部分班次，就誤把其他班次的學員清空。
 // 既有格子的座位數(容量)如果比這次匯入的人數少，會自動往後補位置（不會因為
 // 這樣就漏掉學員）；比匯入人數多的話，多出來的座位顯示為空位。
-// 回傳 {updated, newCombos, staleCombos}：
+// 匯入資料裡有、但班級管理/劃位表目前完全沒有這個班次格子的組合，會直接在
+// 班級管理自動新增這個班次（週幾＋時段＋班別＋老師），並把這次匯入的學員名單
+// 直接帶進去，不用再回班級管理手動新增一次。
+// 回傳 {updated, created, staleCombos}：
 //   - updated：實際被更新的既有格子數
-//   - newCombos：匯入資料裡有、但劃位表目前完全沒有這個班次格子的組合（不會自動
-//     新增格子，需要人工在班級管理建立後才能帶入）
+//   - created：這次自動新增到班級管理的新班次（連同帶入的學員人數）
 //   - staleCombos：劃位表現有格子、但這次匯入資料完全沒提到、而且格子裡原本還
 //     有學員的班次（可能代表這班已經異動，但也可能只是匯入檔案剛好沒涵蓋到，
 //     所以不自動清空，只列出來讓人工確認）
@@ -3116,15 +3118,24 @@ function stuSyncSlotsFromSeating(seating, hallCode){
     updated++;
   });
 
-  var newCombos = Object.keys(groups).filter(function(key){ return !matchedKeys[key]; })
-    .map(function(key){ var p=key.split('|'); return {day:p[0], time:p[1], cls:p[2], teacher:p[3], count:groups[key].length}; });
+  var created = [];
+  Object.keys(groups).forEach(function(key){
+    if(matchedKeys[key]) return; // 已經比對到既有格子，上面處理過了
+    var rows = groups[key];
+    var p = key.split('|');
+    var newStudents = rows.map(function(r, i){
+      return {order:i+1, name:r.name, special:!!r.special, upgrade:r.upgrade||'', empty:false};
+    });
+    slots.push({day:p[0], time:p[1], cls:p[2], teacher:p[3], students:newStudents});
+    created.push({day:p[0], time:p[1], cls:p[2], teacher:p[3], count:rows.length});
+  });
 
   var staleCombos = slots.filter(function(sl){
     var key = sl.day+'|'+sl.time+'|'+sl.cls+'|'+sl.teacher;
     return !groups.hasOwnProperty(key) && sl.students.some(function(s){ return !s.empty; });
   }).map(function(sl){ return {day:sl.day, time:sl.time, cls:sl.cls, teacher:sl.teacher}; });
 
-  return {updated:updated, newCombos:newCombos, staleCombos:staleCombos};
+  return {updated:updated, created:created, staleCombos:staleCombos};
 }
 
 function stuDoImport(){
@@ -3164,18 +3175,18 @@ function stuDoImport(){
 
     // 把這次匯入的劃位資料同步進劃位表(SLOTS_X/SLOTS_B)，否則「正式生」的
     // 劃位表檢視會繼續顯示匯入前的舊班表（見 stuSyncSlotsFromSeating 說明）
-    var slotSync = {updated:0, newCombos:[], staleCombos:[]};
+    var slotSync = {updated:0, created:[], staleCombos:[]};
     if(typeof stuSyncSlotsFromSeating === 'function'){
       if(newSeatX.length){
         var rx = stuSyncSlotsFromSeating(newSeatX, 'x');
         slotSync.updated += rx.updated;
-        slotSync.newCombos = slotSync.newCombos.concat(rx.newCombos.map(function(c){ c.hall='西屯'; return c; }));
+        slotSync.created = slotSync.created.concat(rx.created.map(function(c){ c.hall='西屯'; return c; }));
         slotSync.staleCombos = slotSync.staleCombos.concat(rx.staleCombos.map(function(c){ c.hall='西屯'; return c; }));
       }
       if(newSeatB.length){
         var rb = stuSyncSlotsFromSeating(newSeatB, 'b');
         slotSync.updated += rb.updated;
-        slotSync.newCombos = slotSync.newCombos.concat(rb.newCombos.map(function(c){ c.hall='北屯'; return c; }));
+        slotSync.created = slotSync.created.concat(rb.created.map(function(c){ c.hall='北屯'; return c; }));
         slotSync.staleCombos = slotSync.staleCombos.concat(rb.staleCombos.map(function(c){ c.hall='北屯'; return c; }));
       }
     }
@@ -3206,9 +3217,9 @@ function stuDoImport(){
       +STU.filter(function(s){return s.hall==='西屯';}).length+" / 北屯 "
       +STU.filter(function(s){return s.hall==='北屯';}).length+"）";
     msg += "<br>劃位表已同步更新 "+slotSync.updated+" 個班次";
-    if(slotSync.newCombos.length){
-      msg += "<br><span style='color:var(--am)'>⚠ 匯入資料裡有 "+slotSync.newCombos.length+" 個班次，劃位表目前還沒有這個格子（需要先在班級管理手動建立）："
-        + slotSync.newCombos.map(function(c){ return c.hall+' 週'+c.day+' '+c.time+' '+c.cls+'班 '+c.teacher+'（'+c.count+'人）'; }).join('、') + "</span>";
+    if(slotSync.created.length){
+      msg += "<br><span style='color:var(--am)'>✓ 班級管理原本沒有以下 "+slotSync.created.length+" 個班次，已自動新增並帶入學員，請抽空確認老師代號/時段是否正確："
+        + slotSync.created.map(function(c){ return c.hall+' 週'+c.day+' '+c.time+' '+c.cls+'班 '+c.teacher+'（'+c.count+'人）'; }).join('、') + "</span>";
     }
     if(slotSync.staleCombos.length){
       msg += "<br><span style='color:var(--am)'>⚠ 劃位表裡有 "+slotSync.staleCombos.length+" 個班次，這次匯入完全沒提到（沒有被清空，請確認是否已異動）："
@@ -3725,7 +3736,20 @@ function formalGridRender(){
     return;
   }
   var slots = hall==='北屯' ? SLOTS_B : SLOTS_X;
-  var SUBCOLS = hall==='北屯' ? 3 : 2;
+  // SUBCOLS 平常是西屯2欄/北屯3欄，但「匯入學員名單」現在會自動把劃位表/班級
+  // 管理裡還沒有的班次直接新增進 SLOTS_X/SLOTS_B（見 stuSyncSlotsFromSeating），
+  // 同一個週幾+時段真的堆出超過設計欄數的班次時，這裡如果還死守固定欄數，
+  // 畫面上超過欄數的班次就會被吃掉、看起來像「劃位表還是沒帶進來」——跟
+  // cmRender()（班級管理）用同一套「動態放寬欄數」邏輯，兩邊才會顯示一致。
+  var baseSubcols = hall==='北屯' ? 3 : 2;
+  var _dtCount = {};
+  slots.forEach(function(sl){
+    var k=sl.day+'|'+sl.time;
+    _dtCount[k]=(_dtCount[k]||0)+1;
+  });
+  var maxGroupSize = 0;
+  Object.keys(_dtCount).forEach(function(k){ if(_dtCount[k]>maxGroupSize) maxGroupSize=_dtCount[k]; });
+  var SUBCOLS = Math.max(baseSubcols, maxGroupSize);
   var DO = {'二':0,'三':1,'四':2,'五':3,'六':4};
   var BG = {A:'#FFF0F0',B:'#FFF0F0',N:'#FFF0F0',C:'#FFFDF0',D:'#FFFDF0',E:'#F0FAF0',F:'#F0FAF0'};
   var FG = {A:'#E53935',B:'#E53935',N:'#E53935',C:'#BF8F00',D:'#BF8F00',E:'#388E3C',F:'#388E3C'};
