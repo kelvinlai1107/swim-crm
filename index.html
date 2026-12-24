@@ -3072,6 +3072,61 @@ function stuParseExcel(file, hallName, hallCode){
   });
 }
 
+// 把「匯入學員名單」解析出來的劃位資料(seating，來自 Excel「劃位名單(勿改)」工作
+// 表)同步進劃位表(SLOTS_X/SLOTS_B)：按「週幾＋時段＋班別＋老師」把學員姓名寫回
+// 對應的既有格子。只更新「這次匯入資料裡有出現」的班次，匯入資料沒提到的既有
+// 班次完全不動——避免因為匯入檔案只涵蓋部分班次，就誤把其他班次的學員清空。
+// 既有格子的座位數(容量)如果比這次匯入的人數少，會自動往後補位置（不會因為
+// 這樣就漏掉學員）；比匯入人數多的話，多出來的座位顯示為空位。
+// 回傳 {updated, newCombos, staleCombos}：
+//   - updated：實際被更新的既有格子數
+//   - newCombos：匯入資料裡有、但劃位表目前完全沒有這個班次格子的組合（不會自動
+//     新增格子，需要人工在班級管理建立後才能帶入）
+//   - staleCombos：劃位表現有格子、但這次匯入資料完全沒提到、而且格子裡原本還
+//     有學員的班次（可能代表這班已經異動，但也可能只是匯入檔案剛好沒涵蓋到，
+//     所以不自動清空，只列出來讓人工確認）
+function stuSyncSlotsFromSeating(seating, hallCode){
+  var slots = hallCode==='x' ? SLOTS_X : SLOTS_B;
+  var groups = {};
+  (seating||[]).forEach(function(r){
+    if(!r || !r.teacher || !r.day || !r.time || !r.cls || !r.name) return;
+    var key = r.day+'|'+r.time+'|'+r.cls+'|'+r.teacher;
+    if(!groups[key]) groups[key] = [];
+    groups[key].push(r);
+  });
+
+  var matchedKeys = {};
+  var updated = 0;
+  slots.forEach(function(sl){
+    var key = sl.day+'|'+sl.time+'|'+sl.cls+'|'+sl.teacher;
+    if(!groups.hasOwnProperty(key)) return; // 這次匯入沒提到，保留原樣
+    matchedKeys[key] = true;
+    var rows = groups[key];
+    var cap = Math.max(sl.students.length, rows.length);
+    var newStudents = [];
+    for(var i=0;i<cap;i++){
+      if(i < rows.length){
+        var r = rows[i];
+        newStudents.push({order:i+1, name:r.name, special:!!r.special, upgrade:r.upgrade||'', empty:false});
+      } else {
+        newStudents.push({order:i+1, name:'', special:false, upgrade:'', empty:true});
+      }
+    }
+    sl.students = newStudents;
+    updated++;
+  });
+
+  var newCombos = Object.keys(groups).filter(function(key){ return !matchedKeys[key]; })
+    .map(function(key){ var p=key.split('|'); return {day:p[0], time:p[1], cls:p[2], teacher:p[3], count:groups[key].length}; });
+
+  var staleCombos = slots.filter(function(sl){
+    var key = sl.day+'|'+sl.time+'|'+sl.cls+'|'+sl.teacher;
+    return !groups.hasOwnProperty(key) && sl.students.some(function(s){ return !s.empty; });
+  }).map(function(sl){ return {day:sl.day, time:sl.time, cls:sl.cls, teacher:sl.teacher}; });
+
+  return {updated:updated, newCombos:newCombos, staleCombos:staleCombos};
+}
+
 function stuDoImport(){
   var mode = document.querySelector('input[name="stu-import-mode"]:checked').value;
   var status = document.getElementById('stu-import-status');
@@ -3106,29 +3161,61 @@ function stuDoImport(){
         if(s.no && !existing[s.no]){ STU.push(s); existing[s.no]=true; }
       });
     }
-    if(curS) CUR_SEASON = curS;
+
+    // 把這次匯入的劃位資料同步進劃位表(SLOTS_X/SLOTS_B)，否則「正式生」的
+    // 劃位表檢視會繼續顯示匯入前的舊班表（見 stuSyncSlotsFromSeating 說明）
+    var slotSync = {updated:0, newCombos:[], staleCombos:[]};
+    if(typeof stuSyncSlotsFromSeating === 'function'){
+      if(newSeatX.length){
+        var rx = stuSyncSlotsFromSeating(newSeatX, 'x');
+        slotSync.updated += rx.updated;
+        slotSync.newCombos = slotSync.newCombos.concat(rx.newCombos.map(function(c){ c.hall='西屯'; return c; }));
+        slotSync.staleCombos = slotSync.staleCombos.concat(rx.staleCombos.map(function(c){ c.hall='西屯'; return c; }));
+      }
+      if(newSeatB.length){
+        var rb = stuSyncSlotsFromSeating(newSeatB, 'b');
+        slotSync.updated += rb.updated;
+        slotSync.newCombos = slotSync.newCombos.concat(rb.newCombos.map(function(c){ c.hall='北屯'; return c; }));
+        slotSync.staleCombos = slotSync.staleCombos.concat(rb.staleCombos.map(function(c){ c.hall='北屯'; return c; }));
+      }
+    }
 
     // Save to localStorage
     try{
       localStorage.setItem('crm_students', JSON.stringify(STU));
-      // 劃位表資料（SEAT_X/SEAT_B）重新整理後實際是由 seasonInit()→_loadSeasonData()
-      // 用「crm_seat_x_<季別>」這組季別後綴 key 讀回來的，不是這裡舊版存的
-      // 「crm_seat_x」無後綴 key。只存無後綴 key 的話，重新整理時登入流程跑完會
-      // 呼叫 seasonInit()，找不到對應季別的存檔就整個蓋掉／清空，資料看起來就不見了。
-      // 這裡改成同時用 _saveCurrentSeason() 存進目前季別（_curSeason）對應的 key。
+      // 劃位表資料（SEAT_X/SEAT_B/SLOTS_X/SLOTS_B）重新整理後實際是由
+      // seasonInit()→_loadSeasonData() 用「crm_seat_x_<季別>」這組季別後綴 key
+      // 讀回來的，不是這裡舊版存的「crm_seat_x」無後綴 key。只存無後綴 key 的話，
+      // 重新整理時登入流程跑完會呼叫 seasonInit()，找不到對應季別的存檔就整個
+      // 蓋掉／清空，資料看起來就不見了。這裡改成同時用 _saveCurrentSeason() 存進
+      // 目前季別（_curSeason）對應的 key。
+      // 注意：這裡「不」寫 crm_cur_season——匯入檔案裡偵測到的季別文字(curS/
+      // CUR_SEASON)跟季別切換選單目前選的 _curSeason 是兩回事，之前這裡會用
+      // CUR_SEASON 覆蓋 crm_cur_season，等於匯入動作會偷偷改變下次重新整理後
+      // 要載入哪一季，應該由季別切換選單自己決定，匯入不該插手
       if(typeof _saveCurrentSeason === "function"){
         _saveCurrentSeason();
       } else {
         localStorage.setItem('crm_seat_x', JSON.stringify(SEAT_X));
         localStorage.setItem('crm_seat_b', JSON.stringify(SEAT_B));
       }
-      localStorage.setItem('crm_cur_season', CUR_SEASON);
     } catch(e){ console.warn('localStorage save failed:', e); }
 
     var total = STU.length;
-    status.innerHTML = "<div class='al al-tl'>✓ 匯入完成！共 <strong>"+total+"</strong> 位學員（西屯 "
+    var msg = "<div class='al al-tl'>✓ 匯入完成！共 <strong>"+total+"</strong> 位學員（西屯 "
       +STU.filter(function(s){return s.hall==='西屯';}).length+" / 北屯 "
-      +STU.filter(function(s){return s.hall==='北屯';}).length+"）</div>";
+      +STU.filter(function(s){return s.hall==='北屯';}).length+"）";
+    msg += "<br>劃位表已同步更新 "+slotSync.updated+" 個班次";
+    if(slotSync.newCombos.length){
+      msg += "<br><span style='color:var(--am)'>⚠ 匯入資料裡有 "+slotSync.newCombos.length+" 個班次，劃位表目前還沒有這個格子（需要先在班級管理手動建立）："
+        + slotSync.newCombos.map(function(c){ return c.hall+' 週'+c.day+' '+c.time+' '+c.cls+'班 '+c.teacher+'（'+c.count+'人）'; }).join('、') + "</span>";
+    }
+    if(slotSync.staleCombos.length){
+      msg += "<br><span style='color:var(--am)'>⚠ 劃位表裡有 "+slotSync.staleCombos.length+" 個班次，這次匯入完全沒提到（沒有被清空，請確認是否已異動）："
+        + slotSync.staleCombos.map(function(c){ return c.hall+' 週'+c.day+' '+c.time+' '+c.cls+'班 '+c.teacher; }).join('、') + "</span>";
+    }
+    msg += "</div>";
+    status.innerHTML = msg;
     btn.disabled = false;
     // Refresh whichever views are currently mounted (正式生 list/grid/vacancy + legacy 所有學員/NCC if present)
     if(typeof formalRender==="function")       formalRender();
