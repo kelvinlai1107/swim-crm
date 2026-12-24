@@ -534,9 +534,9 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
   <div class="logo">游泳學院 <span>CRM</span></div>
   <div class="s-pill" id="season-pill" style="cursor:pointer;user-select:none" onclick="seasonMenuToggle()" data-tip="切換學期">2026 S2 夏季 ▾</div>
   <div id="season-menu" style="display:none;position:absolute;top:44px;left:8px;background:#fff;border:1px solid #ccc;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.15);z-index:200;padding:6px 0;min-width:140px">
-    <div class="season-item" data-season="S1" onclick="seasonSwitch('S1')">2026 S1 春季</div>
-    <div class="season-item" data-season="S2" onclick="seasonSwitch('S2')" style="font-weight:700;color:var(--pr)">2026 S2 夏季 ✓</div>
-    <div class="season-item" data-season="S3" onclick="seasonSwitch('S3')">2026 S3 秋季</div>
+    <div class="season-item" data-season="26S1" onclick="seasonSwitch('26S1')">2026 S1 春季</div>
+    <div class="season-item" data-season="26S2" onclick="seasonSwitch('26S2')" style="font-weight:700;color:var(--pr)">2026 S2 夏季 ✓</div>
+    <div class="season-item" data-season="26S3" onclick="seasonSwitch('26S3')">2026 S3 秋季</div>
   </div>
   <div style="display:flex;gap:5px;margin-left:8px">
     <span class="tag t-bl" style="cursor:pointer">西屯館</span>
@@ -1712,7 +1712,7 @@ var _msalApp, _msalRole="none", _msalEmail="", _msalName="";
 
 // ── Init after page fully loaded ─────────────────────────────────────────
 // ── Season Management ────────────────────────────────────────────────────
-var _curSeason = 'S2';  // default = current HTML data
+var _curSeason = '26S2';  // default = current HTML data (= LEGACY_BASE_SEASON)
 var SLB = {S1:'春季',S2:'夏季',S3:'秋季'};
 var _baseSlotX = null;  // backup of original SLOTS_X (S2)
 var _baseSlotB = null;
@@ -1757,7 +1757,11 @@ function _ensureSlotCols(slots){
 }
 
 function seasonInit(){
-  // Save original HTML data as S2 base (only once)
+  // 先把更新前只會沿用 S1/S2/S3 的舊存檔，複製一份到年度代號的新 key
+  // （見 cmMigrateLegacySeasonKeys 說明），確保升級後舊資料還找得到
+  cmMigrateLegacySeasonKeys();
+
+  // Save original HTML data as the legacy base season's backup (only once)
   _baseSlotX = JSON.parse(JSON.stringify(SLOTS_X));
   _baseSlotB = JSON.parse(JSON.stringify(SLOTS_B));
   _baseSeatX = JSON.parse(JSON.stringify(SEAT_X));
@@ -1765,26 +1769,35 @@ function seasonInit(){
 
   // Load saved current season
   try{
-    var saved = localStorage.getItem('crm_cur_season');
-    if(saved && SLB[saved]) _curSeason = saved;
+    var saved = cmNormalizeLegacySeasonCode(localStorage.getItem('crm_cur_season'));
+    if(saved && /^\d{2}S[123]$/.test(saved)) _curSeason = saved;
   }catch(e){}
 
-  // Note: S2 base will be saved after _ensureSlotCols so col fields are included
+  // Note: legacy base season will be saved after _ensureSlotCols so col fields are included
   // Load season data
   _loadSeasonData(_curSeason);
   _ensureSlotCols(SLOTS_X);
   _ensureSlotCols(SLOTS_B);
-  // Save immediately so col fields persist (including S2 base for copy function)
+  // Save immediately so col fields persist (including legacy base season for copy function)
   try{
     localStorage.setItem('crm_slots_x_'+_curSeason, JSON.stringify(SLOTS_X));
     localStorage.setItem('crm_slots_b_'+_curSeason, JSON.stringify(SLOTS_B));
-    // Also update S2 base if current season is S2
-    if(_curSeason==='S2'){
-      localStorage.setItem('crm_slots_x_S2', JSON.stringify(SLOTS_X));
-      localStorage.setItem('crm_slots_b_S2', JSON.stringify(SLOTS_B));
+    // Also update legacy base season data if current season is that season
+    if(_curSeason===LEGACY_BASE_SEASON){
+      localStorage.setItem('crm_slots_x_'+LEGACY_BASE_SEASON, JSON.stringify(SLOTS_X));
+      localStorage.setItem('crm_slots_b_'+LEGACY_BASE_SEASON, JSON.stringify(SLOTS_B));
     }
   }catch(e){}
   _updateSeasonUI();
+
+  // 學期行事曆是非同步載入的（走 SharePoint Graph API），不擋住一開始的畫面；
+  // 載入完成後再把季別切換選單從原本寫死的 3 個選項，換成行事曆實際定義的
+  // 完整季別清單（含未來／過去年度），之後加新學期只要在學期行事曆加一筆就好
+  if(typeof seasonCalLoad === 'function'){
+    seasonCalLoad().then(function(){
+      if(typeof cmSeasonMenuRefresh === 'function') cmSeasonMenuRefresh();
+    });
+  }
 }
 
 function _loadSeasonData(s){
@@ -1793,7 +1806,7 @@ function _loadSeasonData(s){
     var sb   = localStorage.getItem('crm_slots_b_'+s);
     var seax = localStorage.getItem('crm_seat_x_'+s);
     var seab = localStorage.getItem('crm_seat_b_'+s);
-    if(s==='S2'){
+    if(s===LEGACY_BASE_SEASON){
       SLOTS_X = sx   ? JSON.parse(sx)   : (_baseSlotX ? JSON.parse(JSON.stringify(_baseSlotX)) : []);
       SLOTS_B = sb   ? JSON.parse(sb)   : (_baseSlotB ? JSON.parse(JSON.stringify(_baseSlotB)) : []);
       SEAT_X  = seax ? JSON.parse(seax) : (_baseSeatX ? JSON.parse(JSON.stringify(_baseSeatX)) : []);
@@ -1818,16 +1831,16 @@ function _saveCurrentSeason(){
 
 function _updateSeasonUI(){
   var pill = document.getElementById('season-pill');
-  if(pill) pill.textContent = '2026 '+_curSeason+' '+SLB[_curSeason]+' ▾';
+  if(pill) pill.textContent = cmSeasonLabel(_curSeason)+' ▾';
   var rtag = document.getElementById('rv-season-tag');
-  if(rtag) rtag.textContent = '2026 '+SLB[_curSeason]+' '+_curSeason;
+  if(rtag) rtag.textContent = cmSeasonLabel(_curSeason);
 
   // Update menu checkmarks
   document.querySelectorAll('.season-item').forEach(function(el){
     var s = el.dataset.season;
     el.style.fontWeight = (s===_curSeason)?'700':'400';
     el.style.color = (s===_curSeason)?'var(--pr)':'var(--tx)';
-    el.textContent = '2026 '+s+' '+SLB[s]+(s===_curSeason?' ✓':'');
+    el.textContent = cmSeasonLabel(s)+(s===_curSeason?' ✓':'');
   });
   document.getElementById('nb-formal') && formalInit && typeof formalInit==='function' && setTimeout(function(){
     if(typeof formalInit==='function') formalInit();
@@ -2220,6 +2233,93 @@ function seasonComputeNext(currentEntry){
   return (idx>=0 && idx+1<sorted.length) ? sorted[idx+1] : null;
 }
 
+// ── 班級管理／續報作業／劃位試排共用的「年份+期別」季別代號 ──────────────
+// 這套系統原本（_curSeason/SLB）只有 S1/S2/S3 三個固定代號、沒有年份，
+// 每年都要重複沿用同一組代號，localStorage 存檔 key 因此每年互相覆蓋，
+// 「帶入原班學員」在 S1 時也因為陣列往前找不到上一格而抓不到人。這裡改成
+// 跟「學期行事曆」(SEASON_CALENDAR) 共用同一份年度資料，代號格式沿用全站
+// 既有的兩位數年份慣例（跟學員歷史紀錄 hist 裡的 "26S1" 這種格式一致），
+// 例如 2027 年春季代號是 "27S1"。這樣只要在學期行事曆加一筆新學期，
+// 這幾個模組就能自動多出對應的季別可以選，也能正確跨年份抓「上一季」。
+var LEGACY_BASE_SEASON = '26S2'; // 原始內建在 HTML 裡的種子資料，對應的就是這個代號
+
+function cmSeasonCode(e){ return e ? (String(e.year).slice(-2) + "S" + e.term) : null; }
+function cmSeasonYearFromCode(code){
+  var m = /^(\d{2})S[123]$/.exec(code||'');
+  return m ? (2000+(+m[1])) : null;
+}
+function cmTermNameFromCode(code){
+  var m = /S([123])$/.exec(code||'');
+  return m ? (SEASON_TERM_LABEL[+m[1]]||'') : '';
+}
+function cmSeasonLabel(code){
+  var y = cmSeasonYearFromCode(code);
+  return (y!=null ? y : ('20'+(code||'').slice(0,2))) + ' ' + (code||'') + ' ' + cmTermNameFromCode(code);
+}
+// 依時間順序排好的季別清單，直接從學期行事曆算出來——行事曆裡有的季別，
+// 這幾個模組就看得到，不用另外維護一份
+function cmSeasonList(){
+  return (SEASON_CALENDAR||[]).slice()
+    .sort(function(a,b){ return new Date(a.start)-new Date(b.start); })
+    .map(function(e){ return {code:cmSeasonCode(e), year:e.year, term:e.term, start:e.start, end:e.end}; })
+    .filter(function(e){ return e.code; });
+}
+// 把更新前就存在的舊版季別代號（純 S1/S2/S3，沒有年份）升級成年度代號。
+// 舊版只用過 2026 年這一輪，所以舊代號一律對應 26S1/26S2/26S3
+function cmNormalizeLegacySeasonCode(code){
+  return /^S[123]$/.test(code||'') ? ('26'+code) : code;
+}
+// 找「上一季」：優先用學期行事曆的實際時間順序（可以跨年份，例如 27S1 的
+// 上一季是 26S3）；行事曆裡還沒涵蓋到目前這季的話（例如行事曆還沒載入、
+// 或還沒把這季加進去），退回舊版「同一年 S1→S2→S3」的保守判斷，
+// 至少不會比以前更差
+function cmPrevSeasonCode(code){
+  var list = cmSeasonList();
+  var idx = list.findIndex(function(e){ return e.code===code; });
+  if(idx>0) return list[idx-1].code;
+  var SEASON_ORDER=['S1','S2','S3'];
+  var yy = (code||'').slice(0,2);
+  var bare = (code||'').slice(2);
+  var oi = SEASON_ORDER.indexOf(bare);
+  return oi>0 ? (yy+SEASON_ORDER[oi-1]) : null;
+}
+// 把更新前只會沿用 S1/S2/S3 的既有存檔（班表、劃位、續報問卷、問卷比對結
+// 果）複製一份到年度代號的新 key（crm_slots_x_26S1 這種），只新增不刪除
+// 舊 key，確保升級後原本 26S1/26S2/26S3 的資料都還找得到
+function cmMigrateLegacySeasonKeys(){
+  var prefixes = ['crm_slots_x_','crm_slots_b_','crm_seat_x_','crm_seat_b_','crm_rv_raw_','crm_rv_choices_','crm_rv_stumatch_'];
+  var legacy = ['S1','S2','S3'];
+  try{
+    prefixes.forEach(function(p){
+      legacy.forEach(function(s){
+        var oldKey = p+s, newKey = p+'26'+s;
+        if(localStorage.getItem(newKey)===null){
+          var v = localStorage.getItem(oldKey);
+          if(v!==null) localStorage.setItem(newKey, v);
+        }
+      });
+    });
+    var curSaved = localStorage.getItem('crm_cur_season');
+    if(curSaved && /^S[123]$/.test(curSaved)) localStorage.setItem('crm_cur_season', '26'+curSaved);
+  }catch(e){}
+}
+// 把季別切換選單(#season-menu)從原本寫死的 3 個選項，換成學期行事曆實際
+// 定義的完整季別清單；行事曆是非同步載入的，載入完成後呼叫這個函式即可
+function cmSeasonMenuRefresh(){
+  var menu = document.getElementById('season-menu');
+  if(!menu) return;
+  var list = cmSeasonList();
+  if(!list.length) return; // 行事曆還沒載入或是空的，先保留目前畫面上的選項
+  var html = '';
+  list.forEach(function(e){
+    var active = e.code===_curSeason;
+    html += '<div class="season-item" data-season="'+e.code+'" onclick="seasonSwitch(\''+e.code+'\')"'
+      + (active?' style="font-weight:700;color:var(--pr)"':'')
+      + '>'+cmSeasonLabel(e.code)+(active?' ✓':'')+'</div>';
+  });
+  menu.innerHTML = html;
+}
+
 function seasonCalOpen(){
   if(!((PERM_ROLES[_msalRole]||{}).manage)){ alert("僅限有帳號管理權限的角色使用"); return; }
   seasonCalRender();
@@ -2538,7 +2638,7 @@ function mgmtSaveAll(){
 }
 
 // ── Season Management ────────────────────────────────────────────────────
-var _curSeason = 'S2';  // default = current HTML data
+var _curSeason = '26S2';  // default = current HTML data (= LEGACY_BASE_SEASON)
 var SLB = {S1:'春季',S2:'夏季',S3:'秋季'};
 var _baseSlotX = null;  // backup of original SLOTS_X (S2)
 var _baseSlotB = null;
@@ -2583,7 +2683,11 @@ function _ensureSlotCols(slots){
 }
 
 function seasonInit(){
-  // Save original HTML data as S2 base (only once)
+  // 先把更新前只會沿用 S1/S2/S3 的舊存檔，複製一份到年度代號的新 key
+  // （見 cmMigrateLegacySeasonKeys 說明），確保升級後舊資料還找得到
+  cmMigrateLegacySeasonKeys();
+
+  // Save original HTML data as the legacy base season's backup (only once)
   _baseSlotX = JSON.parse(JSON.stringify(SLOTS_X));
   _baseSlotB = JSON.parse(JSON.stringify(SLOTS_B));
   _baseSeatX = JSON.parse(JSON.stringify(SEAT_X));
@@ -2591,26 +2695,35 @@ function seasonInit(){
 
   // Load saved current season
   try{
-    var saved = localStorage.getItem('crm_cur_season');
-    if(saved && SLB[saved]) _curSeason = saved;
+    var saved = cmNormalizeLegacySeasonCode(localStorage.getItem('crm_cur_season'));
+    if(saved && /^\d{2}S[123]$/.test(saved)) _curSeason = saved;
   }catch(e){}
 
-  // Note: S2 base will be saved after _ensureSlotCols so col fields are included
+  // Note: legacy base season will be saved after _ensureSlotCols so col fields are included
   // Load season data
   _loadSeasonData(_curSeason);
   _ensureSlotCols(SLOTS_X);
   _ensureSlotCols(SLOTS_B);
-  // Save immediately so col fields persist (including S2 base for copy function)
+  // Save immediately so col fields persist (including legacy base season for copy function)
   try{
     localStorage.setItem('crm_slots_x_'+_curSeason, JSON.stringify(SLOTS_X));
     localStorage.setItem('crm_slots_b_'+_curSeason, JSON.stringify(SLOTS_B));
-    // Also update S2 base if current season is S2
-    if(_curSeason==='S2'){
-      localStorage.setItem('crm_slots_x_S2', JSON.stringify(SLOTS_X));
-      localStorage.setItem('crm_slots_b_S2', JSON.stringify(SLOTS_B));
+    // Also update legacy base season data if current season is that season
+    if(_curSeason===LEGACY_BASE_SEASON){
+      localStorage.setItem('crm_slots_x_'+LEGACY_BASE_SEASON, JSON.stringify(SLOTS_X));
+      localStorage.setItem('crm_slots_b_'+LEGACY_BASE_SEASON, JSON.stringify(SLOTS_B));
     }
   }catch(e){}
   _updateSeasonUI();
+
+  // 學期行事曆是非同步載入的（走 SharePoint Graph API），不擋住一開始的畫面；
+  // 載入完成後再把季別切換選單從原本寫死的 3 個選項，換成行事曆實際定義的
+  // 完整季別清單（含未來／過去年度），之後加新學期只要在學期行事曆加一筆就好
+  if(typeof seasonCalLoad === 'function'){
+    seasonCalLoad().then(function(){
+      if(typeof cmSeasonMenuRefresh === 'function') cmSeasonMenuRefresh();
+    });
+  }
 }
 
 function _loadSeasonData(s){
@@ -2619,7 +2732,7 @@ function _loadSeasonData(s){
     var sb   = localStorage.getItem('crm_slots_b_'+s);
     var seax = localStorage.getItem('crm_seat_x_'+s);
     var seab = localStorage.getItem('crm_seat_b_'+s);
-    if(s==='S2'){
+    if(s===LEGACY_BASE_SEASON){
       SLOTS_X = sx   ? JSON.parse(sx)   : (_baseSlotX ? JSON.parse(JSON.stringify(_baseSlotX)) : []);
       SLOTS_B = sb   ? JSON.parse(sb)   : (_baseSlotB ? JSON.parse(JSON.stringify(_baseSlotB)) : []);
       SEAT_X  = seax ? JSON.parse(seax) : (_baseSeatX ? JSON.parse(JSON.stringify(_baseSeatX)) : []);
@@ -2644,16 +2757,16 @@ function _saveCurrentSeason(){
 
 function _updateSeasonUI(){
   var pill = document.getElementById('season-pill');
-  if(pill) pill.textContent = '2026 '+_curSeason+' '+SLB[_curSeason]+' ▾';
+  if(pill) pill.textContent = cmSeasonLabel(_curSeason)+' ▾';
   var rtag = document.getElementById('rv-season-tag');
-  if(rtag) rtag.textContent = '2026 '+SLB[_curSeason]+' '+_curSeason;
+  if(rtag) rtag.textContent = cmSeasonLabel(_curSeason);
 
   // Update menu checkmarks
   document.querySelectorAll('.season-item').forEach(function(el){
     var s = el.dataset.season;
     el.style.fontWeight = (s===_curSeason)?'700':'400';
     el.style.color = (s===_curSeason)?'var(--pr)':'var(--tx)';
-    el.textContent = '2026 '+s+' '+SLB[s]+(s===_curSeason?' ✓':'');
+    el.textContent = cmSeasonLabel(s)+(s===_curSeason?' ✓':'');
   });
   document.getElementById('nb-formal') && formalInit && typeof formalInit==='function' && setTimeout(function(){
     if(typeof formalInit==='function') formalInit();
@@ -3727,21 +3840,25 @@ function cmInit(){
 }
 // ── 班級管理：複製課表 ──────────────────────────────────────────────────────
 function cmOpenCopySeason(){
-  var SLB={S1:'春季',S2:'夏季',S3:'秋季'};
+  var list = cmSeasonList();
+  var codes = list.length ? list.map(function(e){return e.code;}) : ['26S1','26S2','26S3'];
   var sel=document.getElementById('cm-copy-src');
   if(sel){
     sel.innerHTML='';
-    ['S1','S2','S3'].forEach(function(s){
+    codes.forEach(function(s){
       if(s!==_curSeason){
         var o=document.createElement('option');
-        o.value=s; o.textContent='2026 '+s+' '+SLB[s];
+        o.value=s; o.textContent=cmSeasonLabel(s);
         sel.appendChild(o);
       }
     });
-    if(_curSeason==='S3') sel.value='S2';
+    // 預設選目前季別在清單裡的前一個（延續原本「預設抓上一季」的習慣用法），
+    // 找不到就讓瀏覽器自己選第一個
+    var curIdx = codes.indexOf(_curSeason);
+    if(curIdx>0) sel.value = codes[curIdx-1];
   }
   var lbl=document.getElementById('cm-copy-target-label');
-  if(lbl) lbl.textContent='2026 '+_curSeason+' '+SLB[_curSeason];
+  if(lbl) lbl.textContent=cmSeasonLabel(_curSeason);
   document.getElementById('cm-copy-modal').classList.add('open');
 }
 
@@ -3749,7 +3866,6 @@ function cmExecuteCopy(){
   var src=document.getElementById('cm-copy-src').value;
   var copyX=document.getElementById('cm-copy-x').checked;
   var copyB=document.getElementById('cm-copy-b').checked;
-  var SLB={S1:'春季',S2:'夏季',S3:'秋季'};
   if(!copyX&&!copyB){alert('請至少選擇一個館別');return;}
 
   function getSrcSlots(s,hall){
@@ -3759,12 +3875,12 @@ function cmExecuteCopy(){
       var saved=localStorage.getItem(key);
       if(saved){var parsed=JSON.parse(saved); if(parsed.length>0) return parsed;}
     }catch(e){}
-    // Fallback to in-memory base vars (S2 only)
-    if(s==='S2'){
+    // Fallback to in-memory base vars (legacy base season only)
+    if(s===LEGACY_BASE_SEASON){
       var base = hall==='X' ? _baseSlotX : _baseSlotB;
       if(base && base.length) return JSON.parse(JSON.stringify(base));
-      // Last resort: if we're currently on S2, use SLOTS_X/B directly
-      if(_curSeason==='S2') return JSON.parse(JSON.stringify(hall==='X'?SLOTS_X:SLOTS_B));
+      // Last resort: if we're currently on the legacy base season, use SLOTS_X/B directly
+      if(_curSeason===LEGACY_BASE_SEASON) return JSON.parse(JSON.stringify(hall==='X'?SLOTS_X:SLOTS_B));
     }
     return [];
   }
@@ -3776,13 +3892,13 @@ function cmExecuteCopy(){
   }
 
   var ok=false;
-  if(copyX){var sx=getSrcSlots(src,'X'); if(sx.length){SLOTS_X=clearStudents(sx);SEAT_X=[];ok=true;}else alert(SLB[src]+' 西屯館無資料');}
-  if(copyB){var sb=getSrcSlots(src,'B'); if(sb.length){SLOTS_B=clearStudents(sb);SEAT_B=[];ok=true;}else alert(SLB[src]+' 北屯館無資料');}
+  if(copyX){var sx=getSrcSlots(src,'X'); if(sx.length){SLOTS_X=clearStudents(sx);SEAT_X=[];ok=true;}else alert(cmSeasonLabel(src)+' 西屯館無資料');}
+  if(copyB){var sb=getSrcSlots(src,'B'); if(sb.length){SLOTS_B=clearStudents(sb);SEAT_B=[];ok=true;}else alert(cmSeasonLabel(src)+' 北屯館無資料');}
   if(ok){
     cmSaveLocal();
     document.getElementById('cm-copy-modal').classList.remove('open');
     cmRender();
-    alert('✓ 已複製 '+SLB[src]+' 課表到 2026 '+_curSeason+' '+SLB[_curSeason]+'，學員名單已清空');
+    alert('✓ 已複製 '+cmSeasonLabel(src)+' 課表到 '+cmSeasonLabel(_curSeason)+'，學員名單已清空');
   }
 }
 
@@ -4221,20 +4337,19 @@ function seatMove(hall, day, time, cls, teacher, order, name){
 
 
 // ── 續報表單 vs 上一季正式生名單 比對 ──────────────────────────────────────
-// 「正式生名單」＝上一季（依 S1→S2→S3 順序往前一個學期）實際排入班表的座
-// 位資料，跟「劃位試排」的「帶入原班學員」用同一個資料來源——這樣才配得
-// 出精確到「週幾幾點幾分、哪個老師」的原班資訊，光靠問卷自己填的班別文字
-// 是做不到的（問卷只會有像"幼兒C"這種班別代號，沒有時段）
+// 「正式生名單」＝上一季（依學期行事曆的實際時間順序往前一個學期，可以跨
+// 年份，例如 27S1 的上一季是 26S3）實際排入班表的座位資料，跟「劃位試排」
+// 的「帶入原班學員」用同一個資料來源——這樣才配得出精確到「週幾幾點幾分、
+// 哪個老師」的原班資訊，光靠問卷自己填的班別文字是做不到的（問卷只會有
+// 像"幼兒C"這種班別代號，沒有時段）
 function _rvPrevSeasonSlots(h){
-  var SEASON_ORDER=['S1','S2','S3'];
-  var idx=SEASON_ORDER.indexOf(_curSeason);
-  var prevSeason = idx>0 ? SEASON_ORDER[idx-1] : null;
+  var prevSeason = cmPrevSeasonCode(_curSeason);
   if(!prevSeason) return [];
   try{
     var saved=localStorage.getItem('crm_slots_'+(h==='X'?'x':'b')+'_'+prevSeason);
     if(saved) return JSON.parse(saved);
   }catch(e){}
-  if(prevSeason==='S2'){
+  if(prevSeason===LEGACY_BASE_SEASON){
     return h==='X' ? (_baseSlotX?JSON.parse(JSON.stringify(_baseSlotX)):[]) : (_baseSlotB?JSON.parse(JSON.stringify(_baseSlotB)):[]);
   }
   return [];
@@ -5084,25 +5199,24 @@ function RVtrialImport(hall, slotIdx){
     });
   });
 
-  // Load previous season slots
-  var SLB={S1:'春季',S2:'夏季',S3:'秋季'};
-  // 只帶上一季（依 S1→S2→S3 順序往前一個），不是「所有非目前學期」——
-  // 目前在 26S3 只該看到 26S2 的班，不用看到 26S1
-  var SEASON_ORDER=['S1','S2','S3'];
-  var _curSeasonIdx=SEASON_ORDER.indexOf(_curSeason);
-  var seasons = _curSeasonIdx>0 ? [SEASON_ORDER[_curSeasonIdx-1]] : [];
+  // Load previous season slots（跨年份：依「學期行事曆」實際的時間順序找
+  // 上一學期，例如 27S1 的上一季會正確抓到 26S3；行事曆還沒涵蓋到目前這
+  // 季的話，退回舊版「同一年 S1→S2→S3」的保守判斷）。只帶上一季，不是
+  // 「所有非目前學期」——目前在 26S3 只該看到 26S2 的班，不用看到 26S1
+  var prevCode = cmPrevSeasonCode(_curSeason);
+  var seasons = prevCode ? [prevCode] : [];
 
   // Build source slot list from the previous season
   function getPrevSlots(s, h){
-    // 優先讀該學期實際存的 localStorage（使用者編輯過的最新課表）；S2 才會在
-    // 完全沒存過的情況下退回 HTML 內建的原始 S2 種子資料當備援，跟
-    // _loadSeasonData() 的邏輯一致，避免明明 S2 已經被編輯過、這裡卻還是
-    // 帶出最一開始沒改過的舊版班表
+    // 優先讀該學期實際存的 localStorage（使用者編輯過的最新課表）；只有
+    // 「原始內建種子資料」那一季才會在完全沒存過的情況下退回 HTML 內建的
+    // 原始種子資料當備援，跟 _loadSeasonData() 的邏輯一致，避免明明已經
+    // 被編輯過、這裡卻還是帶出最一開始沒改過的舊版班表
     try{
       var saved=localStorage.getItem('crm_slots_'+(h==='X'?'x':'b')+'_'+s);
       if(saved) return JSON.parse(saved);
     }catch(e){}
-    if(s==='S2'){
+    if(s===LEGACY_BASE_SEASON){
       return h==='X'?(_baseSlotX?JSON.parse(JSON.stringify(_baseSlotX)):[]):(_baseSlotB?JSON.parse(JSON.stringify(_baseSlotB)):[]);
     }
     return [];
@@ -5120,7 +5234,7 @@ function RVtrialImport(hall, slotIdx){
         if(filled<=0) return;
         var key=_trialSrcKey(s,h,psl);
         if(usedKeys[key]) return; // 已經帶去別班了，清單裡不再顯示
-        allSrcSlots.push({season:s,hall:h,slot:psl,key:key,label:'['+SLB[s]+(h==='X'?'西屯':'北屯')+'] 週'+psl.day+' '+psl.time+' '+psl.cls+'班 '+psl.teacher+' ('+filled+'人)',grp:CLS_GRP[psl.cls]||'其他',cls:psl.cls});
+        allSrcSlots.push({season:s,hall:h,slot:psl,key:key,label:'['+cmTermNameFromCode(s)+(h==='X'?'西屯':'北屯')+'] 週'+psl.day+' '+psl.time+' '+psl.cls+'班 '+psl.teacher+' ('+filled+'人)',grp:CLS_GRP[psl.cls]||'其他',cls:psl.cls});
       });
     });
   });
