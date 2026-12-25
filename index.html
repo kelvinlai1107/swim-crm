@@ -3078,6 +3078,11 @@ function stuParseExcel(file, hallName, hallCode){
 // 班次完全不動——避免因為匯入檔案只涵蓋部分班次，就誤把其他班次的學員清空。
 // 既有格子的座位數(容量)如果比這次匯入的人數少，會自動往後補位置（不會因為
 // 這樣就漏掉學員）；比匯入人數多的話，多出來的座位顯示為空位。
+// 學員的 special(特殊生)/upgrade 欄位不會從這次匯入的 Excel 覆蓋：既有學員
+// （依姓名比對）沿用原本的值，新進來的學員一律預設「否／空白」。原因是
+// 「劃位名單(勿改)」這個工作表的這幾欄目前還沒跟 Kelvin 確認過正確的判斷
+// 方式，而這個工作表常見公式 VLOOKUP 失敗時留下「0」這種非空但其實代表
+// 「沒有」的佔位值——實測直接轉布林值會把幾乎每個學員都誤標成特殊生。
 // 匯入資料裡有、但班級管理/劃位表目前完全沒有這個班次格子的組合，會直接在
 // 班級管理自動新增這個班次（週幾＋時段＋班別＋老師），並把這次匯入的學員名單
 // 直接帶進去，不用再回班級管理手動新增一次。
@@ -3113,12 +3118,23 @@ function stuSyncSlotsFromSeating(seating, hallCode){
     matchedKeys[key] = true;
     sl.staleImport = false; // 這次匯入有比對到，確認還是現役班次
     var rows = groups[key];
+    // special/upgrade 不是從這次匯入的 Excel 直接帶入的——「劃位名單(勿改)」這個
+    // 工作表很多欄位是公式 VLOOKUP 失敗時會留下「0」這種看起來非空、但其實代表
+    // 「沒有」的佔位值（跟 name/teacher 欄已知的狀況一樣），特殊生欄位目前還沒
+    // 跟 Kelvin 確認過正確的判斷方式，直接把整欄原始值轉成布林值就會把這種佔位
+    // 值誤判成「是特殊生」，實測幾乎每個學員都被誤標成特殊生。在正確的欄位/
+    // 判斷邏輯確認前，比對到既有格子時沿用該格子原本（依姓名對應）的
+    // special/upgrade，而不是從這次匯入覆蓋——既有的人維持原狀，新進來的人
+    // 預設不特殊，寧可漏標也不要大量誤標。
+    var prevByName = {};
+    sl.students.forEach(function(s){ if(s.name) prevByName[s.name] = s; });
     var cap = Math.max(sl.students.length, rows.length);
     var newStudents = [];
     for(var i=0;i<cap;i++){
       if(i < rows.length){
         var r = rows[i];
-        newStudents.push({order:i+1, name:r.name, special:!!r.special, upgrade:r.upgrade||'', empty:false});
+        var prev = prevByName[r.name];
+        newStudents.push({order:i+1, name:r.name, special:prev?!!prev.special:false, upgrade:prev?(prev.upgrade||''):'', empty:false});
       } else {
         newStudents.push({order:i+1, name:'', special:false, upgrade:'', empty:true});
       }
@@ -3132,8 +3148,10 @@ function stuSyncSlotsFromSeating(seating, hallCode){
     if(matchedKeys[key]) return; // 已經比對到既有格子，上面處理過了
     var rows = groups[key];
     var p = key.split('|');
+    // 全新班次沒有既有資料可以沿用，special/upgrade 一律預設為否／空白
+    // （原因同上，見這個函式上面的說明）。
     var newStudents = rows.map(function(r, i){
-      return {order:i+1, name:r.name, special:!!r.special, upgrade:r.upgrade||'', empty:false};
+      return {order:i+1, name:r.name, special:false, upgrade:'', empty:false};
     });
     slots.push({day:p[0], time:p[1], cls:p[2], teacher:p[3], students:newStudents, staleImport:false});
     created.push({day:p[0], time:p[1], cls:p[2], teacher:p[3], count:rows.length});
