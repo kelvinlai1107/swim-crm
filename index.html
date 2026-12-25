@@ -3081,12 +3081,17 @@ function stuParseExcel(file, hallName, hallCode){
 // 匯入資料裡有、但班級管理/劃位表目前完全沒有這個班次格子的組合，會直接在
 // 班級管理自動新增這個班次（週幾＋時段＋班別＋老師），並把這次匯入的學員名單
 // 直接帶進去，不用再回班級管理手動新增一次。
+// 每個既有班次(slot)上會標記 sl.staleImport：true 代表這次匯入完全沒比對到
+// 這個班次（不管這個班次本來是滿的還是空的）——班級管理畫面(cmRender)會把
+// 這種班次用灰底呈現，讓 Kelvin 自己判斷這個班是不是已經停開、該不該刪除，
+// 而不是只能靠匯入完成當下那個會消失的提示訊息才看得到。有比對到的班次則會
+// 把這個標記清成 false，代表這次有確認還是現役班次。
 // 回傳 {updated, created, staleCombos}：
 //   - updated：實際被更新的既有格子數
 //   - created：這次自動新增到班級管理的新班次（連同帶入的學員人數）
 //   - staleCombos：劃位表現有格子、但這次匯入資料完全沒提到、而且格子裡原本還
 //     有學員的班次（可能代表這班已經異動，但也可能只是匯入檔案剛好沒涵蓋到，
-//     所以不自動清空，只列出來讓人工確認）
+//     所以不自動清空，只在匯入完成訊息裡額外提一次）
 function stuSyncSlotsFromSeating(seating, hallCode){
   var slots = hallCode==='x' ? SLOTS_X : SLOTS_B;
   var groups = {};
@@ -3101,8 +3106,12 @@ function stuSyncSlotsFromSeating(seating, hallCode){
   var updated = 0;
   slots.forEach(function(sl){
     var key = sl.day+'|'+sl.time+'|'+sl.cls+'|'+sl.teacher;
-    if(!groups.hasOwnProperty(key)) return; // 這次匯入沒提到，保留原樣
+    if(!groups.hasOwnProperty(key)){
+      sl.staleImport = true; // 這次匯入沒提到，標記灰底讓人工確認是否該刪除
+      return; // 保留原樣，不動學員名單
+    }
     matchedKeys[key] = true;
+    sl.staleImport = false; // 這次匯入有比對到，確認還是現役班次
     var rows = groups[key];
     var cap = Math.max(sl.students.length, rows.length);
     var newStudents = [];
@@ -3126,13 +3135,12 @@ function stuSyncSlotsFromSeating(seating, hallCode){
     var newStudents = rows.map(function(r, i){
       return {order:i+1, name:r.name, special:!!r.special, upgrade:r.upgrade||'', empty:false};
     });
-    slots.push({day:p[0], time:p[1], cls:p[2], teacher:p[3], students:newStudents});
+    slots.push({day:p[0], time:p[1], cls:p[2], teacher:p[3], students:newStudents, staleImport:false});
     created.push({day:p[0], time:p[1], cls:p[2], teacher:p[3], count:rows.length});
   });
 
   var staleCombos = slots.filter(function(sl){
-    var key = sl.day+'|'+sl.time+'|'+sl.cls+'|'+sl.teacher;
-    return !groups.hasOwnProperty(key) && sl.students.some(function(s){ return !s.empty; });
+    return sl.staleImport && sl.students.some(function(s){ return !s.empty; });
   }).map(function(sl){ return {day:sl.day, time:sl.time, cls:sl.cls, teacher:sl.teacher}; });
 
   return {updated:updated, created:created, staleCombos:staleCombos};
@@ -3222,7 +3230,7 @@ function stuDoImport(){
         + slotSync.created.map(function(c){ return c.hall+' 週'+c.day+' '+c.time+' '+c.cls+'班 '+c.teacher+'（'+c.count+'人）'; }).join('、') + "</span>";
     }
     if(slotSync.staleCombos.length){
-      msg += "<br><span style='color:var(--am)'>⚠ 劃位表裡有 "+slotSync.staleCombos.length+" 個班次，這次匯入完全沒提到（沒有被清空，請確認是否已異動）："
+      msg += "<br><span style='color:var(--am)'>⚠ 劃位表裡有 "+slotSync.staleCombos.length+" 個班次，這次匯入完全沒提到（沒有被清空，請確認是否已異動，班級管理裡也會用灰底標示）："
         + slotSync.staleCombos.map(function(c){ return c.hall+' 週'+c.day+' '+c.time+' '+c.cls+'班 '+c.teacher; }).join('、') + "</span>";
     }
     msg += "</div>";
@@ -4149,10 +4157,18 @@ function cmRender(){
         '<span style="color:#ccc;font-size:18px;line-height:1">＋</span></td>';
     }
     var idx=findIdx(sl);
-    var bg=CC[sl.cls]||'#eee', fg=FG[sl.cls]||'#333';
+    // staleImport：最近一次「匯入學員名單」時，這個班次(週幾+時段+班別+老師)完全
+    // 沒有出現在匯入資料裡——代表這班目前沒有任何正式生學員名單裡的人。用灰底
+    // 呈現，讓 Kelvin 能一眼看出哪些班次可能已經停開，自己判斷要不要刪除，而不是
+    // 只能靠匯入完成當下那個會消失的提示訊息（見 stuSyncSlotsFromSeating）。
+    var stale = !!sl.staleImport;
+    var bg = stale ? '#dcdcdc' : (CC[sl.cls]||'#eee');
+    var fg = stale ? '#999' : (FG[sl.cls]||'#333');
     var filled=sl.students.filter(function(s){return !s.empty;}).length;
     var cap=sl.students.length;
-    var h='<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #ccc;vertical-align:top;padding:0;cursor:grab" draggable="true" ondragstart="cmDragStart(event,\''+_cmHall+'\','+idx+')" ondragover="event.preventDefault();this.style.outline=\'2px solid #1976D2\'" ondragleave="this.style.outline=\'none\'" ondrop="cmDropOnSlot(event,'+idx+');this.style.outline=\'none\'" onclick="cmOpenEdit('+idx+')">';
+    var tdStaleBg = stale ? ';background:#ededed' : '';
+    var tdTitle = stale ? ' title="最近一次匯入學員名單時，這個班次沒有比對到任何學員，可能已經停開，確認後可以考慮刪除"' : '';
+    var h='<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #ccc;vertical-align:top;padding:0;cursor:grab'+tdStaleBg+'" draggable="true"'+tdTitle+' ondragstart="cmDragStart(event,\''+_cmHall+'\','+idx+')" ondragover="event.preventDefault();this.style.outline=\'2px solid #1976D2\'" ondragleave="this.style.outline=\'none\'" ondrop="cmDropOnSlot(event,'+idx+');this.style.outline=\'none\'" onclick="cmOpenEdit('+idx+')">';
     // Simple cell: class badge + teacher only
     h+='<div style="background:'+bg+';padding:6px 4px;display:flex;align-items:center;justify-content:center;gap:4px">';
     h+='<span style="width:18px;height:18px;border-radius:50%;background:'+fg+';color:#fff;font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center">'+sl.cls+'</span>';
