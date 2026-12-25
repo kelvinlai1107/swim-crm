@@ -3050,33 +3050,45 @@ function stuParseExcel(file, hallName, hallCode){
         
         // ── 劃位名單(勿改) ──────────────────────────────────────────────
         var ws2 = wb.Sheets['劃位名單(勿改)'];
-        var seating = [];
+        var seating = [];    // 只收「真的有學員」的列——STU/SEAT_X/SEAT_B(正式生名單/人數)用這個
+        var seatingAll = []; // 收每一格「有開班」的座位，不管有沒有排學員——班級管理/劃位表同步(stuSyncSlotsFromSeating)用這個
         if(ws2){
           var rows2 = XLSX.utils.sheet_to_json(ws2, {header:1, raw:false, defval:''});
-          // 劃位名單(勿改) 判斷規則（依實際規則確認）：
-          // - B欄(老師)要有值，該堂課才算是有開班；B欄空白代表這堂沒開，整列排除
-          // - G欄(姓名)要有實際姓名才算有學員；空白、"-"（及全形/破折號變體）都排除
-          // - 另外實測發現 G 欄常見的「查無對應學員」預留列，值不是空字串而是數字 0
-          //   （應是原表用公式帶入姓名、找不到人時公式回傳 0），同樣要排除，否則會把
-          //   幾百個空位誤算成正式生（1830 vs 實際 758 位的落差主要就是這個）
-          // 老師欄同樣會出現「0」這種公式落空的佔位值（例如備註列「只開體驗課」「改永久體驗」，
-          // 老師=0、班級=0、家長=#N/A），一樣代表這堂根本沒開班，要跟老師空白同樣排除
+          // 劃位名單(勿改) 判斷規則（依實際規則確認，用 Kelvin 給的 27S1 範例檔驗證過）：
+          // - B欄(老師)要有值，該堂課才算是有開班；B欄空白/「0」代表這堂沒開，整列排除
+          //   （這個工作表是用固定列數的樣板：每堂課固定佔 6 列(一列一個座位)，B欄若是
+          //   「0」這種公式落空的佔位值，代表這個時段根本沒排課，不是「課開了但沒人」）
+          // - G欄(姓名)有實際姓名才算「這個座位已經排了學員」；空白、"-"（及全形/破折號
+          //   變體）、數字 0（公式找不到對應學員時回傳的佔位值）、或 #REF!/#N/A 這類公式
+          //   錯誤字串，都代表「這個座位目前沒有學員」，不是真的學員姓名
+          // - 老師有效、但姓名是上述空值的列——代表「這堂課已經開了，只是這個座位還沒排人」
+          //   （例如剛建立下一季課表、班級都排好了但學生還沒開始報名/劃位）。這種列不算進
+          //   seating（避免被誤算成正式生，之前就發生過 1830 vs 實際 758 位的落差），但要
+          //   算進 seatingAll，這樣「匯入學員名單」才能把這些已經開好、但還沒有人的班次也
+          //   一起建進班級管理／劃位表，而不是只有「至少已經有一個學員」的班次才會出現
           var NAME_PLACEHOLDER = {'-':1,'－':1,'—':1,'–':1,'0':1};
+          var EXCEL_ERR_RE = /^#(REF|N\/A|VALUE|DIV\/0|NAME|NULL|NUM)!?\??$/;
+          var _isBlankCell = function(v){
+            var s = (v||'').toString().trim();
+            return !s || !!NAME_PLACEHOLDER[s] || EXCEL_ERR_RE.test(s);
+          };
           for(var ri2=2;ri2<rows2.length;ri2++){
             var r2=rows2[ri2];
             var tc2 = (r2[1]||'').toString().trim();
-            if(!tc2 || NAME_PLACEHOLDER[tc2]) continue;
-            var nm2 = (r2[6]||'').toString().trim();
-            if(!nm2 || NAME_PLACEHOLDER[nm2]) continue;
-            seating.push({
+            if(_isBlankCell(tc2)) continue; // 這堂根本沒開班，整列排除
+            var nm2raw = (r2[6]||'').toString().trim();
+            var hasName = !_isBlankCell(nm2raw);
+            var row = {
               order:r2[0], teacher:tc2, day:r2[2], time:r2[3], cls:r2[4],
-              parent:r2[5], name:nm2, dob:(r2[7]||'').split(' ')[0],
+              parent:r2[5], name: hasName?nm2raw:'', dob:(r2[7]||'').split(' ')[0],
               total_s:r2[8], seasons:r2[9], phone:r2[10],
               age_upg:r2[11], special:_isSpecialChecked(r2[12]), upgrade:r2[13], upg_note:r2[14]
-            });
+            };
+            seatingAll.push(row);
+            if(hasName) seating.push(row);
           }
         }
-        resolve({students:students, seating:seating, curSeason:curSeason, hall:hallCode});
+        resolve({students:students, seating:seating, seatingAll:seatingAll, curSeason:curSeason, hall:hallCode});
       } catch(err){ reject(err.message); }
     };
     reader.readAsArrayBuffer(file);
@@ -3089,6 +3101,12 @@ function stuParseExcel(file, hallName, hallCode){
 // 班次完全不動——避免因為匯入檔案只涵蓋部分班次，就誤把其他班次的學員清空。
 // 既有格子的座位數(容量)如果比這次匯入的人數少，會自動往後補位置（不會因為
 // 這樣就漏掉學員）；比匯入人數多的話，多出來的座位顯示為空位。
+// 這裡吃的 seating 參數是 stuParseExcel() 回傳的 seatingAll（不是只有「真的
+// 有學員」的 seating）：只要老師/週幾/時段/班別這堂課有開，就算完全沒有任何
+// 學員，也要能在這裡被比對到或自動新增——不然像新學期(例如27S1)剛把班級表
+// 匯進來、學生還沒開始報名/劃位時，所有班次都會因為一個學員都沒有、完全沒有
+// 列通過「有姓名」的篩選，而永遠進不了班級管理/劃位表，變成「只有已經有學員
+// 的班次才會跑進來」。
 // 學員的 special(特殊生) 欄位會以這次匯入的 Excel 為準（Kelvin 確認：「劃位
 // 名單(勿改)」工作表 M 欄是不是特殊生，用的是打勾/V/v 這幾種視覺上代表「有
 // 打勾」的寫法，由 stuParseExcel()/_isSpecialChecked() 判斷成乾淨的布林值，
@@ -3115,7 +3133,11 @@ function stuSyncSlotsFromSeating(seating, hallCode){
   var slots = hallCode==='x' ? SLOTS_X : SLOTS_B;
   var groups = {};
   (seating||[]).forEach(function(r){
-    if(!r || !r.teacher || !r.day || !r.time || !r.cls || !r.name) return;
+    // 注意：這裡故意不要求 r.name——stuParseExcel() 現在連「已經開班、但這個
+    // 座位還沒排學員」的列也會傳進來（r.name 會是空字串），這樣一個已經開好、
+    // 但目前完全沒有學員的班次，也能被這裡比對到／自動新增，而不是因為完全
+    // 沒有任何一列通過姓名篩選，就永遠對這個函式「不存在」。
+    if(!r || !r.teacher || !r.day || !r.time || !r.cls) return;
     var key = r.day+'|'+r.time+'|'+r.cls+'|'+r.teacher;
     if(!groups[key]) groups[key] = [];
     groups[key].push(r);
@@ -3140,7 +3162,9 @@ function stuSyncSlotsFromSeating(seating, hallCode){
     var cap = Math.max(sl.students.length, rows.length);
     var newStudents = [];
     for(var i=0;i<cap;i++){
-      if(i < rows.length){
+      // rows[i] 存在但 r.name 是空字串，代表這個座位已經開班、只是還沒排學員
+      // ——視同空位，不是「要清掉的人」。
+      if(i < rows.length && rows[i].name){
         var r = rows[i];
         var prev = prevByName[r.name];
         newStudents.push({order:i+1, name:r.name, special:!!r.special, upgrade:prev?(prev.upgrade||''):'', empty:false});
@@ -3158,11 +3182,16 @@ function stuSyncSlotsFromSeating(seating, hallCode){
     var rows = groups[key];
     var p = key.split('|');
     // 全新班次沒有既有資料可以沿用 upgrade；special 已確認可信，直接採用。
+    // 座位數(容量)＝這個班次在 Excel 裡實際配置的座位列數，不管有沒有排學員；
+    // count（回報用，見下面 created.push）則是其中真的有排學員的人數，
+    // 避免一個全新、還沒有任何學員的班次，在匯入完成訊息裡被講成「帶入N人」。
     var newStudents = rows.map(function(r, i){
-      return {order:i+1, name:r.name, special:!!r.special, upgrade:'', empty:false};
+      return r.name ? {order:i+1, name:r.name, special:!!r.special, upgrade:'', empty:false}
+                    : {order:i+1, name:'', special:false, upgrade:'', empty:true};
     });
+    var filledCount = rows.filter(function(r){ return !!r.name; }).length;
     slots.push({day:p[0], time:p[1], cls:p[2], teacher:p[3], students:newStudents, staleImport:false});
-    created.push({day:p[0], time:p[1], cls:p[2], teacher:p[3], count:rows.length});
+    created.push({day:p[0], time:p[1], cls:p[2], teacher:p[3], count:filledCount});
   });
 
   var staleCombos = slots.filter(function(sl){
@@ -3184,10 +3213,10 @@ function stuDoImport(){
   if(_stuFileB) tasks.push(stuParseExcel(_stuFileB, '北屯', 'b'));
 
   Promise.all(tasks).then(function(results){
-    var newStuX=[], newStuB=[], newSeatX=[], newSeatB=[], curS='';
+    var newStuX=[], newStuB=[], newSeatX=[], newSeatB=[], newSeatAllX=[], newSeatAllB=[], curS='';
     results.forEach(function(r){
-      if(r.hall==='x'){ newStuX=r.students; newSeatX=r.seating; }
-      else             { newStuB=r.students; newSeatB=r.seating; }
+      if(r.hall==='x'){ newStuX=r.students; newSeatX=r.seating; newSeatAllX=r.seatingAll||[]; }
+      else             { newStuB=r.students; newSeatB=r.seating; newSeatAllB=r.seatingAll||[]; }
       if(r.curSeason) curS = r.curSeason;
     });
 
@@ -3208,17 +3237,21 @@ function stuDoImport(){
     }
 
     // 把這次匯入的劃位資料同步進劃位表(SLOTS_X/SLOTS_B)，否則「正式生」的
-    // 劃位表檢視會繼續顯示匯入前的舊班表（見 stuSyncSlotsFromSeating 說明）
+    // 劃位表檢視會繼續顯示匯入前的舊班表（見 stuSyncSlotsFromSeating 說明）。
+    // 這裡刻意傳 newSeatAllX/newSeatAllB（包含還沒排學員的空座位列），不是
+    // newSeatX/newSeatB（只有真的有學員的列）——否則一個已經開好、但還沒有
+    // 任何學員的班次，會因為完全沒有列進得了 seating，而永遠無法被建進班級
+    // 管理，即使老師/時段早就在 Excel 裡設定好了。
     var slotSync = {updated:0, created:[], staleCombos:[]};
     if(typeof stuSyncSlotsFromSeating === 'function'){
-      if(newSeatX.length){
-        var rx = stuSyncSlotsFromSeating(newSeatX, 'x');
+      if(newSeatAllX.length){
+        var rx = stuSyncSlotsFromSeating(newSeatAllX, 'x');
         slotSync.updated += rx.updated;
         slotSync.created = slotSync.created.concat(rx.created.map(function(c){ c.hall='西屯'; return c; }));
         slotSync.staleCombos = slotSync.staleCombos.concat(rx.staleCombos.map(function(c){ c.hall='西屯'; return c; }));
       }
-      if(newSeatB.length){
-        var rb = stuSyncSlotsFromSeating(newSeatB, 'b');
+      if(newSeatAllB.length){
+        var rb = stuSyncSlotsFromSeating(newSeatAllB, 'b');
         slotSync.updated += rb.updated;
         slotSync.created = slotSync.created.concat(rb.created.map(function(c){ c.hall='北屯'; return c; }));
         slotSync.staleCombos = slotSync.staleCombos.concat(rb.staleCombos.map(function(c){ c.hall='北屯'; return c; }));
@@ -3252,8 +3285,8 @@ function stuDoImport(){
       +STU.filter(function(s){return s.hall==='北屯';}).length+"）";
     msg += "<br>劃位表已同步更新 "+slotSync.updated+" 個班次";
     if(slotSync.created.length){
-      msg += "<br><span style='color:var(--am)'>✓ 班級管理原本沒有以下 "+slotSync.created.length+" 個班次，已自動新增並帶入學員，請抽空確認老師代號/時段是否正確："
-        + slotSync.created.map(function(c){ return c.hall+' 週'+c.day+' '+c.time+' '+c.cls+'班 '+c.teacher+'（'+c.count+'人）'; }).join('、') + "</span>";
+      msg += "<br><span style='color:var(--am)'>✓ 班級管理原本沒有以下 "+slotSync.created.length+" 個班次，已自動新增，請抽空確認老師代號/時段是否正確："
+        + slotSync.created.map(function(c){ return c.hall+' 週'+c.day+' '+c.time+' '+c.cls+'班 '+c.teacher+'（'+(c.count?('已有'+c.count+'人'):'目前還沒有學員')+'）'; }).join('、') + "</span>";
     }
     if(slotSync.staleCombos.length){
       msg += "<br><span style='color:var(--am)'>⚠ 劃位表裡有 "+slotSync.staleCombos.length+" 個班次，這次匯入完全沒提到（沒有被清空，請確認是否已異動，班級管理裡也會用灰底標示）："
