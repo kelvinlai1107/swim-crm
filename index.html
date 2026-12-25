@@ -2987,6 +2987,17 @@ function stuFileSelected(input, hall){
   document.getElementById('stu-import-btn').disabled = (!_stuFileX && !_stuFileB);
 }
 
+// 判斷「劃位名單(勿改)」工作表 M 欄（特殊生）儲存格是不是打勾：Kelvin 確認
+// 這欄是用打勾/V/v（含全形）這幾種視覺上代表「有打勾」的寫法手動填的，不是
+// 任何非空值都算——這個工作表其他欄位常見公式查無資料時會留下「0」這種非空
+// 但其實代表「沒有」的佔位值（NAME_PLACEHOLDER 處理的就是這個狀況），如果
+// 把特殊生欄的判斷放寬成「只要非空就算」，一樣會被這種佔位值誤判成打勾。
+function _isSpecialChecked(v){
+  var s = (v||'').toString().trim();
+  if(!s) return false;
+  return /^[✓✔√☑VvＶｖ]$/.test(s);
+}
+
 function stuParseExcel(file, hallName, hallCode){
   return new Promise(function(resolve, reject){
     var reader = new FileReader();
@@ -3061,7 +3072,7 @@ function stuParseExcel(file, hallName, hallCode){
               order:r2[0], teacher:tc2, day:r2[2], time:r2[3], cls:r2[4],
               parent:r2[5], name:nm2, dob:(r2[7]||'').split(' ')[0],
               total_s:r2[8], seasons:r2[9], phone:r2[10],
-              age_upg:r2[11], special:r2[12], upgrade:r2[13], upg_note:r2[14]
+              age_upg:r2[11], special:_isSpecialChecked(r2[12]), upgrade:r2[13], upg_note:r2[14]
             });
           }
         }
@@ -3078,11 +3089,14 @@ function stuParseExcel(file, hallName, hallCode){
 // 班次完全不動——避免因為匯入檔案只涵蓋部分班次，就誤把其他班次的學員清空。
 // 既有格子的座位數(容量)如果比這次匯入的人數少，會自動往後補位置（不會因為
 // 這樣就漏掉學員）；比匯入人數多的話，多出來的座位顯示為空位。
-// 學員的 special(特殊生)/upgrade 欄位不會從這次匯入的 Excel 覆蓋：既有學員
-// （依姓名比對）沿用原本的值，新進來的學員一律預設「否／空白」。原因是
-// 「劃位名單(勿改)」這個工作表的這幾欄目前還沒跟 Kelvin 確認過正確的判斷
-// 方式，而這個工作表常見公式 VLOOKUP 失敗時留下「0」這種非空但其實代表
-// 「沒有」的佔位值——實測直接轉布林值會把幾乎每個學員都誤標成特殊生。
+// 學員的 special(特殊生) 欄位會以這次匯入的 Excel 為準（Kelvin 確認：「劃位
+// 名單(勿改)」工作表 M 欄是不是特殊生，用的是打勾/V/v 這幾種視覺上代表「有
+// 打勾」的寫法，由 stuParseExcel()/_isSpecialChecked() 判斷成乾淨的布林值，
+// 不是隨便非空值就算——這個工作表常見公式查無資料時留下的「0」佔位值已經
+// 被排除掉了）；既然欄位本身可信，就讓每次重新匯入都用最新勾選結果覆蓋，
+// 而不是沿用舊的，這樣勾選被取消時劃位表才會跟著更新。upgrade 欄目前還沒
+// 跟 Kelvin 確認過正確的判斷方式，所以還是保守處理：既有學員（依姓名比對）
+// 沿用原本的值，新進來的學員一律預設空白，不從這次匯入覆蓋。
 // 匯入資料裡有、但班級管理/劃位表目前完全沒有這個班次格子的組合，會直接在
 // 班級管理自動新增這個班次（週幾＋時段＋班別＋老師），並把這次匯入的學員名單
 // 直接帶進去，不用再回班級管理手動新增一次。
@@ -3118,14 +3132,9 @@ function stuSyncSlotsFromSeating(seating, hallCode){
     matchedKeys[key] = true;
     sl.staleImport = false; // 這次匯入有比對到，確認還是現役班次
     var rows = groups[key];
-    // special/upgrade 不是從這次匯入的 Excel 直接帶入的——「劃位名單(勿改)」這個
-    // 工作表很多欄位是公式 VLOOKUP 失敗時會留下「0」這種看起來非空、但其實代表
-    // 「沒有」的佔位值（跟 name/teacher 欄已知的狀況一樣），特殊生欄位目前還沒
-    // 跟 Kelvin 確認過正確的判斷方式，直接把整欄原始值轉成布林值就會把這種佔位
-    // 值誤判成「是特殊生」，實測幾乎每個學員都被誤標成特殊生。在正確的欄位/
-    // 判斷邏輯確認前，比對到既有格子時沿用該格子原本（依姓名對應）的
-    // special/upgrade，而不是從這次匯入覆蓋——既有的人維持原狀，新進來的人
-    // 預設不特殊，寧可漏標也不要大量誤標。
+    // upgrade 欄還沒確認過正確判斷方式，沿用既有學員（依姓名對應）原本的值，
+    // 不從這次匯入覆蓋；special 欄已經確認是乾淨的布林值（見上方說明），直接
+    // 用這次匯入的結果，不需要沿用舊值。
     var prevByName = {};
     sl.students.forEach(function(s){ if(s.name) prevByName[s.name] = s; });
     var cap = Math.max(sl.students.length, rows.length);
@@ -3134,7 +3143,7 @@ function stuSyncSlotsFromSeating(seating, hallCode){
       if(i < rows.length){
         var r = rows[i];
         var prev = prevByName[r.name];
-        newStudents.push({order:i+1, name:r.name, special:prev?!!prev.special:false, upgrade:prev?(prev.upgrade||''):'', empty:false});
+        newStudents.push({order:i+1, name:r.name, special:!!r.special, upgrade:prev?(prev.upgrade||''):'', empty:false});
       } else {
         newStudents.push({order:i+1, name:'', special:false, upgrade:'', empty:true});
       }
@@ -3148,10 +3157,9 @@ function stuSyncSlotsFromSeating(seating, hallCode){
     if(matchedKeys[key]) return; // 已經比對到既有格子，上面處理過了
     var rows = groups[key];
     var p = key.split('|');
-    // 全新班次沒有既有資料可以沿用，special/upgrade 一律預設為否／空白
-    // （原因同上，見這個函式上面的說明）。
+    // 全新班次沒有既有資料可以沿用 upgrade；special 已確認可信，直接採用。
     var newStudents = rows.map(function(r, i){
-      return {order:i+1, name:r.name, special:false, upgrade:'', empty:false};
+      return {order:i+1, name:r.name, special:!!r.special, upgrade:'', empty:false};
     });
     slots.push({day:p[0], time:p[1], cls:p[2], teacher:p[3], students:newStudents, staleImport:false});
     created.push({day:p[0], time:p[1], cls:p[2], teacher:p[3], count:rows.length});
