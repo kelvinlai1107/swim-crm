@@ -3058,25 +3058,39 @@ function stuParseExcel(file, hallName, hallCode){
           // - B欄(老師)要有值，該堂課才算是有開班；B欄空白/「0」代表這堂沒開，整列排除
           //   （這個工作表是用固定列數的樣板：每堂課固定佔 6 列(一列一個座位)，B欄若是
           //   「0」這種公式落空的佔位值，代表這個時段根本沒排課，不是「課開了但沒人」）
-          // - G欄(姓名)有實際姓名才算「這個座位已經排了學員」；空白、"-"（及全形/破折號
-          //   變體）、數字 0（公式找不到對應學員時回傳的佔位值）、或 #REF!/#N/A 這類公式
-          //   錯誤字串，都代表「這個座位目前沒有學員」，不是真的學員姓名
-          // - 老師有效、但姓名是上述空值的列——代表「這堂課已經開了，只是這個座位還沒排人」
-          //   （例如剛建立下一季課表、班級都排好了但學生還沒開始報名/劃位）。這種列不算進
-          //   seating（避免被誤算成正式生，之前就發生過 1830 vs 實際 758 位的落差），但要
-          //   算進 seatingAll，這樣「匯入學員名單」才能把這些已經開好、但還沒有人的班次也
-          //   一起建進班級管理／劃位表，而不是只有「至少已經有一個學員」的班次才會出現
+          // - G欄(姓名)分三種情況（Kelvin 確認）：
+          //   1. 真的有姓名 → 這個座位已經排了學員
+          //   2. 空白、數字 0（公式找不到對應學員時回傳的佔位值）、或 #REF!/#N/A 這類公式
+          //      錯誤字串 → 這個座位已經開班、只是還沒排學員（例如剛建立下一季課表，
+          //      班級都排好了但學生還沒開始報名/劃位），座位還是算在這個班次的容量裡
+          //   3. "-"（及全形/破折號變體 －、—、–）→ 這個座位的名額根本不開放（不是「還
+          //      沒排人」，是這個班次這個位置本來就沒有這個名額），要整列排除、完全不算
+          //      進這個班次的容量——例如一個固定 6 列的班次樣板，若其中 2 列姓名是
+          //      "-"，代表這個班次的真實容量只有 4 人，不是 6 人
+          // - 老師有效、但姓名是情況 2 的空值的列——代表「這堂課已經開了，只是這個座位
+          //   還沒排人」。這種列不算進 seating（避免被誤算成正式生，之前就發生過 1830 vs
+          //   實際 758 位的落差），但要算進 seatingAll，這樣「匯入學員名單」才能把這些
+          //   已經開好、但還沒有人的班次也一起建進班級管理／劃位表，而不是只有「至少已
+          //   經有一個學員」的班次才會出現；情況 3（名額不開放）的列則兩邊都不算，連
+          //   seatingAll 也不放，這樣 stuSyncSlotsFromSeating() 算班次容量時（看
+          //   seatingAll 裡實際有幾列）才會自動排除這些不開放的名額
           var NAME_PLACEHOLDER = {'-':1,'－':1,'—':1,'–':1,'0':1};
+          var SEAT_CLOSED_MARK = {'-':1,'－':1,'—':1,'–':1}; // 姓名欄是這些破折號之一：名額不開放，不是還沒排人
           var EXCEL_ERR_RE = /^#(REF|N\/A|VALUE|DIV\/0|NAME|NULL|NUM)!?\??$/;
           var _isBlankCell = function(v){
             var s = (v||'').toString().trim();
             return !s || !!NAME_PLACEHOLDER[s] || EXCEL_ERR_RE.test(s);
+          };
+          var _isSeatClosed = function(v){
+            var s = (v||'').toString().trim();
+            return !!SEAT_CLOSED_MARK[s];
           };
           for(var ri2=2;ri2<rows2.length;ri2++){
             var r2=rows2[ri2];
             var tc2 = (r2[1]||'').toString().trim();
             if(_isBlankCell(tc2)) continue; // 這堂根本沒開班，整列排除
             var nm2raw = (r2[6]||'').toString().trim();
+            if(_isSeatClosed(nm2raw)) continue; // 這個座位名額不開放，不算進這個班次的容量，整列排除
             var hasName = !_isBlankCell(nm2raw);
             var row = {
               order:r2[0], teacher:tc2, day:r2[2], time:r2[3], cls:r2[4],
@@ -3099,8 +3113,11 @@ function stuParseExcel(file, hallName, hallCode){
 // 表)同步進劃位表(SLOTS_X/SLOTS_B)：按「週幾＋時段＋班別＋老師」把學員姓名寫回
 // 對應的既有格子。只更新「這次匯入資料裡有出現」的班次，匯入資料沒提到的既有
 // 班次完全不動——避免因為匯入檔案只涵蓋部分班次，就誤把其他班次的學員清空。
-// 既有格子的座位數(容量)如果比這次匯入的人數少，會自動往後補位置（不會因為
-// 這樣就漏掉學員）；比匯入人數多的話，多出來的座位顯示為空位。
+// 既有格子的座位數(容量)直接採用這次匯入實際算出來的座位數（stuParseExcel() 已
+// 經把姓名欄是"-"這種「名額不開放」的列排除掉了，所以這裡的列數就是 Excel 這次
+// 宣告的真正容量）——不再沿用舊容量跟新容量取較大值，這樣 Kelvin 把某個班次原本
+// 6 個名額裡的 2 個標成不開放後，班級管理的班次容量會自動改成 4，而不是繼續卡在
+// 原本比較大的舊容量。
 // 這裡吃的 seating 參數是 stuParseExcel() 回傳的 seatingAll（不是只有「真的
 // 有學員」的 seating）：只要老師/週幾/時段/班別這堂課有開，就算完全沒有任何
 // 學員，也要能在這裡被比對到或自動新增——不然像新學期(例如27S1)剛把班級表
@@ -3159,19 +3176,16 @@ function stuSyncSlotsFromSeating(seating, hallCode){
     // 用這次匯入的結果，不需要沿用舊值。
     var prevByName = {};
     sl.students.forEach(function(s){ if(s.name) prevByName[s.name] = s; });
-    var cap = Math.max(sl.students.length, rows.length);
-    var newStudents = [];
-    for(var i=0;i<cap;i++){
-      // rows[i] 存在但 r.name 是空字串，代表這個座位已經開班、只是還沒排學員
-      // ——視同空位，不是「要清掉的人」。
-      if(i < rows.length && rows[i].name){
-        var r = rows[i];
+    // 容量＝rows.length（名額不開放的座位已經在 stuParseExcel() 被排除，不會出現在
+    // rows 裡）；r.name 是空字串代表這個座位已經開班、只是還沒排學員——視同空位，
+    // 不是「要清掉的人」。
+    var newStudents = rows.map(function(r, i){
+      if(r.name){
         var prev = prevByName[r.name];
-        newStudents.push({order:i+1, name:r.name, special:!!r.special, upgrade:prev?(prev.upgrade||''):'', empty:false});
-      } else {
-        newStudents.push({order:i+1, name:'', special:false, upgrade:'', empty:true});
+        return {order:i+1, name:r.name, special:!!r.special, upgrade:prev?(prev.upgrade||''):'', empty:false};
       }
-    }
+      return {order:i+1, name:'', special:false, upgrade:'', empty:true};
+    });
     sl.students = newStudents;
     updated++;
   });
