@@ -6961,10 +6961,27 @@ var DASH_RENEWAL_SOURCES = [
 ];
 var _dashLoaded=false, _dashSiteId=null, _dashDriveId=null;
 
+// Kelvin 反應：登入後（尤其是本來就只想直接去操作續報作業）會被一進系統就自動
+// 跑的儀表板資料讀取卡住，點什麼都沒反應，要等將近 30 秒才恢復——因為儀表板會
+// 一次串接雲端多個報表來源（滿班率／續報績效／進度落後／場管事件／票券／體驗
+// 生轉換率…各自都要再呼叫好幾次 SharePoint/Graph API），而登入後只要是管理員
+// 身分，預設就是停在儀表板頁面，所以這一大串讀取每次登入都會自動被觸發一次，
+// 不管當下真正想用的是哪個功能。
+// 改成：進到儀表板頁面不再自動讀取，只顯示「尚未載入」提示，要看最新數據時由
+// Kelvin 自己按右上角「重新整理」（原本就有的按鈕，呼叫的還是同一個 dashLoad()）
+// 才會真的去抓資料——這樣登入後想先去操作其他頁面（例如續報作業）就不會被這個
+// 完全用不到的讀取卡住。
 function dashInit(){
-  if(_dashLoaded) return;
-  _dashLoaded = true;
-  dashLoad();
+  if(_dashLoaded) return; // 這次連線已經手動載入過（按過重新整理），不要蓋掉畫面
+  dashShowNotLoadedPlaceholder();
+}
+
+function dashShowNotLoadedPlaceholder(){
+  var msg = "<div class='sc'><div class='sl'>尚未載入，請按右上角「重新整理」查看最新數據</div></div>";
+  ["dash-row-ticket","dash-row-courserate","dash-row-cancelled","dash-row-capacity-current","dash-row-renewal-perf","dash-row-cpr","dash-row-incident"]
+    .forEach(function(id){ var el = document.getElementById(id); if(el) el.innerHTML = msg; });
+  var metaEl = document.getElementById("dash-meta");
+  if(metaEl) metaEl.textContent = "";
 }
 
 function dashGetToken(){
@@ -10643,6 +10660,7 @@ function nccSeasonRender(){
 }
 
 function dashLoad(){
+  _dashLoaded = true; // 已經手動載入過一次，之後單純切回儀表板頁面不會再被 dashInit() 蓋成提示訊息
   document.getElementById("dash-err").textContent = "";
   document.getElementById("dash-row-capacity-current").innerHTML = "<div class='sc'><div class='sl'>讀取中…</div></div>";
   document.getElementById("dash-row-renewal-perf").innerHTML = "";
