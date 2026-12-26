@@ -860,7 +860,8 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       <option value="X">西屯館</option>
       <option value="B">北屯館</option>
     </select>
-    <span style="font-size:13px;color:var(--tx3)">在班級格子上右鍵選擇「帶入原班學員」</span>
+    <button class="btn bp sm" onclick="RVtrialImportAll()">⚡ 一鍵帶入原班學員</button>
+    <span style="font-size:13px;color:var(--tx3)">或在單一班級格子上右鍵選擇「帶入原班學員」手動指定</span>
   </div>
   <div id="rv-trial-body" style="overflow:auto;max-height:calc(100vh - 220px)"></div>
 </div>
@@ -5491,21 +5492,14 @@ function RVtrialImport(hall, slotIdx){
   window._trialSrcSlots = allSrcSlots;
 }
 
-function RVtrialDoImport(){
-  var radio=document.querySelector('[name="rv-import-src"]:checked');
-  if(!radio){ alert('請選擇來源班次'); return; }
-  var srcIdx=parseInt(radio.value);
-  var src=window._trialSrcSlots[srcIdx];
-  if(!src||!_trialImportTarget) return;
-
-  var slots=_trialImportTarget.hall==='X'?SLOTS_X:SLOTS_B;
-  var target=slots[_trialImportTarget.slotIdx];
-  if(!target){ alert('目標班次找不到'); return; }
-
-  // Copy students from source to target, mark as _trial:'keep'
+// 把來源班次(src：{slot, key})的學員複製進目標班次(target slot 物件)，標記
+// _trial:'keep'，並記下這個目標是用哪個來源帶進來的（target._trialSourceKey）。
+// 手動單班「帶入原班學員」(RVtrialDoImport) 跟一鍵批次帶入(RVtrialImportAll)
+// 共用同一份複製邏輯，避免兩邊各寫一次、以後改一邊忘了改另一邊。
+// 回傳實際帶入的學員人數。
+function _rvTrialApplyImport(target, src){
   var srcStudents=src.slot.students.filter(function(s){return !s.empty;});
-  var cap=target.students.length;
-  // Reset target students
+  var cap=target.students.length; // 容量採用目標班次既有的容量，不是來源班次的
   for(var i=0;i<cap;i++){
     if(i<srcStudents.length){
       target.students[i].name=srcStudents[i].name;
@@ -5518,14 +5512,138 @@ function RVtrialDoImport(){
       target.students[i]._trial=undefined;
     }
   }
-  // 記下這個目標班次是用哪個來源帶進來的，下次開「帶入原班學員」清單時
-  // 才知道這個來源已經被用掉了，不要再讓別班重複選
   target._trialSourceKey = src.key;
+  return srcStudents.length;
+}
+
+function RVtrialDoImport(){
+  var radio=document.querySelector('[name="rv-import-src"]:checked');
+  if(!radio){ alert('請選擇來源班次'); return; }
+  var srcIdx=parseInt(radio.value);
+  var src=window._trialSrcSlots[srcIdx];
+  if(!src||!_trialImportTarget) return;
+
+  var slots=_trialImportTarget.hall==='X'?SLOTS_X:SLOTS_B;
+  var target=slots[_trialImportTarget.slotIdx];
+  if(!target){ alert('目標班次找不到'); return; }
+
+  var n = _rvTrialApplyImport(target, src);
 
   cmSaveLocal();
   document.getElementById('rv-import-modal').classList.remove('open');
   RVtrialRender();
-  alert('✓ 已帶入 '+srcStudents.length+' 位學員到 週'+target.day+' '+target.time+' '+target.cls+'班');
+  alert('✓ 已帶入 '+n+' 位學員到 週'+target.day+' '+target.time+' '+target.cls+'班');
+}
+
+// 一鍵帶入原班學員（Kelvin 要求）：原本「帶入原班學員」要一個班一個班點右鍵手動
+// 選來源班次，這裡改成一次處理目前畫面上這個館別的所有班次——依「星期＋時段＋
+// 班別＋老師代號」四項都完全相同，自動比對上一學期（cmPrevSeasonCode 算出來的
+// 真正上一季，不是同年份 S1→S2→S3 這種固定推算）同館別的班次，四項都吻合就直接
+// 帶入；比對不出來（可能是老師/時段有異動，例如同時段換老師，或同老師但時段提早
+// /延後了幾分鐘，也可能單純是這學期新開的班、上一季根本沒有這班）的，不會自動
+// 選一個看起來像的湊數，而是列進「需要手動確認」清單，讓 Kelvin 自己逐班用原本
+// 右鍵選單裡的「帶入原班學員」挑選正確的來源班次。
+// 已經有學員的班次（不管是手動右鍵帶進來的、還是之前已經跑過一鍵帶入）一律跳過
+// 不動，避免重覆執行時蓋掉已經確認過的名單；已經被別的班次領走的來源班次（不管
+// 是這次一鍵帶入批次裡先處理到的、還是先前手動帶走的）也不會重複帶給另一班。
+function RVtrialImportAll(){
+  var hall = (document.getElementById('rv-trial-hall')||{}).value || 'X';
+  var hallZh = hall==='X' ? '西屯' : '北屯';
+  var slots = hall==='X' ? SLOTS_X : SLOTS_B;
+  if(!slots || !slots.length){ alert('目前學期尚無班次，請先在班級管理建立課表'); return; }
+
+  var eligible = slots.filter(function(sl){ return !sl.students.some(function(s){ return !s.empty; }); });
+  if(!eligible.length){ alert('這個館別目前每個班次都已經有學員了，沒有需要帶入原班學員的空班次'); return; }
+
+  var prevCode = cmPrevSeasonCode(_curSeason);
+  if(!prevCode){ alert('找不到上一學期的課表資料，無法自動比對原班學員'); return; }
+
+  function getPrevSlots(h){
+    try{
+      var saved=localStorage.getItem('crm_slots_'+(h==='X'?'x':'b')+'_'+prevCode);
+      if(saved) return JSON.parse(saved);
+    }catch(e){}
+    if(prevCode===LEGACY_BASE_SEASON){
+      return h==='X'?(_baseSlotX?JSON.parse(JSON.stringify(_baseSlotX)):[]):(_baseSlotB?JSON.parse(JSON.stringify(_baseSlotB)):[]);
+    }
+    return [];
+  }
+
+  // 只比對「同一館別」上一季的班次——不同館別場地不同，星期時段班別老師剛好都
+  // 一樣純屬巧合，不該自動當成同一班的延續。依 星期|時段|班別|老師 建索引。
+  var byKey = {};
+  getPrevSlots(hall).forEach(function(psl){
+    var filled = psl.students.filter(function(st){ return !st.empty; }).length;
+    if(filled<=0) return; // 上一季這班也是空的，沒有原班生可以帶
+    var k = psl.day+'|'+psl.time+'|'+psl.cls+'|'+psl.teacher;
+    (byKey[k] = byKey[k] || []).push(psl);
+  });
+
+  // 已經被用掉的來源（不管是先前手動帶走的，還是這次批次處理過程中剛被用掉的）
+  var usedKeys = {};
+  [SLOTS_X, SLOTS_B].forEach(function(arr){
+    (arr||[]).forEach(function(s){ if(s._trialSourceKey) usedKeys[s._trialSourceKey]=true; });
+  });
+
+  var autoApplied = [], needsManual = [];
+  eligible.forEach(function(sl){
+    var idx = slots.indexOf(sl);
+    var k = sl.day+'|'+sl.time+'|'+sl.cls+'|'+sl.teacher;
+    var cands = (byKey[k]||[]).filter(function(psl){
+      return !usedKeys[_trialSrcKey(prevCode, hall, psl)];
+    });
+    if(cands.length===1){
+      var psl = cands[0];
+      var srcKey = _trialSrcKey(prevCode, hall, psl);
+      var n = _rvTrialApplyImport(sl, {slot:psl, key:srcKey});
+      usedKeys[srcKey] = true;
+      autoApplied.push({day:sl.day, time:sl.time, cls:sl.cls, teacher:sl.teacher, count:n});
+    } else {
+      // cands.length===0：上一季同館別找不到星期/時段/班別/老師完全吻合的班，可能
+      // 是老師或時段有異動，也可能是全新開的班；cands.length>1：理論上不該發生
+      // （同一館別同一季不該有兩個星期時段班別老師完全相同的班次），保守起見也交
+      // 給人工判斷，不隨便挑一筆帶入。
+      needsManual.push({idx:idx, day:sl.day, time:sl.time, cls:sl.cls, teacher:sl.teacher, ambiguous:cands.length>1});
+    }
+  });
+
+  if(autoApplied.length) cmSaveLocal();
+  RVtrialRender();
+  RVtrialShowBatchResult(hall, hallZh, autoApplied, needsManual);
+}
+
+function RVtrialShowBatchResult(hall, hallZh, autoApplied, needsManual){
+  var modal=document.getElementById('rv-trial-batch-modal');
+  if(!modal){
+    modal=document.createElement('div');
+    modal.id='rv-trial-batch-modal';
+    modal.className='mgmt-ov';
+    document.body.appendChild(modal);
+  }
+  function rowLabel(c){ return '週'+c.day+' '+c.time+' '+c.cls+'班 '+c.teacher; }
+  var autoHTML = autoApplied.length
+    ? autoApplied.map(function(c){ return '<div style="padding:4px 0;font-size:13px">✓ '+rowLabel(c)+'（帶入 '+c.count+' 人）</div>'; }).join('')
+    : '<div style="padding:8px 0;color:var(--tx3);font-size:13px">沒有可以自動比對的班次</div>';
+  var manualHTML = needsManual.length
+    ? needsManual.map(function(c){
+        return '<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #f0f0f0;font-size:13px">'+
+          '<span style="flex:1">'+rowLabel(c)+(c.ambiguous?'<span style="color:var(--rd);margin-left:6px">（比對到多筆星期/時段/班別/老師完全相同的上季班次，無法自動判斷）</span>':'')+'</span>'+
+          '<button class="btn bs sm" onclick="document.getElementById(\'rv-trial-batch-modal\').classList.remove(\'open\');RVtrialImport(\''+hall+'\','+c.idx+')">選擇原班</button>'+
+        '</div>';
+      }).join('')
+    : '<div style="padding:8px 0;color:var(--tx3);font-size:13px">沒有需要手動確認的班次</div>';
+
+  modal.innerHTML='<div class="mgmt-pn" style="width:560px">'+
+    '<div class="mgmt-hd"><span style="font-size:15px;font-weight:700">一鍵帶入原班學員 — '+hallZh+'館</span>'+
+    '<button style="margin-left:auto;background:none;border:none;cursor:pointer;color:var(--tx3);font-size:20px" onclick="document.getElementById(\'rv-trial-batch-modal\').classList.remove(\'open\')">×</button></div>'+
+    '<div class="mgmt-bd">'+
+    '<div style="font-size:13px;font-weight:600;margin-bottom:4px;color:var(--pr)">✓ 已自動帶入 '+autoApplied.length+' 班</div>'+
+    '<div style="max-height:160px;overflow-y:auto;border:1px solid #eee;border-radius:6px;padding:4px 10px;margin-bottom:14px">'+autoHTML+'</div>'+
+    '<div style="font-size:13px;font-weight:600;margin-bottom:4px;color:#B8860B">⚠ 需要手動確認 '+needsManual.length+' 班（可能是老師/時段有異動，或是新開班沒有原班生）</div>'+
+    '<div style="max-height:240px;overflow-y:auto;border:1px solid #eee;border-radius:6px;padding:4px 10px">'+manualHTML+'</div>'+
+    '</div>'+
+    '<div class="mgmt-ft"><button class="btn bp sm" onclick="document.getElementById(\'rv-trial-batch-modal\').classList.remove(\'open\')">關閉</button></div></div>';
+  modal.classList.add('open');
 }
 
 function RVtrialClearSlot(hall, slotIdx){
@@ -5601,7 +5719,11 @@ function RVinit(){
   // Load saved data from localStorage
   try{
     var saved = localStorage.getItem('crm_rv_raw_'+_curSeason);
-    if(saved) RV_RAW = JSON.parse(saved);
+    // 這裡一定要在沒有存檔時把 RV_RAW 清成空陣列，不能維持原值不動——不然切換學期
+    // 時（例如從已經上傳過問卷的 26S3 切到還沒上傳過的 27S1），RV_RAW 會繼續停留
+    // 在切換前那個學期讀到的內容，劃位試排的候補資訊就會變成「明明這一季還沒上傳
+    // 問卷，卻看得到上一季的候補資料」。
+    RV_RAW = saved ? JSON.parse(saved) : [];
   }catch(ex){ RV_RAW=[]; }
   try{
     var savedChoices = localStorage.getItem('crm_rv_choices_'+_curSeason);
