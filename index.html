@@ -5015,10 +5015,15 @@ function RVtrialRender(){
     var cap=sl.students.length;
     var h='<td ondragover="RVtrialAllowDrop(event)" ondrop="RVtrialDropClass(event,\''+hall+'\','+idx+')" style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #ccc;vertical-align:top;padding:0">';
     // Header: class badge + teacher + fill count + right-click hint
-    h+='<div oncontextmenu="RVtrialCtx(event,\''+hall+'\','+idx+')" style="background:'+bg+';height:'+HH+'px;display:flex;align-items:center;gap:4px;padding:0 6px;border-bottom:1px solid #ccc;cursor:context-menu">';
+    h+='<div oncontextmenu="RVtrialCtx(event,\''+hall+'\','+idx+')" style="position:relative;background:'+bg+';height:'+HH+'px;display:flex;align-items:center;gap:4px;padding:0 6px;border-bottom:1px solid #ccc;cursor:context-menu">';
     h+='<span style="width:18px;height:18px;border-radius:50%;background:'+fg+';color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">'+sl.cls+'</span>';
     h+='<span style="font-size:11px;color:#444;font-weight:600">'+sl.teacher+'</span>';
     h+='<span style="font-size:10px;color:#999;margin-left:auto">'+filled+'/'+cap+'</span>';
+    // 新開班標記：已經透過「一鍵帶入原班學員」手動確認是新開班（上一學期沒有
+    // 這個星期/時段/班別/老師的組合），用小角標讓 Kelvin 一眼看出不用再排原班生
+    if(sl._trialNewClass){
+      h+='<span title="新開班：上一學期沒有這個班次，不用帶入原班學員" style="position:absolute;top:1px;right:1px;font-size:9px;line-height:1;background:#FF9800;color:#fff;border-radius:3px;padding:1px 3px;font-weight:700;cursor:help">新</span>';
+    }
     h+='</div>';
     // Students（含被拖曳指定進來的候補生）
     disp.rows.forEach(function(r){
@@ -5490,6 +5495,7 @@ function RVtrialImport(hall, slotIdx){
     (tabHTML?'<div id="rv-import-tabs" class="ptabs" style="margin-bottom:8px">'+tabHTML+'</div>':'')+
     '<div style="max-height:360px;overflow-y:auto;border:1px solid #eee;border-radius:6px;padding:8px 12px">'+listHTML+'</div></div>'+
     '<div class="mgmt-ft">'+
+    '<button class="btn bs sm" style="margin-right:auto;color:#E65100;border-color:#E65100" onclick="RVtrialMarkNewClass()">🆕 這是新開班，不用帶原班生</button>'+
     '<button class="btn bs sm" onclick="RVtrialCloseSinglePick()">取消</button>'+
     '<button class="btn bp sm" onclick="RVtrialDoImport()">帶入學員</button></div></div>';
   modal.classList.add('open');
@@ -5518,6 +5524,7 @@ function _rvTrialApplyImport(target, src){
     }
   }
   target._trialSourceKey = src.key;
+  target._trialNewClass = false; // 實際帶入過原班學員了，不會是「新開班」，之前標過也要清掉
   return srcStudents.length;
 }
 
@@ -5561,6 +5568,37 @@ function RVtrialCloseSinglePick(){
   if(_trialBatchState) _trialRenderBatchModal();
 }
 
+// Kelvin 要求：手動挑選原班畫面裡，如果這班本來就是這學期新開的、上一學期根本
+// 沒有這個星期/時段/班別/老師的組合，候選清單裡當然選不到東西，之前只能放著
+// 不管，「需要手動確認」清單永遠清不掉。這裡讓他可以直接點「這是新開班」明確
+// 確認——不帶入任何學員（名單維持原狀，本來是空的就還是空的），只是把這班標
+// 記成「已確認是新開班」(sl._trialNewClass = true)：一鍵帶入原班學員下次再跑
+// 不會重複把它排進待確認清單，劃位試排的班級格子上也會顯示小標籤方便識別。
+function RVtrialMarkNewClass(){
+  if(!_trialImportTarget) return;
+  var slots=_trialImportTarget.hall==='X'?SLOTS_X:SLOTS_B;
+  var target=slots[_trialImportTarget.slotIdx];
+  if(!target){ alert('目標班次找不到'); return; }
+
+  target._trialNewClass = true;
+  target._trialSourceKey = undefined; // 保險起見清掉殘留的來源標記（正常不會有）
+
+  cmSaveLocal();
+  RVtrialRender();
+
+  if(_trialBatchState && _trialBatchState.hall===_trialImportTarget.hall){
+    var doneIdx=_trialImportTarget.slotIdx;
+    _trialBatchState.needsManual=_trialBatchState.needsManual.filter(function(c){ return c.idx!==doneIdx; });
+    _trialBatchState.newClassConfirmed=_trialBatchState.newClassConfirmed||[];
+    _trialBatchState.newClassConfirmed.push({day:target.day,time:target.time,cls:target.cls,teacher:target.teacher});
+    document.getElementById('rv-import-modal').classList.remove('open');
+    _trialRenderBatchModal();
+  } else {
+    document.getElementById('rv-import-modal').classList.remove('open');
+    alert('✓ 已標記「週'+target.day+' '+target.time+' '+target.cls+'班」為新開班，不會帶入原班學員');
+  }
+}
+
 // 一鍵帶入原班學員（Kelvin 要求）：原本「帶入原班學員」要一個班一個班點右鍵手動
 // 選來源班次，這裡改成一次處理目前畫面上這個館別的所有班次——依「星期＋時段＋
 // 班別＋老師代號」四項都完全相同，自動比對上一學期（cmPrevSeasonCode 算出來的
@@ -5578,7 +5616,7 @@ function RVtrialImportAll(){
   var slots = hall==='X' ? SLOTS_X : SLOTS_B;
   if(!slots || !slots.length){ alert('目前學期尚無班次，請先在班級管理建立課表'); return; }
 
-  var eligible = slots.filter(function(sl){ return !sl.students.some(function(s){ return !s.empty; }); });
+  var eligible = slots.filter(function(sl){ return !sl.students.some(function(s){ return !s.empty; }) && !sl._trialNewClass; });
   if(!eligible.length){ alert('這個館別目前每個班次都已經有學員了，沒有需要帶入原班學員的空班次'); return; }
 
   var prevCode = cmPrevSeasonCode(_curSeason);
@@ -5639,7 +5677,7 @@ function RVtrialImportAll(){
 }
 
 function RVtrialShowBatchResult(hall, hallZh, autoApplied, needsManual){
-  _trialBatchState = {hall:hall, hallZh:hallZh, autoApplied:autoApplied, needsManual:needsManual, manualDone:[]};
+  _trialBatchState = {hall:hall, hallZh:hallZh, autoApplied:autoApplied, needsManual:needsManual, manualDone:[], newClassConfirmed:[]};
   _trialRenderBatchModal();
 }
 
@@ -5650,7 +5688,7 @@ function RVtrialShowBatchResult(hall, hallZh, autoApplied, needsManual){
 function _trialRenderBatchModal(){
   var st=_trialBatchState;
   if(!st) return;
-  var hall=st.hall, hallZh=st.hallZh, autoApplied=st.autoApplied, needsManual=st.needsManual, manualDone=st.manualDone||[];
+  var hall=st.hall, hallZh=st.hallZh, autoApplied=st.autoApplied, needsManual=st.needsManual, manualDone=st.manualDone||[], newClassConfirmed=st.newClassConfirmed||[];
 
   var modal=document.getElementById('rv-trial-batch-modal');
   if(!modal){
@@ -5668,6 +5706,11 @@ function _trialRenderBatchModal(){
     ? '<div style="font-size:13px;font-weight:600;margin-bottom:4px;color:var(--pr)">✓ 已手動確認 '+manualDone.length+' 班</div>'+
       '<div style="max-height:160px;overflow-y:auto;border:1px solid #eee;border-radius:6px;padding:4px 10px;margin-bottom:14px">'+manualDoneHTML+'</div>'
     : '';
+  var newClassHTML = newClassConfirmed.map(function(c){ return '<div style="padding:4px 0;font-size:13px">🆕 '+rowLabel(c)+'（新開班，不帶入原班學員）</div>'; }).join('');
+  var newClassSection = newClassConfirmed.length
+    ? '<div style="font-size:13px;font-weight:600;margin-bottom:4px;color:#E65100">🆕 已確認新開班 '+newClassConfirmed.length+' 班</div>'+
+      '<div style="max-height:160px;overflow-y:auto;border:1px solid #eee;border-radius:6px;padding:4px 10px;margin-bottom:14px">'+newClassHTML+'</div>'
+    : '';
   var manualHTML = needsManual.length
     ? needsManual.map(function(c){
         return '<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #f0f0f0;font-size:13px">'+
@@ -5684,6 +5727,7 @@ function _trialRenderBatchModal(){
     '<div style="font-size:13px;font-weight:600;margin-bottom:4px;color:var(--pr)">✓ 已自動帶入 '+autoApplied.length+' 班</div>'+
     '<div style="max-height:160px;overflow-y:auto;border:1px solid #eee;border-radius:6px;padding:4px 10px;margin-bottom:14px">'+autoHTML+'</div>'+
     manualDoneSection+
+    newClassSection+
     '<div style="font-size:13px;font-weight:600;margin-bottom:4px;color:#B8860B">⚠ 需要手動確認 '+needsManual.length+' 班（可能是老師/時段有異動，或是新開班沒有原班生）</div>'+
     '<div style="max-height:240px;overflow-y:auto;border:1px solid #eee;border-radius:6px;padding:4px 10px">'+manualHTML+'</div>'+
     '</div>'+
@@ -5714,6 +5758,7 @@ function RVtrialClearSlot(hall, slotIdx){
   if(!sl||!confirm('確定清空 週'+sl.day+' '+sl.time+' '+sl.cls+'班 '+sl.teacher+' 的學員？')) return;
   sl.students.forEach(function(s){ s.name=''; s.empty=true; s._trial=undefined; });
   sl._trialSourceKey = undefined; // 清空這班，原本帶入的來源就釋放回清單，可以再被別班選
+  sl._trialNewClass = undefined; // 一併取消「新開班」標記，回到還沒確認過的狀態，可以重新判斷
   cmSaveLocal();
   RVtrialRender();
 }
