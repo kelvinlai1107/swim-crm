@@ -5015,16 +5015,17 @@ function RVtrialRender(){
     var cap=sl.students.length;
     var h='<td ondragover="RVtrialAllowDrop(event)" ondrop="RVtrialDropClass(event,\''+hall+'\','+idx+')" style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #ccc;vertical-align:top;padding:0">';
     // Header: class badge + teacher + fill count + right-click hint
-    h+='<div oncontextmenu="RVtrialCtx(event,\''+hall+'\','+idx+')" style="position:relative;background:'+bg+';height:'+HH+'px;display:flex;align-items:center;gap:4px;padding:0 6px;border-bottom:1px solid #ccc;cursor:context-menu">';
+    h+='<div oncontextmenu="RVtrialCtx(event,\''+hall+'\','+idx+')" style="background:'+bg+';height:'+HH+'px;display:flex;align-items:center;gap:4px;padding:0 6px;border-bottom:1px solid #ccc;cursor:context-menu">';
     h+='<span style="width:18px;height:18px;border-radius:50%;background:'+fg+';color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">'+sl.cls+'</span>';
     h+='<span style="font-size:11px;color:#444;font-weight:600">'+sl.teacher+'</span>';
     h+='<span style="font-size:10px;color:#999;margin-left:auto">'+filled+'/'+cap+'</span>';
-    // 新開班標記：已經透過「一鍵帶入原班學員」手動確認是新開班（上一學期沒有
-    // 這個星期/時段/班別/老師的組合），用小角標讓 Kelvin 一眼看出不用再排原班生
-    if(sl._trialNewClass){
-      h+='<span title="新開班：上一學期沒有這個班次，不用帶入原班學員" style="position:absolute;top:1px;right:1px;font-size:9px;line-height:1;background:#FF9800;color:#fff;border-radius:3px;padding:1px 3px;font-weight:700;cursor:help">新</span>';
-    }
     h+='</div>';
+    // 新開班標記：已經透過「一鍵帶入原班學員」手動確認是新開班（上一學期沒有
+    // 這個星期/時段/班別/老師的組合），用標題列下面一條獨立的窄條顯示，不跟
+    // 班別色塊/老師代號/容量人數擠在同一列，避免蓋住原本就看得到的資訊
+    if(sl._trialNewClass){
+      h+='<div title="新開班：上一學期沒有這個班次，不用帶入原班學員" style="background:#FFF3E0;color:#E65100;font-size:9px;font-weight:700;text-align:center;padding:1px 0;border-bottom:1px solid #FFD699;cursor:help">🆕 新開班</div>';
+    }
     // Students（含被拖曳指定進來的候補生）
     disp.rows.forEach(function(r){
       if(r.type==='empty'){
