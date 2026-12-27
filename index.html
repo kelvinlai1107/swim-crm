@@ -5450,7 +5450,9 @@ function RVtrialImport(hall, slotIdx){
     });
   });
 
-  if(!allSrcSlots.length){ alert('找不到其他學期的班次資料，可能都已經帶入過了，或請先確認其他學期有資料'); return; }
+  // 這裡不再提早 alert+return——就算完全找不到候選班次，也要照樣開視窗，
+  // 讓 Kelvin 看得到「這是新開班」的選項（下面會把候選清單換成空狀態提示，
+  // 並把「帶入學員」按鈕停用）
 
   // Group by 親子/幼兒/兒童
   var GRPS=['親子','幼兒','兒童'];
@@ -5468,6 +5470,9 @@ function RVtrialImport(hall, slotIdx){
 
   var listHTML='';
   var tabHTML='';
+  if(!allSrcSlots.length){
+    listHTML='<div style="padding:16px 4px;color:var(--tx3);font-size:13px;line-height:1.6">找不到其他學期的班次資料可以選——可能都已經帶給別班了，也可能這班是這學期真的新開的、上一學期沒有這個星期/時段/班別/老師的組合。<br>如果確定是新開班，直接點下面的「🆕 這是新開班，不用帶原班生」就可以了。</div>';
+  }
   GRPS.forEach(function(grp,gi){
     if(!byGrp[grp].length) return;
     // 分類 tab：點了就跳到清單裡對應的分類，不用自己滑很久找
@@ -5497,7 +5502,8 @@ function RVtrialImport(hall, slotIdx){
     '<div class="mgmt-ft">'+
     '<button class="btn bs sm" style="margin-right:auto;color:#E65100;border-color:#E65100" onclick="RVtrialMarkNewClass()">🆕 這是新開班，不用帶原班生</button>'+
     '<button class="btn bs sm" onclick="RVtrialCloseSinglePick()">取消</button>'+
-    '<button class="btn bp sm" onclick="RVtrialDoImport()">帶入學員</button></div></div>';
+    (allSrcSlots.length ? '<button class="btn bp sm" onclick="RVtrialDoImport()">帶入學員</button>' : '<button class="btn bp sm" disabled style="opacity:.4;cursor:not-allowed">帶入學員</button>')+
+    '</div></div>';
   modal.classList.add('open');
   // Store allSrcSlots for use in RVtrialDoImport
   window._trialSrcSlots = allSrcSlots;
