@@ -5428,7 +5428,7 @@ function RVtrialImport(hall, slotIdx){
   var FG2={A:'#E53935',B:'#E53935',N:'#E53935',C:'#BF8F00',D:'#BF8F00',E:'#388E3C',F:'#388E3C'};
   var allSrcSlots=[];
   seasons.forEach(function(s){
-    ['X','B'].forEach(function(h){
+    [hall].forEach(function(h){ // 只看目前這個館別，不要跨館帶出手動選單
       var prevSlots=getPrevSlots(s,h);
       prevSlots.forEach(function(psl){
         var filled=psl.students.filter(function(st){return !st.empty;}).length;
