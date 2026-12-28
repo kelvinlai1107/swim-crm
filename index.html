@@ -763,14 +763,12 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
   <div class="ph">
     <div class="pt">續報作業</div>
     <span class="tag t-am" style="font-size:12px" id="rv-season-tag">2026 秋季班 S3</span>
-    <span style="font-size:12px;color:var(--tx3)">問卷截止：2026-08-31</span>
     <div class="ha"><button class="btn bs sm" onclick="alert('匯出Excel功能：正式版串接後可用')">匯出 Excel</button></div>
   </div>
     <div class="sr" style="grid-template-columns:repeat(4,1fr)">
     <div class="sc c-bl">
       <div class="sl">問卷總回覆</div>
       <div class="sv" id="rv-stat-total">450</div>
-      <div class="ss">截至 08/31 09:42</div>
     </div>
     <div class="sc c-tl">
       <div class="sl">原班續報</div>
@@ -805,6 +803,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
     <div class="ptab" id="rv-tab-trial" onclick="RVtab('trial',this)">劃位試排</div>
     <div class="ptab" id="rv-tab-dups" onclick="RVtab('dups',this)">重複填單 <span id="rv-dups-badge" style="background:var(--rd-bg);color:var(--rd);font-size:10px;padding:1px 6px;border-radius:10px;font-weight:600;margin-left:2px">44</span></div>
     <div class="ptab" id="rv-tab-upload" onclick="RVtab('upload',this)">更新問卷資料</div>
+    <div class="ptab" id="rv-tab-deleted" onclick="RVtab('deleted',this)">刪除紀錄</div>
   </div>
   <div id="rv-wl">
     <div class="tb">
@@ -823,6 +822,8 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       <div class="sw"><svg width="14" height="14" fill="none" viewBox="0 0 16 16"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.5"/><path d="M11 11l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input class="si" id="rv-q" placeholder="搜尋學員姓名..." oninput="RVstuRender()"></div>
       <select class="fs" id="rv-plan" onchange="RVstuRender()"><option value="">所有方案</option><option value="change">換班續報</option><option value="same">原班續報</option><option value="rest">不續報</option></select>
       <select class="fs" id="rv-hall2" onchange="RVstuRender()"><option value="">兩館</option><option value="西屯">西屯館</option><option value="北屯">北屯館</option></select>
+      <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--tx3)">問卷開始填寫：<input type="datetime-local" id="rv-start-dt" style="font-size:12px;padding:3px 6px;border:1px solid var(--bd2);border-radius:6px" onchange="RVstuSetStartDt(this.value)"></div>
+      <label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;color:var(--tx3)"><input type="checkbox" id="rv-before-start" onchange="RVstuRender()">僅顯示開始前</label>
     </div>
     <div class="tw"><table><thead><tr><th>#</th><th>學員</th><th>館別</th><th>目前班別</th><th>方案</th><th>候補班別與時段志願</th><th>後備方案</th><th>填單時間</th><th>操作</th></tr></thead><tbody id="rv-stu-body"></tbody></table></div>
   </div>
@@ -853,6 +854,13 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
     </div>
     <input type="file" id="rv-file-input" accept=".xlsx" style="display:none" onchange="RVhandleUpload(event)">
     <div id="rv-upload-status" style="margin-top:14px"></div>
+  </div>
+  <div id="rv-deleted" style="display:none">
+    <div class="al al-am" style="margin-bottom:16px">
+      <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0;margin-top:1px"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M8 5v4M8 11v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      <span>這裡列出這一季在「重複填單」或「學員志願總覽」被刪除過的填表記錄，方便查核是誰、什麼時候刪除了哪一筆。此清單僅供查核，刪除無法在這裡復原。</span>
+    </div>
+    <div class="tw"><table><thead><tr><th>姓名</th><th>原填單時間</th><th>操作帳號</th><th>刪除時間</th></tr></thead><tbody id="rv-deleted-body"></tbody></table></div>
   </div>
   <div id="rv-trial" style="display:none">
   <div class="tb" style="margin-bottom:12px;flex-wrap:wrap;gap:8px">
@@ -4795,13 +4803,57 @@ function _rvSetTombstones(season, obj){
 function _rvMergeTombstones(a, b){
   var merged = {};
   Object.keys(a||{}).forEach(function(k){ merged[k] = a[k]; });
-  Object.keys(b||{}).forEach(function(k){ if(!merged[k] || b[k] > merged[k]) merged[k] = b[k]; });
+  Object.keys(b||{}).forEach(function(k){
+    if(!merged[k] || _rvTombstoneAt(b[k]) > _rvTombstoneAt(merged[k])) merged[k] = b[k];
+  });
   return merged;
 }
 function _rvMarkDeleted(season, name, submit){
   var t = _rvGetTombstones(season);
-  t[_rvEntryKey({name:name, submit:submit})] = Date.now();
+  t[_rvEntryKey({name:name, submit:submit})] = {
+    at: Date.now(),
+    by: (typeof _msalEmail !== 'undefined' && _msalEmail) ? _msalEmail : '(未登入/未知帳號)'
+  };
   _rvSetTombstones(season, t);
+}
+// tombstone 的值可能是舊版本留下的純數字時間戳（還沒有 by 欄位），也可能是
+// 新版本的 {at, by} 物件，這裡統一取出可比較的時間值，供合併時比較新舊用
+function _rvTombstoneAt(v){ return (v && typeof v === 'object') ? (v.at||0) : (v||0); }
+function _rvTombstoneBy(v){ return (v && typeof v === 'object' && v.by) ? v.by : ''; }
+
+// 「刪除紀錄」分頁：把這一季的 tombstone 清單還原成一列列可以查核的紀錄
+// （姓名、原填單時間、操作帳號、刪除時間），key 本身是 name+'\u0001'+submit
+// 組成的，這裡拆回來顯示用
+function _rvDeletedRows(season){
+  var tomb=_rvGetTombstones(season);
+  return Object.keys(tomb).map(function(k){
+    var sep=k.indexOf('\u0001');
+    var name=sep>=0?k.slice(0,sep):k;
+    var submit=sep>=0?k.slice(sep+1):'';
+    var v=tomb[k];
+    return { name:name, submit:submit, at:_rvTombstoneAt(v), by:_rvTombstoneBy(v) };
+  }).sort(function(a,b){ return (b.at||0)-(a.at||0); });
+}
+function _rvFmtDeletedAt(ts){
+  if(!ts) return '--';
+  var d=new Date(ts);
+  function p(n){ return (n<10?'0':'')+n; }
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
+}
+function RVdeletedRender(){
+  var body=document.getElementById('rv-deleted-body');
+  if(!body) return;
+  var rows=_rvDeletedRows(_curSeason);
+  var html='';
+  rows.forEach(function(r){
+    html+='<tr>';
+    html+='<td><div class=\'tn\'>'+(r.name||'--')+'</div></td>';
+    html+='<td style=\'font-family:monospace;font-size:11px;color:var(--tx3)\'>'+(r.submit?r.submit.slice(0,16):'--')+'</td>';
+    html+='<td style=\'font-size:12px\'>'+(r.by||'（無記錄，舊版本刪除）')+'</td>';
+    html+='<td style=\'font-family:monospace;font-size:11px;color:var(--tx3)\'>'+_rvFmtDeletedAt(r.at)+'</td>';
+    html+='</tr>';
+  });
+  body.innerHTML=html||'<tr><td colspan=\'4\' style=\'text-align:center;padding:20px;color:var(--tx3)\'>目前這一季沒有刪除紀錄</td></tr>';
 }
 
 // 純函式，方便單獨測試：回傳 {merged, addedFromRemote}
@@ -6039,7 +6091,7 @@ function RVinit(){
 
 function RVtab(name,el){
   _rvTab = name;
-  ['wl','stu','heat','grid','dups','upload','trial'].forEach(function(t){
+  ['wl','stu','heat','grid','dups','upload','trial','deleted'].forEach(function(t){
     var x=document.getElementById('rv-'+t);
     if(x) x.style.display='none';
   });
@@ -6047,12 +6099,13 @@ function RVtab(name,el){
   if(target) target.style.display='';
   document.querySelectorAll('#rv-ptabs .ptab').forEach(function(t){t.classList.remove('active');});
   if(el) el.classList.add('active');
-  if(name==='wl')    RVrender();
-  if(name==='stu')   RVstuRender();
-  if(name==='heat')  RVheat();
-  if(name==='grid')  RVgrid();
-  if(name==='dups')  RVrenderDups();
-  if(name==='trial') RVtrialRender();
+  if(name==='wl')      RVrender();
+  if(name==='stu')     RVstuRender();
+  if(name==='heat')    RVheat();
+  if(name==='grid')    RVgrid();
+  if(name==='dups')    RVrenderDups();
+  if(name==='trial')   RVtrialRender();
+  if(name==='deleted') RVdeletedRender();
 }
 
 
@@ -6130,10 +6183,45 @@ function RVstuDeleteEntry(name, submit){
   if(typeof RVrender==='function') RVrender();
 }
 
+// 每一季正式開放填寫的時間不一樣（例如 27S1 是 2026-12-26 13:00），在這之前
+// 填的多半是測試/誤觸資料。這裡讓 Kelvin 自己設定每一季的開始填寫時間，並提供
+// 篩選只顯示早於這個時間的回覆，方便他自己判斷是否要刪除——不自動刪，只是
+// 幫忙篩出來比對。
+function _rvStartDtKey(season){ return 'crm_rv_start_' + season; }
+function RVstuGetStartDt(){
+  try{ return localStorage.getItem(_rvStartDtKey(_curSeason)) || ''; }catch(e){ return ''; }
+}
+function RVstuSetStartDt(val){
+  try{
+    if(val) localStorage.setItem(_rvStartDtKey(_curSeason), val);
+    else localStorage.removeItem(_rvStartDtKey(_curSeason));
+  }catch(e){}
+  RVstuRender();
+}
+// 把「填單時間」(yyyy-mm-dd hh:mm:ss) 或 datetime-local 輸入值 (yyyy-mm-ddThh:mm)
+// 統一轉成 yyyy-mm-ddThh:mm:ss 方便直接用字串比大小，避免用 new Date() 解析
+// 這種格式在不同瀏覽器行為不一致的風險
+function _rvNormDt(s){
+  s=(s||'').trim();
+  if(!s) return '';
+  s=s.replace(' ','T');
+  if(s.length===16) s+=':00';
+  return s;
+}
+function _rvIsBeforeStart(submit, startVal){
+  var a=_rvNormDt(submit), b=_rvNormDt(startVal);
+  if(!a||!b) return false;
+  return a<b;
+}
+
 function RVstuRender(){
   var q=(document.getElementById("rv-q").value||"").toLowerCase();
   var fp=document.getElementById("rv-plan").value;
   var fh=document.getElementById("rv-hall2").value;
+  var _rvStartDt=RVstuGetStartDt();
+  var _rvStartDtInput=document.getElementById("rv-start-dt");
+  if(_rvStartDtInput && document.activeElement!==_rvStartDtInput) _rvStartDtInput.value=_rvStartDt;
+  var _rvBeforeStartOnly=(document.getElementById("rv-before-start")||{}).checked;
   // 已經對應到上一季正式生的這筆，清單裡的「學員」欄改顯示對應到的本名，而
   // 不是填表時家長打的那個字（比如英文小名/昵稱）；未對應或標記「查無此人」
   // 的仍然顯示原始填寫的字，不會影響 RV_RAW 本身的 name 欄位（仍是對應、刪除、
@@ -6157,6 +6245,7 @@ function RVstuRender(){
     if(q && e.name.toLowerCase().indexOf(q)<0 && _rvStuDisplayName(e).toLowerCase().indexOf(q)<0) return false;
     if(fp&&e.plan!==fp) return false;
     if(fh&&e.hall!==fh) return false;
+    if(_rvBeforeStartOnly && !_rvIsBeforeStart(e.submit, _rvStartDt)) return false;
     return true;
   }).sort(function(a,b){
     return (b.submit||"")<(a.submit||"")?-1:(b.submit||"")>(a.submit||"")?1:0;

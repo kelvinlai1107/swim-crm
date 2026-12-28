@@ -46,6 +46,7 @@ const code =
   extractFn('_rvGetTombstones') + '\n' +
   extractFn('_rvSetTombstones') + '\n' +
   extractFn('_rvMergeTombstones') + '\n' +
+  extractFn('_rvTombstoneAt') + '\n' +
   extractFn('_rvMarkDeleted') + '\n' +
   extractFn('_rvMergeRaw') + '\n' +
   extractFn('_rvSaveRaw') + '\n';
@@ -103,7 +104,7 @@ vm.runInContext(code, sandbox);
   sandbox._rvMarkDeleted('27S1', '測試學員', '2026-12-28 10:00:00');
   const t = sandbox._rvGetTombstones('27S1');
   const key = sandbox._rvEntryKey({ name: '測試學員', submit: '2026-12-28 10:00:00' });
-  assert(typeof t[key] === 'number', '_rvMarkDeleted: 應該把這筆資料的 key 記錄到刪除紀錄裡');
+  assert(typeof t[key] === 'object' && typeof t[key].at === 'number', '_rvMarkDeleted: 應該把這筆資料的 key 記錄到刪除紀錄裡（含刪除時間）');
 }
 
 // ---- _rvSaveRaw 串接測試：刪除紀錄要能擋住「舊分頁存檔把已刪除資料存回去」----
@@ -168,7 +169,7 @@ return (async () => {
     const savedRaw = JSON.parse(store['crm_rv_raw_27S1']);
     const savedTomb = JSON.parse(store['crm_rv_deleted_27S1']);
     assert(savedRaw.length === 0, 'Case5: 存檔後這筆被刪除的資料不應該出現在存檔內容裡');
-    assert(typeof savedTomb[sandbox._rvEntryKey({ name: '測試甲', submit: '2026-12-28 09:00:00' })] === 'number', 'Case5: 刪除紀錄應該被正確存出去');
+    assert(typeof savedTomb[sandbox._rvEntryKey({ name: '測試甲', submit: '2026-12-28 09:00:00' })] === 'object', 'Case5: 刪除紀錄應該被正確存出去');
   }
 
   // Case 6：離線/尚未登入時，本機自己的刪除紀錄仍然要套用，不能因為讀不到雲端

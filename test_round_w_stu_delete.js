@@ -43,6 +43,7 @@ eval(extractFn('_rvTombstoneKey'));
 eval(extractFn('_rvGetTombstones'));
 eval(extractFn('_rvSetTombstones'));
 eval(extractFn('_rvMergeTombstones'));
+eval(extractFn('_rvTombstoneAt'));
 eval(extractFn('_rvMarkDeleted'));
 eval(extractFn('_rvMergeRaw'));
 eval(extractFn('_rvSaveRaw'));

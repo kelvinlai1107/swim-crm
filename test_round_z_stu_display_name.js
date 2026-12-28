@@ -1,0 +1,116 @@
+// Round Z：學員志願總覽清單裡，已經對應到上一季正式生的那一列，「學員」欄
+// 要改顯示對應到的本名（而不是填表時打的英文小名/暱稱），並且附註原始填寫
+// 的字；未對應、或標記「查無此人」的仍然顯示原始填寫的字
+const fs = require('fs');
+const vm = require('vm');
+const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
+
+function extractFn(name) {
+  const re = new RegExp('function\\s+' + name + '\\s*\\([^)]*\\)\\s*\\{');
+  const m = re.exec(html);
+  if (!m) throw new Error('function not found: ' + name);
+  let i = m.index + m[0].length;
+  let depth = 1;
+  const start = m.index;
+  while (depth > 0 && i < html.length) {
+    if (html[i] === '{') depth++;
+    else if (html[i] === '}') depth--;
+    i++;
+  }
+  return html.slice(start, i);
+}
+
+let passed = 0, failed = 0;
+function assert(cond, msg) { if (cond) passed++; else { failed++; console.log('FAIL: ' + msg); } }
+
+const sandbox = {};
+sandbox.window = sandbox;
+sandbox.alert = () => {};
+const store = {};
+sandbox.localStorage = {
+  getItem: (k) => (k in store ? store[k] : null),
+  setItem: (k, v) => { store[k] = v; },
+  removeItem: (k) => { delete store[k]; }
+};
+sandbox._curSeason = '27S1';
+sandbox.CLS_TC = {};
+sandbox.HCL = {};
+
+sandbox._rvPrevSeasonSlots = function (h) {
+  if (h === 'B') {
+    return [
+      { day: '二', time: '11:40', cls: 'A', teacher: 'CP', students: [{ name: '李昊澤' }] }
+    ];
+  }
+  if (h === 'X') {
+    return [
+      { day: '三', time: '15:00', cls: 'B', teacher: '小美老師', students: [{ name: '陳小美' }] }
+    ];
+  }
+  return [];
+};
+
+const elements = {
+  'rv-q': { value: '' },
+  'rv-plan': { value: '' },
+  'rv-hall2': { value: '' },
+  'rv-stu-body': { innerHTML: '' }
+};
+sandbox.document = { getElementById: (id) => elements[id] };
+sandbox.RVstuMatchRender = () => {};
+
+// RV_RAW：一筆已經靠自動對到（陳小美，姓名完全一樣，單一候選），
+// 一筆是靠人工 override 對到的（Ryan -> 李昊澤），一筆完全沒對到/查無此人（Guest）
+sandbox.RV_RAW = [
+  { name: '陳小美', hall: '西屯', plan: 'same', fallback: '', cur_cls: 'B', submit: '2026-12-20 10:00:00', wls: [] },
+  { name: 'Ryan', hall: '北屯', plan: 'change', fallback: '', cur_cls: 'A', submit: '2026-12-26 13:01:00', wls: [] },
+  { name: 'Guest', hall: '北屯', plan: 'same', fallback: '', cur_cls: '--', submit: '2026-12-27 09:00:00', wls: [] }
+];
+
+const code =
+  extractFn('_rvClassLetters') + '\n' +
+  extractFn('_rvBuildFormalRoster') + '\n' +
+  extractFn('_trialDedupedByName') + '\n' +
+  extractFn('_rvStuMatchKey') + '\n' +
+  extractFn('_rvGetStuMatch') + '\n' +
+  extractFn('_rvSetStuMatch') + '\n' +
+  extractFn('_rvMatchRoster') + '\n' +
+  extractFn('_rvStartDtKey') + '\n' +
+  extractFn('RVstuGetStartDt') + '\n' +
+  extractFn('_rvNormDt') + '\n' +
+  extractFn('_rvIsBeforeStart') + '\n' +
+  extractFn('RVstuRender') + '\n';
+
+vm.createContext(sandbox);
+vm.runInContext(code, sandbox);
+
+// 找到北屯 A 週二 11:40 CP 李昊澤那一筆的 key，設成 Ryan 的 override
+const roster = sandbox._rvBuildFormalRoster();
+const liEntry = roster.find(r => r.name === '李昊澤');
+sandbox._rvSetStuMatch({ 'Ryan': liEntry.key, 'Guest': 'NONE' });
+
+sandbox.RVstuRender();
+const rendered = elements['rv-stu-body'].innerHTML;
+
+assert(rendered.indexOf('李昊澤') >= 0, '人工 override 對應到李昊澤，清單應該顯示本名李昊澤');
+assert(rendered.indexOf('填表：Ryan') >= 0, '應該附註原始填寫的字 Ryan');
+assert(rendered.indexOf('陳小美') >= 0, '自動對到（姓名一致、單一候選）的也要顯示本名');
+// 陳小美原始填的就是本名，不該多出「填表：陳小美」的附註
+assert(rendered.indexOf('填表：陳小美') < 0, '原始填寫跟本名相同時，不該多顯示一行重複的填表附註');
+assert(rendered.indexOf('>Guest<') >= 0 || rendered.indexOf('Guest</div>') >= 0, '標記查無此人的仍然顯示原始填寫的字 Guest');
+assert(rendered.indexOf('填表：Guest') < 0, '查無此人的不需要附註（跟原始顯示的字一樣）');
+
+// ---- 搜尋框輸入對應到的本名（李昊澤），也要找得到 Ryan 這筆 ----
+elements['rv-q'] = { value: '李昊澤' };
+sandbox.RVstuRender();
+var renderedByRealName = elements['rv-stu-body'].innerHTML;
+assert(renderedByRealName.indexOf('填表：Ryan') >= 0, '用對應到的本名搜尋也要找得到原本叫 Ryan 的這筆');
+
+// ---- 搜尋原始填寫的字（Ryan）仍然要找得到，不能因為改成先算對應名稱就失效 ----
+elements['rv-q'] = { value: 'ryan' };
+sandbox.RVstuRender();
+var renderedByRawName = elements['rv-stu-body'].innerHTML;
+assert(renderedByRawName.indexOf('李昊澤') >= 0, '用原始填寫的字 Ryan 搜尋也要找得到（显示成李昊澤）的這筆');
+
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+process.exit(failed ? 1 : 0);

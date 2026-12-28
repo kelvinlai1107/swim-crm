@@ -45,6 +45,7 @@ const code =
   extractFn('_rvGetTombstones') + '\n' +
   extractFn('_rvSetTombstones') + '\n' +
   extractFn('_rvMergeTombstones') + '\n' +
+  extractFn('_rvTombstoneAt') + '\n' +
   extractFn('_rvMarkDeleted') + '\n' +
   extractFn('_rvMergeRaw') + '\n' +
   extractFn('_rvSaveRaw') + '\n';
