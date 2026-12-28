@@ -5494,7 +5494,9 @@ function RVtrialRender(){
       w+='<div style="font-size:10px;color:#ccc;text-align:center;padding:3px 0">—</div>';
     } else {
       candidates.forEach(function(p,i){
-        w+='<div draggable="true" ondragstart="RVtrialDragStart(event,\''+p.name.replace(/'/g,"\\'")+'\')" style="cursor:grab;margin-bottom:2px">'+buildPerson(p,i,true,true)+'</div>';
+        // 點擊候補卡片（不是拖曳）要能直接開編輯填表資料的視窗，跟續報表單
+        // 填寫/學員志願總覽共用同一個RVstuEditOpen，不用特地切頁籤去改
+        w+='<div draggable="true" ondragstart="RVtrialDragStart(event,\''+p.name.replace(/'/g,"\\'")+'\')" onclick="RVstuEditOpen(\''+p.name.replace(/'/g,"\\'")+'\',\''+p.submit+'\')" title="點擊可編輯填表資料，或拖曳到班級空位進行候補" style="cursor:grab;margin-bottom:2px">'+buildPerson(p,i,true,true)+'</div>';
       });
     }
     w+='</div></td>';
@@ -7080,6 +7082,10 @@ function RVstuEditSave(){
   if(typeof RVrender==='function') RVrender();
   if(typeof RVrenderDups==='function') RVrenderDups();
   if(typeof RVformFillRender==='function') RVformFillRender();
+  // 劃位試排候補名單欄也是靠RV_WL/RV_RAW畫出來的，在那邊點候補卡片編輯
+  // 填表資料存檔後，畫面要跟著重畫，不然候補志願時段/換班原因改了也不會
+  // 馬上反映在候補卡片上
+  if(typeof RVtrialRender==='function') RVtrialRender();
 }
 
 // ── 續報表單填寫：上一季正式生名單逐人填表狀況＋代填 ──────────────────────

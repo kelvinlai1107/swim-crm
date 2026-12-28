@@ -304,5 +304,18 @@ function makeSlot(day, time, cls, teacher, seatCount){
   assertEq(SEAT_X[0].phone, '0922334455', 'Case11: 搬了兩次，電話資料還是不能被洗掉');
 })();
 
+// ---- Case 12：候補名單欄的候補卡片，點擊（不是拖曳）要能開編輯填表資料
+// 視窗——用來源層級檢查，因為waitlistCell是RVtrialRender內部的closure，
+// 沒辦法單獨extractFn出來跑 ----
+(function(){
+  var waitlistCellSrc = html.slice(html.indexOf('function waitlistCell'), html.indexOf('function waitlistCell') + 1500);
+  assertTrue(waitlistCellSrc.indexOf('RVstuEditOpen') >= 0,
+    'Case12: 候補卡片要能呼叫RVstuEditOpen，讓Kelvin點了可以直接編輯填表資料');
+  assertTrue(waitlistCellSrc.indexOf("onclick=\"RVstuEditOpen(") >= 0,
+    'Case12: 要掛在onclick（點擊），不是跟拖曳(ondragstart)搞混');
+  assertTrue(waitlistCellSrc.indexOf('p.submit') >= 0,
+    'Case12: 開編輯視窗要帶上填單時間(submit)，RVstuEditOpen靠name+submit兩個條件才找得到正確那一筆');
+})();
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
