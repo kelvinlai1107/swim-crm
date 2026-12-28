@@ -6040,6 +6040,10 @@ function RVhandleUpload(evt){
         Object.keys(WL_COLS).forEach(function(ci){ci=parseInt(ci);if(!r[ci])return;var slots=parseSlots(r[ci]);if(slots.length)wls.push({hall:WL_COLS[ci][0],class:WL_COLS[ci][1],slots:slots});});
         var hallRaw=(r[1]||"").toString();
         var planRaw=((r[4]||"").toString())+((r[5]||"").toString());
+        // G/H 欄（換班原因「我是因為... Because....」）跟 E/F 欄（方案選擇）是同
+        // 一種「西屯/北屯分流題」結構：問卷依館別分流成兩個分支各自的題目，同一人
+        // 只有自己館別那一欄會有值，另一欄是空的，直接兩欄相加取到有值的那一個
+        var reasonRaw=((r[6]||"").toString())+((r[7]||"").toString());
         var fbRaw=(r[24]||"").toString();
         newRaw.push({
           name:(r[0]||"").toString().trim(),
@@ -6048,6 +6052,7 @@ function RVhandleUpload(evt){
           submit:(r[27]||"").toString(),
           fallback:fbRaw.indexOf("老師幫忙")>=0?"請老師幫忙":fbRaw.indexOf("原時段")>=0?"回到原時段":fbRaw.indexOf("沒辦法")>=0?"無法續報":"",
           cur_cls:(r[2]||"").toString().replace("游泳","").replace("．","/").trim(),
+          change_reason:reasonRaw.trim(),
           wls:wls
         });
       });
@@ -6325,7 +6330,8 @@ function RVstuRender(){
     html+="<td><div class=\'tn\'>"+_dispName+"</div>"+(_dispName!==e.name?"<div style=\'font-size:10px;color:var(--tx3)\'>填表："+e.name+"</div>":"")+"</td>";
     html+="<td><span class=\'tag "+(HCL[e.hall]||"t-gy")+"\' style=\'font-size:11px\'>"+e.hall+"</span></td>";
     html+="<td style=\'font-size:12px;color:var(--tx2)\'>"+(e.cur_cls||"--")+"</td>";
-    html+="<td>"+planTag(e.plan)+"</td>";
+    var _reasonH = (e.plan==="change" && e.change_reason) ? "<div style=\'font-size:10px;color:var(--tx3);margin-top:2px;max-width:140px\'>原因："+e.change_reason+"</div>" : "";
+    html+="<td>"+planTag(e.plan)+_reasonH+"</td>";
     html+="<td style=\'line-height:1.8\'>"+volH+"</td>";
     html+="<td>"+fbTag(e.fallback)+"</td>";
     html+="<td style=\'font-size:11px;font-family:monospace;color:var(--tx3)\'>"+(e.submit?e.submit.slice(5,16):"--")+"</td>";
@@ -6418,6 +6424,10 @@ function RVstuEditRender(){
       '</div>';
     });
     rowsHTML+='<button class="btn bs sm" style="margin-top:6px" onclick="_rvEditAddRow()">＋ 新增候補志願</button>';
+    rowsHTML+='<div style="display:flex;align-items:flex-start;gap:10px;margin-top:10px">'+
+      '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0;margin-top:4px">換班原因</span>'+
+      '<textarea class="fi2" id="rv-edit-reason" rows="2" style="flex:1;min-width:220px;resize:vertical" placeholder="例如：能力升級要換班 / 年紀超過需要升班 / 單純原本時間無法安排 / 其他原因">'+(e.change_reason||'').replace(/</g,'&lt;')+'</textarea>'+
+    '</div>';
   }
   modal.innerHTML='<div class="mgmt-pn" style="width:580px">'+
     '<div class="mgmt-hd"><span style="font-size:15px;font-weight:700">編輯填表資料：'+e.name+'</span>'+
@@ -6504,8 +6514,11 @@ function RVstuEditSave(){
       groups[key].slots.push({rank:r.rank||1, slot:'週'+r.day+' '+r.time});
     });
     e.wls = order.map(function(k){ return groups[k]; });
+    var _reasonEl=document.getElementById('rv-edit-reason');
+    e.change_reason = _reasonEl ? _reasonEl.value.trim() : (e.change_reason||'');
   } else {
     e.wls = [];
+    e.change_reason = '';
   }
   _rvSaveRaw();
   RVrebuildDups();
