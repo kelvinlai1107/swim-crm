@@ -25,9 +25,12 @@ body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sa
 .sidebar.collapsed .nb,.sidebar.collapsed .nb-am,.sidebar.collapsed .nl{display:none}
 .sidebar.collapsed .ni{justify-content:center;padding:8px;margin:0 4px 1px}
 .sidebar.collapsed .ni svg{flex-shrink:0}
-.sidebar-toggle{position:absolute;bottom:12px;left:0;right:0;display:flex;justify-content:center;cursor:pointer;padding:6px 0;color:var(--tx3)}
+.sidebar-toggle{display:flex;align-items:center;justify-content:flex-start;cursor:pointer;padding:6px 20px 10px;margin-bottom:4px;border-bottom:1px solid var(--bd);color:var(--tx3)}
 .sidebar-toggle:hover{color:var(--tx)}
+.sidebar.collapsed .sidebar-toggle{justify-content:center;padding:6px 0 10px}
 .sidebar.collapsed .sidebar-toggle svg{transform:scaleX(-1)}
+/* 移到側欄最上方之後，往上彈出的提示框會被切到螢幕外，改成往下彈出 */
+.sidebar-toggle[data-tip]:hover::after{bottom:auto;top:calc(100% + 6px)}
 .nl{font-size:10px;font-weight:500;color:var(--tx3);letter-spacing:.8px;text-transform:uppercase;padding:8px 20px 4px}
 .ni{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:var(--r);cursor:pointer;font-size:13px;color:var(--tx2);transition:all .15s;margin:0 8px 1px}
 .ni:hover{background:var(--sf2);color:var(--tx)}.ni.active{background:var(--bl-bg);color:var(--bl);font-weight:500}
@@ -538,6 +541,9 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
   <div class="u-area"><div class="av">李M</div><span>李門市</span><span id="u-role-label" style="color:var(--tx3);font-size:11px">門市老師</span></div>
 </div>
 <div class="sidebar">
+  <div class="sidebar-toggle" onclick="toggleSidebar()" data-tip="收合側欄">
+    <svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M10 3L6 8L10 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </div>
   <div class="nl">總覽</div>
   <div class="ni active" id="ni-dashboard" onclick="G('dashboard')"><svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M3 13V7M8 13V3M13 13V9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ni-label">儀表板</span></div>
   <div class="nl">學員管理</div>
@@ -562,9 +568,6 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
   <div class="ni" id="ni-mkt" onclick="G('mkt')"><svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M2 12L5 8L8 10L11 5L14 7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ni-label">行銷分析</span></div>
   <div class="nl">系統</div>
   <div class="ni" id="ni-sysconfig" onclick="G('sysconfig')" style="display:none"><svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M2 5h7M12 5h2M2 11h2M7 11h7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="9.5" cy="5" r="1.6" stroke="currentColor" stroke-width="1.3"/><circle cx="4.5" cy="11" r="1.6" stroke="currentColor" stroke-width="1.3"/></svg><span class="ni-label">系統設定</span></div>
-  <div class="sidebar-toggle" onclick="toggleSidebar()" data-tip="收合側欄">
-    <svg width="16" height="16" fill="none" viewBox="0 0 16 16"><path d="M10 3L6 8L10 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-  </div>
 </div>
 <div class="main">
 
