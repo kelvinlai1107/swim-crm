@@ -5115,6 +5115,142 @@ function RVattachDupTooltips(){
   });
 }
 
+// 劃位試排「+新增新生」功能：空位可以直接用CRM新增新生(不用等候補拖曳/
+// SurveyCake)，並標記狀態底色（顏色對照Kelvin提供的Excel色標說明）。按下
+// 「儲存」後立刻同步寫進正式生名單(SEAT_X/SEAT_B)，之後可以在正式生名單
+// 裡繼續補家長/電話等資料，或回來這裡點一下改狀態、移除
+var RV_TRIAL_NEW_STATUS = {
+  new:        {label:'新生',       bg:'#C6E0B4', fg:'#2E5339'},
+  pending:    {label:'待確認新生', bg:'#00FF00', fg:'#1B5E20'},
+  contacting: {label:'聯絡中新生', bg:'#FFFF00', fg:'#665C00'}
+};
+
+function RVtrialAddNewOpen(hall, slotIdx, seatIdx){
+  var slots = hall==='X'?SLOTS_X:SLOTS_B;
+  var sl = slots[slotIdx];
+  if(!sl) return;
+  var seat = sl.students[seatIdx];
+  if(!seat) return;
+  window._trialAddNewTarget = {hall:hall, slotIdx:slotIdx, seatIdx:seatIdx};
+  window._trialAddNewIsNew = !!seat.empty;
+  window._trialAddNewDraft = {
+    name: seat.empty ? '' : (seat.name||''),
+    status: seat.empty ? 'new' : (seat._newStatus || 'new')
+  };
+  RVtrialAddNewRender();
+  var modal=document.getElementById('rv-addnew-modal');
+  if(modal) modal.classList.add('open');
+}
+
+function RVtrialAddNewClose(){
+  var modal=document.getElementById('rv-addnew-modal');
+  if(modal) modal.classList.remove('open');
+  window._trialAddNewTarget=null;
+}
+
+function RVtrialAddNewSetStatus(v){
+  if(!window._trialAddNewDraft) return;
+  window._trialAddNewDraft.status=v;
+  RVtrialAddNewRender();
+}
+
+function RVtrialAddNewRender(){
+  var modal=document.getElementById('rv-addnew-modal');
+  if(!modal){
+    modal=document.createElement('div');
+    modal.id='rv-addnew-modal';
+    modal.className='mgmt-ov';
+    document.body.appendChild(modal);
+  }
+  var draft=window._trialAddNewDraft||{name:'',status:'new'};
+  var isNew=window._trialAddNewIsNew;
+  var chips='';
+  Object.keys(RV_TRIAL_NEW_STATUS).forEach(function(k){
+    var s=RV_TRIAL_NEW_STATUS[k];
+    var active=(draft.status===k);
+    chips+='<span onclick="RVtrialAddNewSetStatus(\''+k+'\')" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;padding:6px 10px;border-radius:6px;font-size:12px;font-weight:600;background:'+s.bg+';color:'+s.fg+';border:2px solid '+(active?'#333':'transparent')+';margin:0 6px 6px 0">'+(active?'✓ ':'')+s.label+'</span>';
+  });
+  modal.innerHTML='<div class="mgmt-pn" style="width:380px">'+
+    '<div class="mgmt-hd"><span style="font-size:15px;font-weight:700">'+(isNew?'新增新生':'編輯新生資料')+'</span>'+
+    '<button style="margin-left:auto;background:none;border:none;cursor:pointer;color:var(--tx3);font-size:20px" onclick="RVtrialAddNewClose()">×</button></div>'+
+    '<div class="mgmt-bd">'+
+    '<div style="font-size:12px;color:var(--tx3);margin-bottom:4px">學員姓名</div>'+
+    '<input id="rv-addnew-name" class="fs" style="width:100%;margin-bottom:14px" value="'+(draft.name||'').replace(/"/g,'&quot;')+'" placeholder="輸入姓名">'+
+    '<div style="font-size:12px;color:var(--tx3);margin-bottom:6px">狀態</div>'+
+    '<div>'+chips+'</div>'+
+    '</div>'+
+    '<div class="mgmt-ft">'+
+    (isNew?'':'<button class="btn bs sm" style="margin-right:auto;color:var(--rd);border-color:var(--rd)" onclick="RVtrialAddNewRemove()">移除</button>')+
+    '<button class="btn bs sm" onclick="RVtrialAddNewClose()">取消</button>'+
+    '<button class="btn bp sm" onclick="RVtrialAddNewSave()">儲存</button>'+
+    '</div></div>';
+}
+
+function RVtrialAddNewSave(){
+  var t=window._trialAddNewTarget;
+  if(!t) return;
+  var nameInp=document.getElementById('rv-addnew-name');
+  var name=(nameInp&&nameInp.value||'').trim();
+  if(!name){ alert('請輸入學員姓名'); return; }
+  var status=(window._trialAddNewDraft&&window._trialAddNewDraft.status)||'new';
+  var slots = t.hall==='X'?SLOTS_X:SLOTS_B;
+  var sl = slots[t.slotIdx];
+  if(!sl) return;
+  var seat = sl.students[t.seatIdx];
+  if(!seat) return;
+  var wasEmpty = !!seat.empty;
+  var oldName = seat.name;
+  seat.name=name; seat.empty=false; seat.special=false; seat.upgrade='';
+  seat._trial='new'; seat._newStatus=status;
+  var seatArr=t.hall==='X'?SEAT_X:SEAT_B;
+  var hallZh=(t.hall==='X'?'西屯':'北屯');
+  if(wasEmpty){
+    seatArr.push({order:String(seat.order),teacher:sl.teacher,day:sl.day,time:sl.time,
+      cls:sl.cls,parent:'',name:name,dob:'',total_s:'',seasons:'',phone:'',
+      special:false,upgrade:'',hall:hallZh,new_status:status});
+  } else {
+    var rec=null;
+    for(var i=0;i<seatArr.length;i++){
+      var r=seatArr[i];
+      if(r.order===String(seat.order)&&r.day===sl.day&&r.time===sl.time&&r.cls===sl.cls&&r.teacher===sl.teacher&&r.name===oldName){ rec=r; break; }
+    }
+    if(rec){ rec.name=name; rec.new_status=status; }
+    else {
+      // 理論上不應該找不到，保險起見補一筆，避免正式生名單漏掉這個人
+      seatArr.push({order:String(seat.order),teacher:sl.teacher,day:sl.day,time:sl.time,
+        cls:sl.cls,parent:'',name:name,dob:'',total_s:'',seasons:'',phone:'',
+        special:false,upgrade:'',hall:hallZh,new_status:status});
+    }
+  }
+  cmSaveLocal();
+  RVtrialAddNewClose();
+  RVtrialRender();
+  if(typeof formalGridRender==='function') formalGridRender();
+}
+
+function RVtrialAddNewRemove(){
+  var t=window._trialAddNewTarget;
+  if(!t) return;
+  if(!confirm('確定移除這筆新生資料？')) return;
+  var slots = t.hall==='X'?SLOTS_X:SLOTS_B;
+  var sl = slots[t.slotIdx];
+  if(!sl) return;
+  var seat = sl.students[t.seatIdx];
+  if(!seat) return;
+  var seatArr=t.hall==='X'?SEAT_X:SEAT_B;
+  var idx=-1;
+  for(var i=0;i<seatArr.length;i++){
+    var r=seatArr[i];
+    if(r.order===String(seat.order)&&r.day===sl.day&&r.time===sl.time&&r.cls===sl.cls&&r.teacher===sl.teacher&&r.name===seat.name){ idx=i; break; }
+  }
+  if(idx>=0) seatArr.splice(idx,1);
+  seat.name=''; seat.empty=true; seat._trial=undefined; seat._newStatus=undefined;
+  cmSaveLocal();
+  RVtrialAddNewClose();
+  RVtrialRender();
+  if(typeof formalGridRender==='function') formalGridRender();
+}
+
 function RVtrialRender(){
   var hall = (document.getElementById('rv-trial-hall')||{}).value || 'X';
   var body = document.getElementById('rv-trial-body');
@@ -5183,10 +5319,10 @@ function RVtrialRender(){
     var footnotes=[];
     var queue=Object.keys(placements).filter(function(n){ return placements[n]===idx; });
     var rows=[];
-    sl.students.forEach(function(s){
+    sl.students.forEach(function(s, si){
       if(s.empty){
         if(queue.length) rows.push({type:'student', name:queue.shift(), trial:'switchin'});
-        else rows.push({type:'empty'});
+        else rows.push({type:'empty', seatIdx:si});
         return;
       }
       var resolved=dedupedByName[s.name];
@@ -5194,12 +5330,12 @@ function RVtrialRender(){
       if(s._trial==='keep' && (planStatus==='rest' || planStatus==='change')){
         footnotes.push({name:s.name, note: planStatus==='rest' ? '不續報' : '換班'});
         if(queue.length) rows.push({type:'student', name:queue.shift(), trial:'switchin'});
-        else rows.push({type:'empty'});
+        else rows.push({type:'empty', seatIdx:si});
         return;
       }
       var trial=s._trial;
       if(s._trial==='keep' && planStatus==='same') trial='same';
-      rows.push({type:'student', name:s.name, trial:trial});
+      rows.push({type:'student', name:s.name, trial:trial, seatIdx:si, newStatus:s._newStatus});
     });
     queue.forEach(function(n){ rows.push({type:'student', name:n, trial:'switchin'}); });
     return {rows:rows, footnotes:footnotes};
@@ -5228,14 +5364,22 @@ function RVtrialRender(){
     // Students（含被拖曳指定進來的候補生）
     disp.rows.forEach(function(r){
       if(r.type==='empty'){
-        h+='<div style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;color:#ddd;font-size:11px">—</div>';
+        h+='<div style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;color:#ddd;font-size:11px;display:flex;align-items:center;justify-content:space-between">'+
+          '<span>—</span>'+
+          '<span onclick="RVtrialAddNewOpen(\''+hall+'\','+idx+','+r.seatIdx+')" title="新增新生到此空位" style="cursor:pointer;color:#9CA3AF;font-weight:700;font-size:13px;line-height:1;padding:0 3px">+</span>'+
+          '</div>';
         return;
       }
       if(r.trial==='switchin'){
         h+='<div draggable="true" ondragstart="RVtrialDragStart(event,\''+r.name.replace(/'/g,"\\'")+'\')" style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;background:#FFE0B2;color:#C62828;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:grab">'+r.name+'</div>';
         return;
       }
-      var nameColor = (r.trial==='keep'||r.trial==='same') ? 'color:#C62828;font-weight:600;background:#fff' : r.trial==='new' ? 'color:#E65100;font-weight:600' : 'color:#333';
+      if(r.trial==='new'){
+        var ns=RV_TRIAL_NEW_STATUS[r.newStatus]||RV_TRIAL_NEW_STATUS.new;
+        h+='<div onclick="RVtrialAddNewOpen(\''+hall+'\','+idx+','+r.seatIdx+')" title="點擊可修改狀態或移除" style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;background:'+ns.bg+';color:'+ns.fg+';font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer">'+r.name+'</div>';
+        return;
+      }
+      var nameColor = (r.trial==='keep'||r.trial==='same') ? 'color:#C62828;font-weight:600;background:#fff' : 'color:#333';
       h+='<div style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;'+nameColor+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+r.name+'</div>';
     });
     // 不續報／換班的原班學員，小灰字列在下面備查——換班的字體稍大一點、顏色
