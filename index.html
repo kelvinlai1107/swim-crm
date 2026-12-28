@@ -6046,6 +6046,30 @@ function RVstuEditOpen(name, submit){
       window._rvEditRows.push({hall:wl.hall, cls:wl.class, day:m?m[1]:'二', time:m?m[2]:'', rank:s.rank||1});
     });
   });
+  // 「對應學員」欄位用的數據：不管這筆原本是自動對到（只有一筆候選）
+  // 還是人工確認過的對應，都允許在這裡重新挑一次，解決自動
+  // 對到錯（同名學員對到另一位）之後沒地方改的問題，不需要等它變成
+  // 「待確認」才能修正。
+  var _rvEditMatchInfo=_rvMatchRoster();
+  var _rvEditOverrides=_rvGetStuMatch();
+  var _rvEditRosterByKey={};
+  _rvEditMatchInfo.roster.forEach(function(r){ _rvEditRosterByKey[r.key]=r; });
+  function _rvEditMatchLabel(r){ return r.name+'（'+r.hallZh+' '+r.letter+' 週'+r.day+' '+r.time+' '+r.teacher+'）'; }
+  var _rvEditCandList=_rvEditMatchInfo.roster.filter(function(r){ return r.hallZh===e.hall; }).sort(function(a,b){ return a.name<b.name?-1:1; });
+  var _rvEditMatchLabelMap={}; _rvEditMatchLabelMap[RV_MATCH_NONE_LABEL]='NONE';
+  var _rvEditMatchDlOpts='<option value="'+RV_MATCH_NONE_LABEL+'">';
+  _rvEditCandList.forEach(function(r){
+    var label=_rvEditMatchLabel(r);
+    _rvEditMatchLabelMap[label]=r.key;
+    _rvEditMatchDlOpts+='<option value="'+label.replace(/"/g,'&quot;')+'">';
+  });
+  var _rvEditMatchCurLabel='';
+  if(_rvEditOverrides[name]==='NONE') _rvEditMatchCurLabel=RV_MATCH_NONE_LABEL;
+  else if(_rvEditOverrides[name] && _rvEditRosterByKey[_rvEditOverrides[name]]) _rvEditMatchCurLabel=_rvEditMatchLabel(_rvEditRosterByKey[_rvEditOverrides[name]]);
+  else if(_rvEditMatchInfo.matchedByName[name]) _rvEditMatchCurLabel=_rvEditMatchLabel(_rvEditMatchInfo.matchedByName[name]);
+  window._rvEditMatchLabelMap=_rvEditMatchLabelMap;
+  window._rvEditMatchCurLabel=_rvEditMatchCurLabel;
+  window._rvEditMatchDlOpts=_rvEditMatchDlOpts;
   var modal=document.getElementById('rv-edit-modal');
   if(!modal){
     modal=document.createElement('div');
@@ -6096,6 +6120,11 @@ function RVstuEditRender(){
         planOpt('same','原班續報')+planOpt('change','換班續報')+planOpt('rest','不續報')+
       '</select>'+
     '</div>'+
+    '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap">'+
+      '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0">對應學員</span>'+
+      '<input type="text" class="fi2" style="flex:1;min-width:220px" autocomplete="off" placeholder="輸入姓名搜尋上一季正式生名單，或選查無此人；留空則不異動" list="rv-edit-match-dl" id="rv-edit-match-inp" value="'+(window._rvEditMatchCurLabel||'').replace(/"/g,'&quot;')+'">'+
+      '<datalist id="rv-edit-match-dl">'+(window._rvEditMatchDlOpts||'')+'</datalist>'+
+    '</div>'+
     '<div id="rv-edit-rows">'+(e.plan==='change'?rowsHTML:'')+'</div>'+
     '<div style="display:flex;align-items:center;gap:10px;margin-top:10px">'+
       '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0">後備方案</span>'+
@@ -6139,6 +6168,23 @@ function RVstuEditSave(){
   if(!e) return;
   var fb=document.getElementById('rv-edit-fb');
   e.fallback = fb ? fb.value : e.fallback;
+  // 「對應學員」欄位留空代表不異動（維持原本的自動對應或未確認狀態），
+  // 輸入的文字沒有從清單真的選到就不套用（避免誤將打錯字當成有效對應）
+  var _rvEditMatchInp=document.getElementById('rv-edit-match-inp');
+  if(_rvEditMatchInp){
+    var _rvEditMatchVal=(_rvEditMatchInp.value||'').trim();
+    if(_rvEditMatchVal && _rvEditMatchVal!==window._rvEditMatchCurLabel){
+      var _rvEditMatchMap=window._rvEditMatchLabelMap||{};
+      var _rvEditMatchKey=_rvEditMatchMap[_rvEditMatchVal];
+      if(_rvEditMatchKey===undefined){
+        alert('對應學員欄位輸入的文字沒有從清單中選到項目，這部分不會被儲存，請直接點選清單裡的選項');
+      } else {
+        var _rvEditMatchOverrides=_rvGetStuMatch();
+        _rvEditMatchOverrides[e.name]=_rvEditMatchKey;
+        _rvSetStuMatch(_rvEditMatchOverrides);
+      }
+    }
+  }
   if(e.plan==='change'){
     // 把攤平的列表依 館別+班別 分組，組回原本 wls:[{hall,class,slots:[{rank,slot}]}] 的結構
     var groups={}, order=[];
@@ -6158,6 +6204,7 @@ function RVstuEditSave(){
   var modal=document.getElementById('rv-edit-modal');
   if(modal) modal.classList.remove('open');
   RVstuRender();
+  if(typeof RVstuMatchRender==='function') RVstuMatchRender();
   if(typeof RVrender==='function') RVrender();
   if(typeof RVrenderDups==='function') RVrenderDups();
 }
