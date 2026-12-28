@@ -56,14 +56,24 @@ sandbox.document = {
 sandbox._els = { 'rv-trial-body': { querySelectorAll: function(sel){ return sandbox._people; } } };
 sandbox.window.innerWidth = 1200; sandbox.window.innerHeight = 800;
 
-function makeFakeEl(dataset) {
+function makeFakeEl(dataset, cls) {
   var handlers = {};
   return {
     dataset: dataset,
+    _cls: cls || '',
     addEventListener: function(evt, fn){ handlers[evt]=fn; },
     _fire: function(evt){ handlers[evt](); },
     getBoundingClientRect: function(){ return { right:100, left:50, top:100 }; }
   };
+}
+// attachTrialFootnoteTooltips() 現在一次呼叫裡會分別 querySelectorAll('.trial-fn-change')
+// 跟 querySelectorAll('.trial-fn-rest') 兩次，mock 要照 class 名稱篩選回傳對應的元素，
+// 不然兩種元素會混在一起、同一個假元素被掛上兩個 mouseenter handler 互相蓋掉
+function makeQSAMock(elsArray) {
+  return { querySelectorAll: function(sel){
+    var cls = (sel||'').replace('.', '');
+    return elsArray.filter(function(e){ return e._cls === cls; });
+  } };
 }
 var personEl = makeFakeEl({ name:'陳小華', home:'北屯', cls:'幼兒C', slotrank:'2', submit:'2026-12-02 11:00', allslots:'志1.週三 16:20', fallback:'', curcls:'', curslot:'', reason:"單純原本時間無法安排 It's simply because..." });
 sandbox._people = [personEl];
@@ -85,8 +95,8 @@ assert(tipEl.innerHTML.indexOf('換班原因') < 0, '原班續報（沒有換班
 
 // ---- attachTrialFootnoteTooltips()：腳註彈窗也要顯示換班原因 ----
 sandbox._els['rv-trial-fn-tip'] = { style:{}, innerHTML:'' };
-var fnEl = makeFakeEl({ fnName: '張宇皞' });
-sandbox._els['rv-trial-body'] = { querySelectorAll: function(){ return [fnEl]; } };
+var fnEl = makeFakeEl({ fnName: '張宇皞' }, 'trial-fn-change');
+sandbox._els['rv-trial-body'] = makeQSAMock([fnEl]);
 var dedupedByName = { '張宇皞': { wls: [{hall:'北屯', class:'親子A', slots:[{rank:1, slot:'週六 11:20'}]}], change_reason: '年紀超過需要升班 The student needs to move up...' } };
 
 vmRun(extractFn('attachTrialFootnoteTooltips'));
@@ -124,12 +134,46 @@ assert(tipEl.innerHTML.indexOf('特殊需求') < 0, '沒有特殊需求的人不
 // ---- attachTrialFootnoteTooltips()：腳註彈窗也要顯示特殊需求 ----
 var dedupedByNameWithSpecial = { '張宇皞': { wls: [{hall:'北屯', class:'親子A', slots:[{rank:1, slot:'週六 11:20'}]}], change_reason: '年紀超過需要升班', special_note: '對奶製品過敏' } };
 sandbox._els['rv-trial-fn-tip'] = { style:{}, innerHTML:'' };
-sandbox._els['rv-trial-body'] = { querySelectorAll: function(){ return [fnEl]; } };
+sandbox._els['rv-trial-body'] = makeQSAMock([fnEl]);
 sandbox.attachTrialFootnoteTooltips(dedupedByNameWithSpecial);
 fnEl._fire('mouseenter');
 var fnTipHtmlSpecial = sandbox._els['rv-trial-fn-tip'].innerHTML;
 assert(fnTipHtmlSpecial.indexOf('特殊需求') >= 0, '腳註彈窗有特殊需求時也應該出現「特殊需求」');
 assert(fnTipHtmlSpecial.indexOf('對奶製品過敏') >= 0, '腳註彈窗內容應該包含實際的特殊需求文字');
+
+// ---- Round AN：不續報的學員，原本小灰字腳註完全沒有掛滑鼠提示，Kelvin
+// 反應滑鼠移過去應該也要能看到不續報原因（跟換班的footnote共用tip元素跟
+// 定位邏輯，走獨立的 .trial-fn-rest class，內容改顯示不續報原因）----
+var restFnEl = makeFakeEl({ fnName: '黃宥澄' }, 'trial-fn-rest');
+sandbox._els['rv-trial-fn-tip'] = { style:{}, innerHTML:'' };
+sandbox._els['rv-trial-body'] = makeQSAMock([restFnEl]);
+var dedupedByNameRest = { '黃宥澄': { plan: 'rest', rest_reason: '這季要搬家，下季再回來上課' } };
+sandbox.attachTrialFootnoteTooltips(dedupedByNameRest);
+restFnEl._fire('mouseenter');
+var restTipHtml = sandbox._els['rv-trial-fn-tip'].innerHTML;
+assert(restTipHtml.indexOf('不續報') >= 0, '不續報腳註的彈窗應該出現「不續報」標籤');
+assert(restTipHtml.indexOf('不續報原因') >= 0, '不續報腳註的彈窗應該出現「不續報原因」這個欄位標籤');
+assert(restTipHtml.indexOf('這季要搬家，下季再回來上課') >= 0, '彈窗內容應該包含實際的不續報原因文字');
+
+// 沒有不續報原因資料時，不應該顯示空白或 undefined，要有清楚的提示文字
+var restFnElNoReason = makeFakeEl({ fnName: '林小安' }, 'trial-fn-rest');
+sandbox._els['rv-trial-fn-tip'] = { style:{}, innerHTML:'' };
+sandbox._els['rv-trial-body'] = makeQSAMock([restFnElNoReason]);
+sandbox.attachTrialFootnoteTooltips({ '林小安': { plan: 'rest' } });
+restFnElNoReason._fire('mouseenter');
+var restTipHtmlNoReason = sandbox._els['rv-trial-fn-tip'].innerHTML;
+assert(restTipHtmlNoReason.indexOf('undefined') < 0, '沒填不續報原因時不應該顯示 undefined');
+assert(restTipHtmlNoReason.indexOf('無不續報原因資料') >= 0, '沒填不續報原因時應該顯示清楚的提示文字');
+
+// 特殊需求在不續報的彈窗裡也要顯示
+var restFnElSpecial = makeFakeEl({ fnName: '蔡宜蓁' }, 'trial-fn-rest');
+sandbox._els['rv-trial-fn-tip'] = { style:{}, innerHTML:'' };
+sandbox._els['rv-trial-body'] = makeQSAMock([restFnElSpecial]);
+sandbox.attachTrialFootnoteTooltips({ '蔡宜蓁': { plan: 'rest', rest_reason: '身體不適暫停', special_note: '對海鮮過敏' } });
+restFnElSpecial._fire('mouseenter');
+var restTipHtmlSpecial = sandbox._els['rv-trial-fn-tip'].innerHTML;
+assert(restTipHtmlSpecial.indexOf('特殊需求') >= 0, '不續報腳註彈窗有特殊需求時也應該顯示出來');
+assert(restTipHtmlSpecial.indexOf('對海鮮過敏') >= 0, '不續報腳註彈窗內容應該包含實際的特殊需求文字');
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
