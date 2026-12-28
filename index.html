@@ -3424,14 +3424,14 @@ function formalVacancyRender(){
   var TW=52,CW=80,TBG='#EEF2FF';
 
   function emptyCell(){
-    return '<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #e8e8e8;background:#f9f9f9"></td>';
+    return '<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #e8e8e8;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';background:#f9f9f9"></td>';
   }
 
   function slotCell(sl){
     var empty=sl.students.filter(function(s){return s.empty;}).length;
     var fg2=FG[sl.cls]||'#333', bg2=BG[sl.cls]||'#eee';
     var vc=vacColor(empty);
-    var h='<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #9aa0a6;vertical-align:middle;padding:0">';
+    var h='<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #9aa0a6;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';vertical-align:middle;padding:0">';
     h+='<div style="background:'+bg2+';padding:4px 6px;display:flex;align-items:center;gap:4px">';
     h+='<span style="width:16px;height:16px;border-radius:50%;background:'+fg2+';color:#fff;font-size:9px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">'+sl.cls+'</span>';
     h+='<span style="font-size:11px;color:#444;font-weight:600;flex-shrink:0">'+sl.teacher+'</span>';
@@ -3471,7 +3471,7 @@ function formalVacancyRender(){
       var grp=parseInt(time)<12?0:parseInt(time)<18?1:2;
       if(pg>=0&&grp!==pg) t+='<tr><td colspan="'+(1+nc)+'" style="height:3px;background:#ccc;border:none;padding:0"></td></tr>';
       pg=grp;
-      var tsStyle=(isSat?'':'position:sticky;left:0;z-index:5;')+'width:'+TW+'px;min-width:'+TW+'px;max-width:'+TW+'px;border:1px solid #9aa0a6;background:'+TBG+';text-align:center;font-weight:700;font-size:11px;color:#333;padding:2px;vertical-align:middle';
+      var tsStyle=(isSat?'':'position:sticky;left:0;z-index:5;')+'width:'+TW+'px;min-width:'+TW+'px;max-width:'+TW+'px;border:1px solid #9aa0a6;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';background:'+TBG+';text-align:center;font-weight:700;font-size:11px;color:#333;padding:2px;vertical-align:middle';
       t+='<tr><td style="'+tsStyle+'">'+tFmt+'</td>';
       days.forEach(function(d,di){
         var ds=getSlots(d,time);
@@ -3829,10 +3829,29 @@ function formalGridRender(){
   var TBG = '#EEF2FF';
   var TW=52, CW=76, RH=148, HH=22;
   var DAY_SEP = '#3370C4'; // 每天之間的分隔線顏色，跟App主色系一致的藍色，不是生硬的黑色
-  var DAY_SEP_W = 3; // 用box-shadow而不是border-left：table用border-collapse:collapse時，
-  // 細格線跟粗分隔線在每一列的交界處會搶著畫那個角，導致粗線斷斷續續（只有表頭看得到、拖到
-  // 資料列就被切成一小段一小段）；box-shadow是疊加在格子內側的效果，不參與border-collapse
-  // 的運算，分隔線才能整條連續不中斷
+  var DAY_SEP_W = 3; // 表頭(th)格子內容簡單，用box-shadow而不是border-left：table用
+  // border-collapse:collapse時，細格線跟粗分隔線在每一列的交界處會搶著畫那個角，導致粗線
+  // 斷斷續續；box-shadow是疊加在格子內側的效果，不參與border-collapse的運算，分隔線才能
+  // 整條連續不中斷
+  // 資料列(td)格子裡面可能堆疊好幾個學員，每個學員自己的border-bottom是一條橫跨整個格子
+  // 寬度的線，剛好會畫過box-shadow疊加的那3px寬分隔線，把它蓋出一小截一小截的白色缺口，
+  // 看起來像斷掉的虛線——改成在td最前面塞一個絕對定位的覆蓋層div，定位元素一定蓋在所有
+  // 內容最上層，不管裡面堆疊幾個學員、他們各自的border-bottom要怎麼畫，都不會把這個分隔線
+  // 蓋出缺口
+  function _dayOverlayInject(cellStr){
+    // 不能假設style屬性一定緊接在<td後面就用從頭錨定的regex去配——劃位
+    // 試排的格子還有ondragover/ondrop等屬性在style前面，錨在開頭的regex
+    // 會直接配不到、整個沒加上position:relative，疊加層就會跑去定位到
+    // 別的祖先元素上，而不是這個td自己。改成先把<td ...>這段開頭標籤單獨
+    // 切出來，在裡面找style="..."（不管它在第幾個屬性）加上position:relative，
+    // 再把疊加層接在（修改後的）開頭標籤後面
+    var tagEnd=cellStr.indexOf('>');
+    var openTag=cellStr.slice(0,tagEnd+1);
+    var rest=cellStr.slice(tagEnd+1);
+    openTag=openTag.replace(/style="([^"]*)"/, function(m,s){ return 'style="'+s+';position:relative"'; });
+    var overlay='<div style="position:absolute;left:0;top:0;bottom:0;width:'+DAY_SEP_W+'px;background:'+DAY_SEP+';pointer-events:none"></div>';
+    return openTag+overlay+rest;
+  }
 
   var q             = (document.getElementById('q-formal').value||'').trim().toLowerCase();
   var filterCls     = (document.getElementById('f-formal-cls').value||'');
@@ -3872,11 +3891,11 @@ function formalGridRender(){
 
   var firstMatch = null;
   function cellHTML(sl, rh){
-    if(!sl) return '<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #e0e0e0;background:#f9f9f9;height:'+rh+'px"></td>';
+    if(!sl) return '<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #e0e0e0;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';background:#f9f9f9;height:'+rh+'px"></td>';
     var bg=BG[sl.cls]||'#fff', fg=FG[sl.cls]||'#333';
     var _h=hall==='北屯'?'B':'X';
     var cap=sl.students.length; // capacity = total slots in this class
-    var h='<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #9aa0a6;vertical-align:top;height:'+rh+'px;padding:0">';
+    var h='<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #9aa0a6;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';vertical-align:top;height:'+rh+'px;padding:0">';
     h+='<div style="background:'+bg+';height:'+HH+'px;display:flex;align-items:center;justify-content:center;gap:3px;border-bottom:1px solid #ccc">';
     h+='<span style="width:17px;height:17px;border-radius:50%;background:'+fg+';color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">'+sl.cls+'</span>';
     h+='<span style="font-size:10px;color:#555;font-weight:600">'+sl.teacher+'</span></div>';
@@ -3925,13 +3944,13 @@ function formalGridRender(){
       var grp=parseInt(time)<12?0:parseInt(time)<18?1:2;
       if(pg>=0&&grp!==pg) t+='<tr><td colspan="'+(1+nc)+'" style="height:3px;background:#ccc;border:none;padding:0"></td></tr>';
       pg=grp;
-      t += '<tr><td style="position:sticky;left:0;z-index:5;width:'+TW+'px;min-width:'+TW+'px;max-width:'+TW+'px;border:1px solid #9aa0a6;background:'+TBG+';text-align:center;font-weight:700;font-size:11px;color:#333;vertical-align:middle;height:'+RH+'px;padding:0 2px">'+time+'</td>';
+      t += '<tr><td style="position:sticky;left:0;z-index:5;width:'+TW+'px;min-width:'+TW+'px;max-width:'+TW+'px;border:1px solid #9aa0a6;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';background:'+TBG+';text-align:center;font-weight:700;font-size:11px;color:#333;vertical-align:middle;height:'+RH+'px;padding:0 2px">'+time+'</td>';
       wdDays.forEach(function(d,di){
         var ds=getSlots(d,time);
         for(var si=0;si<SUBCOLS;si++){
           var cellStr=cellHTML(ds[si]||null,RH);
           // 加在 style 屬性結尾，避免被 cell 本身的 border:1px solid ... 簡寫蓋掉
-          if(di>0&&si===0) cellStr=cellStr.replace(/^(<td style="[^"]*)"/, '$1;box-shadow:inset '+DAY_SEP_W+'px 0 0 0 '+DAY_SEP+'"');
+          if(di>0&&si===0) cellStr=_dayOverlayInject(cellStr);
           t+=cellStr;
         }
       });
@@ -3958,7 +3977,7 @@ function formalGridRender(){
       var grp=parseInt(time)<12?0:parseInt(time)<18?1:2;
       if(pg>=0&&grp!==pg) t+='<tr><td colspan="'+(1+nc)+'" style="height:3px;background:#ccc;border:none;padding:0"></td></tr>';
       pg=grp;
-      t += '<tr><td style="width:'+TW+'px;min-width:'+TW+'px;max-width:'+TW+'px;border:1px solid #9aa0a6;background:'+TBG+';text-align:center;font-weight:700;font-size:12px;color:#333;vertical-align:middle;height:'+RH+'px">'+time+'</td>';
+      t += '<tr><td style="width:'+TW+'px;min-width:'+TW+'px;max-width:'+TW+'px;border:1px solid #9aa0a6;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';background:'+TBG+';text-align:center;font-weight:700;font-size:12px;color:#333;vertical-align:middle;height:'+RH+'px">'+time+'</td>';
       var ds=getSlots('六',time);
       for(var si=0;si<nc;si++) t+=cellHTML(ds[si]||null,RH);
       t += '</tr>';
@@ -4222,7 +4241,7 @@ function cmRender(){
 
   function cellHTML(sl, day, time, colIdx){
     if(!sl){
-      return '<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #e8e8e8;background:#f9f9f9;cursor:pointer;vertical-align:middle;text-align:center" '+
+      return '<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #e8e8e8;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';background:#f9f9f9;cursor:pointer;vertical-align:middle;text-align:center" '+
         'ondragover="event.preventDefault();this.style.background=\'#E3F2FD\';" '+
         'ondragleave="this.style.background=\'#f9f9f9\'" '+
         'ondrop="cmDrop(event,\''+day+'\',\''+time+'\','+colIdx+');this.style.background=\'#f9f9f9\'" '+
@@ -4241,7 +4260,7 @@ function cmRender(){
     var cap=sl.students.length;
     var tdStaleBg = stale ? ';background:#ededed' : '';
     var tdTitle = stale ? ' title="最近一次匯入學員名單時，這個班次沒有比對到任何學員，可能已經停開，確認後可以考慮刪除"' : '';
-    var h='<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #9aa0a6;vertical-align:top;padding:0;cursor:grab'+tdStaleBg+'" draggable="true"'+tdTitle+' ondragstart="cmDragStart(event,\''+_cmHall+'\','+idx+')" ondragover="event.preventDefault();this.style.outline=\'2px solid #1976D2\'" ondragleave="this.style.outline=\'none\'" ondrop="cmDropOnSlot(event,'+idx+');this.style.outline=\'none\'" onclick="cmOpenEdit('+idx+')">';
+    var h='<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #9aa0a6;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';vertical-align:top;padding:0;cursor:grab'+tdStaleBg+'" draggable="true"'+tdTitle+' ondragstart="cmDragStart(event,\''+_cmHall+'\','+idx+')" ondragover="event.preventDefault();this.style.outline=\'2px solid #1976D2\'" ondragleave="this.style.outline=\'none\'" ondrop="cmDropOnSlot(event,'+idx+');this.style.outline=\'none\'" onclick="cmOpenEdit('+idx+')">';
     // Simple cell: class badge + teacher only
     h+='<div style="background:'+bg+';padding:6px 4px;display:flex;align-items:center;justify-content:center;gap:4px">';
     h+='<span style="width:18px;height:18px;border-radius:50%;background:'+fg+';color:#fff;font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center">'+sl.cls+'</span>';
@@ -4276,7 +4295,7 @@ function cmRender(){
       var grp=parseInt(time)<12?0:parseInt(time)<18?1:2;
       if(pg>=0&&grp!==pg) t+='<tr><td colspan="'+(1+nc)+'" style="height:3px;background:#ccc;border:none;padding:0"></td></tr>';
       pg=grp;
-      t+='<tr><td style="position:sticky;left:0;z-index:5;width:'+TW+'px;border:1px solid #9aa0a6;background:'+TBG+';text-align:center;font-weight:700;font-size:11px;color:#333;vertical-align:middle;padding:0 2px">'+time+'</td>';
+      t+='<tr><td style="position:sticky;left:0;z-index:5;width:'+TW+'px;border:1px solid #9aa0a6;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';background:'+TBG+';text-align:center;font-weight:700;font-size:11px;color:#333;vertical-align:middle;padding:0 2px">'+time+'</td>';
       days.forEach(function(d,di){
         var ds=getSlots(d,time);
         for(var si=0;si<SUBCOLS;si++){
@@ -5371,10 +5390,29 @@ function RVtrialRender(){
   var DO  = {'二':0,'三':1,'四':2,'五':3,'六':4};
   var DAY = {'二':'TUE','三':'WED','四':'THU','五':'FRI','六':'SAT'};
   var DAY_SEP = '#3370C4'; // 每天之間的分隔線顏色，跟App主色系一致的藍色，不是生硬的黑色
-  var DAY_SEP_W = 3; // 用box-shadow而不是border-left：table用border-collapse:collapse時，
-  // 細格線跟粗分隔線在每一列的交界處會搶著畫那個角，導致粗線斷斷續續（只有表頭看得到、拖到
-  // 資料列就被切成一小段一小段）；box-shadow是疊加在格子內側的效果，不參與border-collapse
-  // 的運算，分隔線才能整條連續不中斷
+  var DAY_SEP_W = 3; // 表頭(th)格子內容簡單，用box-shadow而不是border-left：table用
+  // border-collapse:collapse時，細格線跟粗分隔線在每一列的交界處會搶著畫那個角，導致粗線
+  // 斷斷續續；box-shadow是疊加在格子內側的效果，不參與border-collapse的運算，分隔線才能
+  // 整條連續不中斷
+  // 資料列(td)格子裡面可能堆疊好幾個學員，每個學員自己的border-bottom是一條橫跨整個格子
+  // 寬度的線，剛好會畫過box-shadow疊加的那3px寬分隔線，把它蓋出一小截一小截的白色缺口，
+  // 看起來像斷掉的虛線——改成在td最前面塞一個絕對定位的覆蓋層div，定位元素一定蓋在所有
+  // 內容最上層，不管裡面堆疊幾個學員、他們各自的border-bottom要怎麼畫，都不會把這個分隔線
+  // 蓋出缺口
+  function _dayOverlayInject(cellStr){
+    // 不能假設style屬性一定緊接在<td後面就用從頭錨定的regex去配——劃位
+    // 試排的格子還有ondragover/ondrop等屬性在style前面，錨在開頭的regex
+    // 會直接配不到、整個沒加上position:relative，疊加層就會跑去定位到
+    // 別的祖先元素上，而不是這個td自己。改成先把<td ...>這段開頭標籤單獨
+    // 切出來，在裡面找style="..."（不管它在第幾個屬性）加上position:relative，
+    // 再把疊加層接在（修改後的）開頭標籤後面
+    var tagEnd=cellStr.indexOf('>');
+    var openTag=cellStr.slice(0,tagEnd+1);
+    var rest=cellStr.slice(tagEnd+1);
+    openTag=openTag.replace(/style="([^"]*)"/, function(m,s){ return 'style="'+s+';position:relative"'; });
+    var overlay='<div style="position:absolute;left:0;top:0;bottom:0;width:'+DAY_SEP_W+'px;background:'+DAY_SEP+';pointer-events:none"></div>';
+    return openTag+overlay+rest;
+  }
 
   var wdDaySet={}, saTimeSet={}, wdTimeSet={};
   slots.forEach(function(sl){
@@ -5432,13 +5470,13 @@ function RVtrialRender(){
   }
 
   function slotCell(sl){
-    if(!sl) return '<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #e0e0e0;background:#fafafa"></td>';
+    if(!sl) return '<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #e0e0e0;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';background:#fafafa"></td>';
     var idx=slotIdx(sl);
     var bg=BG[sl.cls]||'#fff', fg=FG[sl.cls]||'#333';
     var disp=buildDisplayRows(sl, idx);
     var filled=disp.rows.filter(function(r){return r.type==='student';}).length;
     var cap=sl.students.length;
-    var h='<td ondragover="RVtrialAllowDrop(event)" ondrop="RVtrialDropClass(event,\''+hall+'\','+idx+')" style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #9aa0a6;vertical-align:top;padding:0">';
+    var h='<td ondragover="RVtrialAllowDrop(event)" ondrop="RVtrialDropClass(event,\''+hall+'\','+idx+')" style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #9aa0a6;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';vertical-align:top;padding:0">';
     // Header: class badge + teacher + fill count + right-click hint
     h+='<div oncontextmenu="RVtrialCtx(event,\''+hall+'\','+idx+')" style="background:'+bg+';height:'+HH+'px;display:flex;align-items:center;gap:4px;padding:0 6px;border-bottom:1px solid #ccc;cursor:context-menu">';
     h+='<span style="width:18px;height:18px;border-radius:50%;background:'+fg+';color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">'+sl.cls+'</span>';
@@ -5507,7 +5545,7 @@ function RVtrialRender(){
   function waitlistCell(day, time){
     var candidates=_trialCandidatesForSlot(hall, hallZh, day, time, dedupedByName);
     // 欄位標題（th）已經有「候補」字樣，這裡不用再重複顯示一次
-    var w='<td ondragover="RVtrialAllowDrop(event)" ondrop="RVtrialDropWaitlist(event,\''+hall+'\')" style="width:'+WLCW+'px;min-width:'+WLCW+'px;max-width:'+WLCW+'px;border:1px solid #9aa0a6;vertical-align:top;padding:0;background:#FBFAFE">';
+    var w='<td ondragover="RVtrialAllowDrop(event)" ondrop="RVtrialDropWaitlist(event,\''+hall+'\')" style="width:'+WLCW+'px;min-width:'+WLCW+'px;max-width:'+WLCW+'px;border:1px solid #9aa0a6;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';vertical-align:top;padding:0;background:#FBFAFE">';
     w+='<div style="padding:2px 3px;min-height:'+SH+'px">';
     if(!candidates.length){
       w+='<div style="font-size:10px;color:#ccc;text-align:center;padding:3px 0">—</div>';
@@ -5552,7 +5590,7 @@ function RVtrialRender(){
       var grp=parseInt(time)<12?0:parseInt(time)<18?1:2;
       if(pg>=0&&grp!==pg) t+='<tr><td colspan="'+(1+nc)+'" style="height:3px;background:#ccc;border:none;padding:0"></td></tr>';
       pg=grp;
-      var ts=(isSat?'':'position:sticky;left:0;z-index:5;')+'width:'+TW+'px;min-width:'+TW+'px;max-width:'+TW+'px;border:1px solid #9aa0a6;background:'+TBG+';text-align:center;font-weight:700;font-size:11px;color:#333;padding:2px;vertical-align:middle';
+      var ts=(isSat?'':'position:sticky;left:0;z-index:5;')+'width:'+TW+'px;min-width:'+TW+'px;max-width:'+TW+'px;border:1px solid #9aa0a6;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';background:'+TBG+';text-align:center;font-weight:700;font-size:11px;color:#333;padding:2px;vertical-align:middle';
       t+='<tr><td style="'+ts+'">'+time+'</td>';
       days.forEach(function(d,di){
         var ds=getSlots(d,time);
@@ -5570,7 +5608,7 @@ function RVtrialRender(){
           // 加在 style 屬性開頭；用一般字串取代（只換第一個 style="）而不是
           // 只認定它一定緊接在 <td 後面──cell 現在多了 ondragover/ondrop
           // 屬性，位置不再固定在最前面
-          if(di>0&&si===0) cellStr=cellStr.replace(/^(<td style="[^"]*)"/, '$1;box-shadow:inset '+DAY_SEP_W+'px 0 0 0 '+DAY_SEP+'"');
+          if(di>0&&si===0) cellStr=_dayOverlayInject(cellStr);
         t+=cellStr;
         }
         t+=waitlistCell(d,time);
