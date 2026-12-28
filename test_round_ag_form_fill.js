@@ -225,5 +225,43 @@ var liangRowStart = bodyAfterDel.indexOf('>張小華<');
 // 張小華對應的北屯班級（四 16:20 C）那一列應該變回「未填」+「代填續報」
 assert(bodyAfterDel.indexOf('未填') >= 0, '刪除代填之後，張小華原本的名額應該變回「未填」，可以重新代填或等家長自己填');
 
+// ---- Round AM：續報表單填寫，已填的列整列可點擊開編輯視窗；未填的列維持原樣
+// （點「代填續報」才開代填流程，不是編輯既有資料，所以未填的列不綁整列點擊）----
+elements['rv-form-hall'] = { value: '' };
+elements['rv-form-status'] = { value: '' };
+sandbox.RVformFillRender();
+var bodyClickable = elements['rv-form-body'].innerHTML;
+var chenRowStart2 = bodyClickable.indexOf('陳小美');
+var chenTrStart = bodyClickable.lastIndexOf('<tr', chenRowStart2);
+var chenTrOpenTag = bodyClickable.slice(chenTrStart, bodyClickable.indexOf('>', chenTrStart) + 1);
+assert(chenTrOpenTag.indexOf("onclick=\"RVstuEditOpen('陳小美','2026-12-20 10:00:00')\"") >= 0,
+  '已填的陳小美那一列要整列可點擊開編輯視窗：' + chenTrOpenTag);
+assert(chenTrOpenTag.indexOf('cursor:pointer') >= 0, '已填的列要有 cursor:pointer 的提示');
+// 王小明在這個測試檔前面已經被代填存檔過，這裡改用張小華（前面才剛被刪除代填、
+// 變回未填）來驗證「未填」的列不綁整列點擊
+var zhangRowStart = bodyClickable.indexOf('張小華');
+var zhangTrStart = bodyClickable.lastIndexOf('<tr', zhangRowStart);
+var zhangTrOpenTag = bodyClickable.slice(zhangTrStart, bodyClickable.indexOf('>', zhangTrStart) + 1);
+assert(zhangTrOpenTag === '<tr>', '未填的張小華那一列不應該綁整列點擊（代填是另一個流程，要點「代填續報」按鈕）：' + zhangTrOpenTag);
+assert(bodyClickable.indexOf('>編輯<') < 0, '已填列原本獨立的「編輯」按鈕要拿掉，改成點整列');
+var delIdx2 = bodyClickable.indexOf("刪除代填");
+var delBtnStart = bodyClickable.lastIndexOf('<button', delIdx2);
+assert(bodyClickable.slice(delBtnStart, delIdx2).indexOf('stopPropagation') >= 0,
+  '「刪除代填」按鈕的 onclick 要先 stopPropagation，避免點刪除同時誤觸發整列的編輯視窗');
+
+// ---- Round AM：編輯資料新增「特殊需求」欄位，門市老師可以自行填寫，跟方案
+// (原班/換班/不續報)無關，存檔後要留在這筆資料上 ----
+var chenKey2 = roster.find(function(r){ return r.name === '陳小美'; }).key;
+sandbox.RVstuEditOpen('陳小美', '2026-12-20 10:00:00');
+assert(sandbox._rvEditEntry.name === '陳小美', '打開的應該是陳小美這筆');
+elements['rv-edit-fb'] = { value: '' };
+elements['rv-edit-proxy'] = { checked: false };
+elements['rv-edit-match-inp'] = { value: '' };
+elements['rv-edit-special'] = { value: '會怕水，下水需要老師多留意' };
+sandbox.RVstuEditSave();
+var chenAfterSave = sandbox.RV_RAW.find(function(e){ return e.name === '陳小美'; });
+assert(chenAfterSave.special_note === '會怕水，下水需要老師多留意', '儲存後特殊需求要存進 special_note：' + JSON.stringify(chenAfterSave.special_note));
+assert(chenAfterSave.plan === 'same', '填特殊需求不應該影響原本的方案(原班續報)');
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

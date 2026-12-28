@@ -3369,7 +3369,7 @@ function formalVacancyRender(){
   var BG = {A:'#FFF0F0',B:'#FFF0F0',N:'#FFF0F0',C:'#FFFDF0',D:'#FFFDF0',E:'#F0FAF0',F:'#F0FAF0'};
   var FG = {A:'#E53935',B:'#E53935',N:'#E53935',C:'#BF8F00',D:'#BF8F00',E:'#388E3C',F:'#388E3C'};
   var DAY = {'二':'TUE','三':'WED','四':'THU','五':'FRI','六':'SAT'};
-  var DAY_SEP = '#6b7280'; // 每天之間的分隔線顏色，比一般格線 #ccc 深很多，明顯區隔開每一天
+  var DAY_SEP = '#1f2937'; // 每天之間的分隔線顏色，比一般格線 #ccc 深很多，明顯區隔開每一天（加粗加深，方便一眼看出每天的界線）
 
   var filterCls     = (document.getElementById('f-formal-cls')||{}).value||'';
   var filterTeacher = (document.getElementById('f-formal-teacher')||{}).value||'';
@@ -3456,7 +3456,7 @@ function formalVacancyRender(){
     t+='<th rowspan="2" style="'+stickyTh+'width:'+TW+'px;min-width:'+TW+'px;max-width:'+TW+'px;border:1px solid #ccc;background:'+TBG+';font-size:11px;color:#555;text-align:center;vertical-align:middle">時段</th>';
     days.forEach(function(d,di){
       var sc=subMap[d]||1;
-      var dayBorder=di>0?';border-left:3px solid '+DAY_SEP:'';
+      var dayBorder=di>0?';border-left:5px solid '+DAY_SEP:'';
       t+='<th colspan="'+sc+'" style="width:'+(sc*CW)+'px;max-width:'+(sc*CW)+'px;border:1px solid #ccc;background:#e8edf8;font-size:12px;font-weight:700;text-align:center;padding:5px 0'+dayBorder+'">週'+d+' <span style="font-size:10px;font-weight:400;color:#888">('+DAY[d]+')</span></th>';
     });
     t+='</tr><tr>';
@@ -3464,7 +3464,7 @@ function formalVacancyRender(){
     days.forEach(function(d,di){
       var sc=subMap[d]||1;
       for(var si=0;si<sc;si++){
-        var dayBorder=(di>0&&si===0)?';border-left:3px solid '+DAY_SEP:'';
+        var dayBorder=(di>0&&si===0)?';border-left:5px solid '+DAY_SEP:'';
         t+='<th style="width:'+CW+'px;border:1px solid #ccc;background:#f0f4ff;font-size:11px;color:#999;text-align:center;padding:3px 0'+dayBorder+'">班別</th>';
         ci2++;
       }
@@ -3485,7 +3485,7 @@ function formalVacancyRender(){
           var cellStr=(ds[si]?slotCell(ds[si]):emptyCell());
           // 加在 style 屬性「結尾」而不是開頭，這樣才不會被 cell 本身的
           // border:1px solid ... 簡寫蓋掉（同一個 style 屬性內，後面的宣告贏）
-          if(di>0&&si===0) cellStr=cellStr.replace(/^(<td style="[^"]*)"/, '$1;border-left:3px solid '+DAY_SEP+'"');
+          if(di>0&&si===0) cellStr=cellStr.replace(/^(<td style="[^"]*)"/, '$1;border-left:5px solid '+DAY_SEP+'"');
           t+=cellStr;
         }
       });
@@ -3833,7 +3833,7 @@ function formalGridRender(){
   var FG = {A:'#E53935',B:'#E53935',N:'#E53935',C:'#BF8F00',D:'#BF8F00',E:'#388E3C',F:'#388E3C'};
   var TBG = '#EEF2FF';
   var TW=52, CW=76, RH=148, HH=22;
-  var DAY_SEP = '#6b7280'; // 每天之間的分隔線顏色，比一般格線 #ccc 深很多，明顯區隔開每一天
+  var DAY_SEP = '#1f2937'; // 每天之間的分隔線顏色，比一般格線 #ccc 深很多，明顯區隔開每一天（加粗加深，方便一眼看出每天的界線）
 
   var q             = (document.getElementById('q-formal').value||'').trim().toLowerCase();
   var filterCls     = (document.getElementById('f-formal-cls').value||'');
@@ -3910,13 +3910,13 @@ function formalGridRender(){
     t += '</colgroup><thead style="position:sticky;top:0;z-index:10"><tr>';
     t += '<th rowspan="2" style="position:sticky;left:0;z-index:20;width:'+TW+'px;min-width:'+TW+'px;max-width:'+TW+'px;border:1px solid #ccc;background:'+TBG+';font-size:11px;color:#555;text-align:center;vertical-align:middle">時段</th>';
     wdDays.forEach(function(d,di){
-      var dayBorder=di>0?';border-left:3px solid '+DAY_SEP:'';
+      var dayBorder=di>0?';border-left:5px solid '+DAY_SEP:'';
       t += '<th colspan="'+SUBCOLS+'" style="width:'+(SUBCOLS*CW)+'px;max-width:'+(SUBCOLS*CW)+'px;border:1px solid #ccc;background:#e8edf8;font-size:13px;font-weight:700;text-align:center;padding:5px 0'+dayBorder+'">週'+d+'</th>';
     });
     t += '</tr><tr>';
     wdDays.forEach(function(d,di){
       for(var si=0;si<SUBCOLS;si++){
-        var dayBorder=(di>0&&si===0)?';border-left:3px solid '+DAY_SEP:'';
+        var dayBorder=(di>0&&si===0)?';border-left:5px solid '+DAY_SEP:'';
         t += '<th style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #ccc;background:#f0f4ff;font-size:11px;color:#999;text-align:center;padding:3px 0'+dayBorder+'">班別</th>';
       }
     });
@@ -3932,7 +3932,7 @@ function formalGridRender(){
         for(var si=0;si<SUBCOLS;si++){
           var cellStr=cellHTML(ds[si]||null,RH);
           // 加在 style 屬性結尾，避免被 cell 本身的 border:1px solid ... 簡寫蓋掉
-          if(di>0&&si===0) cellStr=cellStr.replace(/^(<td style="[^"]*)"/, '$1;border-left:3px solid '+DAY_SEP+'"');
+          if(di>0&&si===0) cellStr=cellStr.replace(/^(<td style="[^"]*)"/, '$1;border-left:5px solid '+DAY_SEP+'"');
           t+=cellStr;
         }
       });
@@ -4181,7 +4181,7 @@ function cmRender(){
   var CC = {A:'#FFF0F0',B:'#FFF0F0',N:'#FFF0F0',C:'#FFFDF0',D:'#FFFDF0',E:'#F0FAF0',F:'#F0FAF0'};
   var FG = {A:'#E53935',B:'#E53935',N:'#E53935',C:'#BF8F00',D:'#BF8F00',E:'#388E3C',F:'#388E3C'};
   var TBG='#EEF2FF', TW=52, CW=76;
-  var DAY_SEP = '#6b7280'; // 每天之間的分隔線顏色，比一般格線 #ccc 深很多，明顯區隔開每一天
+  var DAY_SEP = '#1f2937'; // 每天之間的分隔線顏色，比一般格線 #ccc 深很多，明顯區隔開每一天（加粗加深，方便一眼看出每天的界線）
 
   var cnt=document.getElementById('classmgmt-count');
   if(cnt) cnt.textContent='共 '+slots.length+' 個班次（'+(_cmHall==='X'?'西屯':'北屯')+'館）';
@@ -4257,13 +4257,13 @@ function cmRender(){
     t+='</colgroup><thead style="position:sticky;top:0;z-index:10"><tr>';
     t+='<th rowspan="2" style="position:sticky;left:0;z-index:20;width:'+TW+'px;border:1px solid #ccc;background:'+TBG+';font-size:11px;color:#555;text-align:center;vertical-align:middle">時段</th>';
     days.forEach(function(d,di){
-      var dayBorder=di>0?';border-left:3px solid '+DAY_SEP:'';
+      var dayBorder=di>0?';border-left:5px solid '+DAY_SEP:'';
       t+='<th colspan="'+SUBCOLS+'" style="width:'+(SUBCOLS*CW)+'px;max-width:'+(SUBCOLS*CW)+'px;border:1px solid #ccc;background:#e8edf8;font-size:13px;font-weight:700;text-align:center;padding:5px 0'+dayBorder+'">週'+d+'</th>';
     });
     t+='</tr><tr>';
     days.forEach(function(d,di){
       for(var si=0;si<SUBCOLS;si++){
-        var dayBorder=(di>0&&si===0)?';border-left:3px solid '+DAY_SEP:'';
+        var dayBorder=(di>0&&si===0)?';border-left:5px solid '+DAY_SEP:'';
         t+='<th style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #ccc;background:#f0f4ff;font-size:11px;color:#999;text-align:center;padding:3px 0'+dayBorder+'">班別</th>';
       }
     });
@@ -4290,7 +4290,7 @@ function cmRender(){
           }
           var cellStr=cellHTML(slAtCol, d, time, si);
           // 加在 style 屬性結尾，避免被 cell 本身的 border:1px solid ... 簡寫蓋掉
-          if(di>0&&si===0) cellStr=cellStr.replace(/^(<td style="[^"]*)"/, '$1;border-left:3px solid '+DAY_SEP+'"');
+          if(di>0&&si===0) cellStr=cellStr.replace(/^(<td style="[^"]*)"/, '$1;border-left:5px solid '+DAY_SEP+'"');
           t+=cellStr;
         }
       });
@@ -4698,7 +4698,7 @@ function RVbuildWL(){
       var key = wl_item.hall + wl_item.class;
       if(!wl[key]) wl[key]=[];
       wl[key].push({
-        name:e.name, home:e.hall, submit:e.submit, fallback:e.fallback, slots:wl_item.slots, cur_cls:e.cur_cls, cur_slot:_curSlot, change_reason:e.change_reason
+        name:e.name, home:e.hall, submit:e.submit, fallback:e.fallback, slots:wl_item.slots, cur_cls:e.cur_cls, cur_slot:_curSlot, change_reason:e.change_reason, special_note:e.special_note
       });
     });
   });
@@ -5339,7 +5339,7 @@ function RVtrialRender(){
   var TBG = '#EEF2FF', TW=52, CW=80, WLCW=88, HH=24, SH=20;
   var DO  = {'二':0,'三':1,'四':2,'五':3,'六':4};
   var DAY = {'二':'TUE','三':'WED','四':'THU','五':'FRI','六':'SAT'};
-  var DAY_SEP = '#6b7280'; // 每天之間的分隔線顏色，比一般格線 #ccc 深很多，明顯區隔開每一天
+  var DAY_SEP = '#1f2937'; // 每天之間的分隔線顏色，比一般格線 #ccc 深很多，明顯區隔開每一天（加粗加深，方便一眼看出每天的界線）
 
   var wdDaySet={}, saTimeSet={}, wdTimeSet={};
   slots.forEach(function(sl){
@@ -5482,13 +5482,13 @@ function RVtrialRender(){
     var sth=isSat?'':'position:sticky;left:0;z-index:20;';
     t+='<th rowspan="2" style="'+sth+'width:'+TW+'px;border:1px solid #ccc;background:'+TBG+';font-size:11px;color:#555;text-align:center;vertical-align:middle">時段</th>';
     days.forEach(function(d,di){
-      var dayBorder=di>0?';border-left:3px solid '+DAY_SEP:'';
+      var dayBorder=di>0?';border-left:5px solid '+DAY_SEP:'';
       t+='<th colspan="'+(SUBCOLS+1)+'" style="width:'+(SUBCOLS*CW+WLCW)+'px;border:1px solid #ccc;background:#e8edf8;font-size:13px;font-weight:700;text-align:center;padding:5px 0'+dayBorder+'">週'+d+' <span style="font-size:10px;font-weight:400;color:#888">('+DAY[d]+')</span></th>';
     });
     t+='</tr><tr>';
     days.forEach(function(d,di){
       for(var si=0;si<SUBCOLS;si++){
-        var dayBorder=(di>0&&si===0)?';border-left:3px solid '+DAY_SEP:'';
+        var dayBorder=(di>0&&si===0)?';border-left:5px solid '+DAY_SEP:'';
         t+='<th style="width:'+CW+'px;border:1px solid #ccc;background:#f0f4ff;font-size:11px;color:#999;text-align:center;padding:3px 0'+dayBorder+'">班別</th>';
       }
       t+='<th style="width:'+WLCW+'px;border:1px solid #ccc;background:#f2ecfa;font-size:11px;color:#7B4FA0;text-align:center;padding:3px 0">候補</th>';
@@ -5517,7 +5517,7 @@ function RVtrialRender(){
           // 加在 style 屬性開頭；用一般字串取代（只換第一個 style="）而不是
           // 只認定它一定緊接在 <td 後面──cell 現在多了 ondragover/ondrop
           // 屬性，位置不再固定在最前面
-          if(di>0&&si===0) cellStr=cellStr.replace('style="', 'style="border-left:3px solid '+DAY_SEP+';');
+          if(di>0&&si===0) cellStr=cellStr.replace('style="', 'style="border-left:5px solid '+DAY_SEP+';');
         t+=cellStr;
         }
         t+=waitlistCell(d,time);
@@ -5628,7 +5628,7 @@ function _trialCandidatesForSlot(hall, hallZh, day, time, dedupedByName){
         out.push({
           name:item.name, home:item.home, slot_rank:s.rank, submit:item.submit,
           slots_all:item.slots, fallback:item.fallback, cls_label:label, hall_label:hallZh,
-          cur_cls:item.cur_cls, cur_slot:item.cur_slot, change_reason:item.change_reason
+          cur_cls:item.cur_cls, cur_slot:item.cur_slot, change_reason:item.change_reason, special_note:item.special_note
         });
       });
     });
@@ -5797,6 +5797,7 @@ function attachTrialTooltips(){
       th+=" · 本格 <span style='color:"+pc(sr)+";font-weight:700'>志"+sr+"</span></div>";
       if(el.dataset.curcls) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>原班："+el.dataset.curcls+(el.dataset.curslot?"（"+el.dataset.curslot+"）":"")+"</div>";
       if(el.dataset.reason) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>換班原因："+el.dataset.reason+"</div>";
+      if(el.dataset.special) th+="<div style='font-size:11px;color:var(--rd);margin-bottom:7px'>⚠ 特殊需求："+el.dataset.special+"</div>";
       th+="<div style='font-size:11px;font-weight:600;color:var(--tx3);margin-bottom:3px'>所有志願時段</div>";
       (el.dataset.allslots||"").split("|").forEach(function(s){
         if(!s) return;
@@ -5840,6 +5841,7 @@ function attachTrialFootnoteTooltips(dedupedByName){
       var resolved=dedupedByName[name];
       var th="<div style='font-weight:700;font-size:13px;margin-bottom:6px'>"+name+" <span style='font-size:11px;color:var(--tx3);font-weight:400'>換班志願</span></div>";
       if(resolved && resolved.change_reason) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>換班原因："+resolved.change_reason+"</div>";
+      if(resolved && resolved.special_note) th+="<div style='font-size:11px;color:var(--rd);margin-bottom:7px'>⚠ 特殊需求："+resolved.special_note+"</div>";
       if(!resolved || !resolved.wls || !resolved.wls.length){
         th+="<div style='font-size:11px;color:var(--tx3)'>無候補志願資料</div>";
       } else {
@@ -6641,7 +6643,7 @@ function RVstuRender(){
       });
       volH=parts2.join("<br>");
     }
-    html+="<tr>";
+    html+="<tr onclick=\"RVstuEditOpen('"+e.name.replace(/'/g,"\\'")+"','"+e.submit+"')\" style=\"cursor:pointer\">";
     html+="<td style=\'font-family:monospace;font-size:11px;color:var(--tx3)\'>"+(idx+1)+"</td>";
     var _dispName=_rvStuDisplayName(e);
     html+="<td><div class=\'tn\'>"+_dispName+"</div>"+(_dispName!==e.name?"<div style=\'font-size:10px;color:var(--tx3)\'>填表："+e.name+"</div>":"")+"</td>";
@@ -6653,7 +6655,7 @@ function RVstuRender(){
     html+="<td style=\'line-height:1.8\'>"+volH+"</td>";
     html+="<td>"+fbTag(e.fallback)+"</td>";
     html+="<td style=\'font-size:11px;font-family:monospace;color:var(--tx3)\'>"+(e.submit?e.submit.slice(5,16):"--")+"</td>";
-    html+="<td><button class=\'btn bs sm\' onclick=\"RVstuEditOpen('"+e.name.replace(/'/g,"\\'")+"','"+e.submit+"')\">編輯</button> <button class=\'btn bs sm\' style=\'color:var(--rd)\' onclick=\"RVstuDeleteEntry('"+e.name.replace(/'/g,"\\'")+"','"+e.submit+"')\">刪除</button></td>";
+    html+="<td><button class=\'btn bs sm\' style=\'color:var(--rd)\' onclick=\"event.stopPropagation();RVstuDeleteEntry('"+e.name.replace(/'/g,"\\'")+"','"+e.submit+"')\">刪除</button></td>";
     html+="</tr>";
   });
   document.getElementById("rv-stu-body").innerHTML=html||"<tr><td colspan=\'9\' style=\'text-align:center;padding:20px;color:var(--tx3)\'>無符合條件的資料</td></tr>";
@@ -6743,7 +6745,7 @@ function RVformFillOpen(rosterKey){
   var submit=now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds());
   var draft={
     name:r.name, hall:r.hallZh, plan:'same', submit:submit, fallback:'',
-    cur_cls:r.letter, change_reason:'', rest_reason:'', wls:[], source:'manual', proxy_teacher:false
+    cur_cls:r.letter, change_reason:'', rest_reason:'', special_note:'', wls:[], source:'manual', proxy_teacher:false
   };
   _rvEditOpenCommon(draft, true);
 }
@@ -6804,6 +6806,10 @@ function RVstuEditRender(){
       '<datalist id="rv-edit-match-dl">'+(window._rvEditMatchDlOpts||'')+'</datalist>'+
     '</div>'+
     '<div id="rv-edit-rows">'+(e.plan==='change'?rowsHTML:(e.plan==='rest'?restReasonHTML:''))+'</div>'+
+    '<div style="display:flex;align-items:flex-start;gap:10px;margin-top:10px">'+
+      '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0;margin-top:4px">特殊需求</span>'+
+      '<textarea class="fi2" id="rv-edit-special" rows="2" style="flex:1;min-width:220px;resize:vertical" placeholder="例如：過敏/怕水/需要家長陪同/其他門市老師需要特別留意的事項">'+(e.special_note||'').replace(/</g,'&lt;')+'</textarea>'+
+    '</div>'+
     '<div style="display:flex;align-items:center;gap:10px;margin-top:10px">'+
       '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0">後備方案</span>'+
       '<select class="fs" id="rv-edit-fb">'+
@@ -6849,6 +6855,10 @@ function RVstuEditSave(){
   if(!e) return;
   var fb=document.getElementById('rv-edit-fb');
   e.fallback = fb ? fb.value : e.fallback;
+  // 特殊需求是門市老師自己在CRM裡填的自由文字備註（過敏/怕水/需要家長陪同
+  // 之類），跟方案(原班/換班/不續報)無關，不管選哪個方案都要存
+  var _specialEl=document.getElementById('rv-edit-special');
+  e.special_note = _specialEl ? _specialEl.value.trim() : (e.special_note||'');
   var _proxyEl=document.getElementById('rv-edit-proxy');
   e.proxy_teacher = _proxyEl ? !!_proxyEl.checked : !!e.proxy_teacher;
   // 「對應學員」欄位留空代表不異動（維持原本的自動對應或未確認狀態），
@@ -6958,7 +6968,10 @@ function RVformFillRender(){
     var matchedName=matchedKeyToName[r.key];
     var isFilled=!!matchedName;
     var entry=isFilled?dedup[matchedName]:null;
-    html+='<tr>';
+    // 已填表的列整列可以點擊開啟編輯視窗；未填表的列維持原樣，點「代填續報」
+    // 另外開代填流程（不是編輯既有資料，不適用整列點擊開編輯視窗）
+    var _rowSubmit=(entry&&entry.submit)||'';
+    html+=isFilled?('<tr onclick="RVstuEditOpen(\''+matchedName.replace(/'/g,"\\'")+'\',\''+_rowSubmit+'\')" style="cursor:pointer">'):'<tr>';
     html+='<td style="font-family:monospace;font-size:11px;color:var(--tx3)">'+(idx+1)+'</td>';
     html+='<td><div class="tn">'+r.name+'</div></td>';
     html+='<td><span class="tag '+(HCL[r.hallZh]||'t-gy')+'" style="font-size:11px">'+r.hallZh+'</span></td>';
@@ -6967,8 +6980,8 @@ function RVformFillRender(){
       var proxyTag=(entry&&entry.proxy_teacher)?'<span class="tag t-am" style="font-size:10px;margin-left:4px">門市老師代填</span>':'';
       html+='<td><span class="tag t-tl" style="font-size:11px">已填</span> '+planTag(entry?entry.plan:null)+proxyTag+
         ((entry&&entry.submit)?'<div style="font-size:10px;color:var(--tx3);margin-top:2px">'+entry.submit.slice(5,16)+'</div>':'')+'</td>';
-      var delBtn=(entry&&entry.source==='manual')?(' <button class="btn bs sm" style="color:var(--rd)" onclick="RVstuDeleteEntry(\''+matchedName.replace(/'/g,"\\'")+'\',\''+((entry&&entry.submit)||'')+'\')">刪除代填</button>'):'';
-      html+='<td><button class="btn bs sm" onclick="RVstuEditOpen(\''+matchedName.replace(/'/g,"\\'")+'\',\''+((entry&&entry.submit)||'')+'\')">編輯</button>'+delBtn+'</td>';
+      var delBtn=(entry&&entry.source==='manual')?(' <button class="btn bs sm" style="color:var(--rd)" onclick="event.stopPropagation();RVstuDeleteEntry(\''+matchedName.replace(/'/g,"\\'")+'\',\''+_rowSubmit+'\')">刪除代填</button>'):'';
+      html+='<td>'+delBtn+'</td>';
     } else {
       html+='<td><span class="tag t-gy" style="font-size:11px">未填</span></td>';
       html+='<td><button class="btn bp sm" onclick="RVformFillOpen(\''+r.key.replace(/'/g,"\\'")+'\')">代填續報</button></td>';
@@ -7147,7 +7160,9 @@ function buildPerson(p, idx, showCls, compact){
   // 換班原因是使用者自己填的自由文字，比其他固定選項文字更可能包含單引號
   // （例如英文「It's...」這種說法），屬性值又是用單引號包起來，這裡要跳脫
   // 避免把 HTML 屬性截斷
-  html += " data-reason='"+(p.change_reason||'').replace(/'/g,"&#39;")+"'>";
+  html += " data-reason='"+(p.change_reason||'').replace(/'/g,"&#39;")+"'";
+  // 特殊需求跟換班原因一樣是自由文字，同樣要跳脫單引號避免把屬性截斷
+  html += " data-special='"+(p.special_note||'').replace(/'/g,"&#39;")+"'>";
 
   // Rank circle
   html += "<div class='rv-rank-badge' style='background:"+rankBg(idx)+"'>"+( idx+1)+"</div>";

@@ -96,5 +96,40 @@ var fnTipHtml = sandbox._els['rv-trial-fn-tip'].innerHTML;
 assert(fnTipHtml.indexOf('換班原因') >= 0, '腳註彈窗也應該出現「換班原因」');
 assert(fnTipHtml.indexOf('年紀超過需要升班') >= 0, '腳註彈窗內容應該包含實際的換班原因文字');
 
+// ---- Round AM：特殊需求跟換班原因走同一套彈窗，也要顯示出來 ----
+var personWithSpecial = sandbox.buildPerson({
+  name: '吳小弟', home: '西屯', hall_label: '西屯', cls_label: '兒童F', slot_rank: 1,
+  submit: '2026-12-05 09:00:00', slots_all: [{rank:1, slot:'週五 17:20'}], fallback: '', cur_cls: '', cur_slot: '',
+  special_note: "會怕水，下水需要老師多留意 It's a bit scary for him"
+}, 2, true, false);
+assert(personWithSpecial.indexOf("data-special='會怕水，下水需要老師多留意 It&#39;s a bit scary for him'") >= 0,
+  '特殊需求裡的單引號也要跳脫成 &#39;：' + personWithSpecial.match(/data-special='[^>]*/)[0]);
+
+var specialEl = makeFakeEl({ name:'吳小弟', home:'西屯', cls:'兒童F', slotrank:'1', submit:'2026-12-05 09:00', allslots:'志1.週五 17:20', fallback:'', curcls:'', curslot:'', reason:'', special:'會怕水，下水需要老師多留意' });
+sandbox._els['rv-trial-body'] = { querySelectorAll: function(sel){ return [specialEl]; } };
+sandbox._els['rv-trial-tip'] = tipEl;
+sandbox.attachTrialTooltips();
+tipEl.innerHTML='';
+specialEl._fire('mouseenter');
+assert(tipEl.innerHTML.indexOf('特殊需求') >= 0, '有特殊需求時彈窗應該出現「特殊需求」這個標籤');
+assert(tipEl.innerHTML.indexOf('會怕水，下水需要老師多留意') >= 0, '彈窗內容應該包含實際的特殊需求文字');
+
+var specialElNone = makeFakeEl({ name:'林小美', home:'西屯', cls:'兒童E', slotrank:'1', submit:'2026-12-03 09:00', allslots:'志1.週四 18:00', fallback:'', curcls:'', curslot:'', reason:'', special:'' });
+sandbox._els['rv-trial-body'] = { querySelectorAll: function(sel){ return [specialElNone]; } };
+sandbox.attachTrialTooltips();
+tipEl.innerHTML='';
+specialElNone._fire('mouseenter');
+assert(tipEl.innerHTML.indexOf('特殊需求') < 0, '沒有特殊需求的人不應該出現「特殊需求」這一行');
+
+// ---- attachTrialFootnoteTooltips()：腳註彈窗也要顯示特殊需求 ----
+var dedupedByNameWithSpecial = { '張宇皞': { wls: [{hall:'北屯', class:'親子A', slots:[{rank:1, slot:'週六 11:20'}]}], change_reason: '年紀超過需要升班', special_note: '對奶製品過敏' } };
+sandbox._els['rv-trial-fn-tip'] = { style:{}, innerHTML:'' };
+sandbox._els['rv-trial-body'] = { querySelectorAll: function(){ return [fnEl]; } };
+sandbox.attachTrialFootnoteTooltips(dedupedByNameWithSpecial);
+fnEl._fire('mouseenter');
+var fnTipHtmlSpecial = sandbox._els['rv-trial-fn-tip'].innerHTML;
+assert(fnTipHtmlSpecial.indexOf('特殊需求') >= 0, '腳註彈窗有特殊需求時也應該出現「特殊需求」');
+assert(fnTipHtmlSpecial.indexOf('對奶製品過敏') >= 0, '腳註彈窗內容應該包含實際的特殊需求文字');
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

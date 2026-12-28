@@ -112,5 +112,18 @@ sandbox.RVstuRender();
 var renderedByRawName = elements['rv-stu-body'].innerHTML;
 assert(renderedByRawName.indexOf('李昊澤') >= 0, '用原始填寫的字 Ryan 搜尋也要找得到（显示成李昊澤）的這筆');
 
+// ---- Round AM：整列可以點擊開啟編輯視窗，不用特別點「編輯」兩個字的按鈕
+// （「編輯」按鈕本身也拿掉了，改成點列的任何地方都能開）----
+elements['rv-q'] = { value: '' };
+sandbox.RVstuRender();
+var renderedClickable = elements['rv-stu-body'].innerHTML;
+assert(renderedClickable.indexOf("<tr onclick=\"RVstuEditOpen('陳小美','2026-12-20 10:00:00')\" style=\"cursor:pointer\">") >= 0,
+  '陳小美那一列應該整列可點擊，點擊會呼叫 RVstuEditOpen 帶正確的 name/submit');
+assert(renderedClickable.indexOf('>編輯<') < 0, '原本獨立的「編輯」按鈕應該拿掉，改成點整列');
+var delIdx = renderedClickable.indexOf("RVstuDeleteEntry('陳小美'");
+assert(delIdx >= 0, '刪除按鈕還是要在');
+assert(renderedClickable.slice(Math.max(0, delIdx - 40), delIdx).indexOf('stopPropagation') >= 0,
+  '刪除按鈕的 onclick 要先 stopPropagation，不然點刪除會同時誤觸發整列的編輯視窗');
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

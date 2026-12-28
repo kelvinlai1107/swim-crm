@@ -169,7 +169,7 @@ function makeSlot(day, time, cls, teacher, seatCount){
   global.RV_CHOICES = {};
   global.RV_WL = {
     '西屯親子A': [
-      {name:'小明', home:'西屯', submit:'2026-12-01', fallback:'', slots:[{rank:1, slot:'週二 09:30'}], change_reason:'能力升級要換班'},
+      {name:'小明', home:'西屯', submit:'2026-12-01', fallback:'', slots:[{rank:1, slot:'週二 09:30'}], change_reason:'能力升級要換班', special_note:'會怕水，需要老師多留意'},
       {name:'小華', home:'西屯', submit:'2026-12-02', fallback:'', slots:[{rank:1, slot:'週二 09:30'}]}
     ]
   };
@@ -178,6 +178,8 @@ function makeSlot(day, time, cls, teacher, seatCount){
   assertEq(before.map(function(p){return p.name;}), ['小明','小華'], 'Case6: 都還沒被拖進任何班次時，兩人都應該出現在候補名單');
   assertEq(before[0].change_reason, '能力升級要換班', 'Case6: 候補卡片的換班原因要從RV_WL帶出來，之前漏帶導致彈窗看不到換班原因');
   assertEq(before[1].change_reason, undefined, 'Case6: 沒有填換班原因的人不應該憑空多出一個值');
+  assertEq(before[0].special_note, '會怕水，需要老師多留意', 'Case6: 候補卡片的特殊需求也要從RV_WL帶出來，彈窗才顯示得出來');
+  assertEq(before[1].special_note, undefined, 'Case6: 沒有填特殊需求的人不應該憑空多出一個值');
   RVtrialAssignCandidate('X', '小明', 0);
   var dedupedByName2 = _trialDedupedByName();
   var after = _trialCandidatesForSlot('X', '西屯', '二', '09:30', dedupedByName2);
