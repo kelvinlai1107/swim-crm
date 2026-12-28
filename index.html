@@ -835,10 +835,11 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M8 5v4M8 11v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
       <span>以下學員有多筆填表記錄。系統預設保留<strong>最新一筆</strong>（綠色）。點選任一筆可切換保留，點「排除所有」可完全移除此人。</span>
     </div>
-    <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+    <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center">
       <button class="btn bp sm" onclick="RVdupsApplyAll()">套用所有選擇</button>
       <button class="btn bs sm" onclick="RVdupsResetAll()">全部恢復預設（保留最新）</button>
-      <span style="font-size:12px;color:var(--tx3);margin-left:4px;align-self:center" id="rv-dups-status"></span>
+      <button class="btn bs sm" style="color:var(--rd)" onclick="RVdupsDeleteBeforeStart()">刪除開始前的重複回覆</button>
+      <span style="font-size:12px;color:var(--tx3);margin-left:4px" id="rv-dups-status"></span>
     </div>
     <div id="rv-dups-body"></div>
   </div>
@@ -4953,14 +4954,69 @@ function RVdupsExclude(name){ RV_CHOICES[name]=-1; _rvSaveChoices(); RVrenderDup
 
 function RVdupsReset(name){ delete RV_CHOICES[name]; _rvSaveChoices(); RVrenderDups(); }
 
+// 原本只是在狀態文字後面默默加一小段字，字很小、顏色又淡，常常被忽略，讓人
+// 以為按了沒反應（尤其現在沒有任何人需要手動確認時，畫面本來就不會有其他
+// 變化）。改成明顯標色、加粗，閃現幾秒後再恢復成正常的統計文字，比較看得出來
+// 真的有按到。
+function _rvDupsFlashMsg(msg, durationMs){
+  var s=document.getElementById("rv-dups-status");
+  if(!s) return;
+  var original=s.getAttribute('data-base');
+  if(original==null){ original=s.textContent; s.setAttribute('data-base', original); }
+  s.textContent=msg;
+  s.style.color='var(--tl)';
+  s.style.fontWeight='600';
+  setTimeout(function(){
+    s.textContent=original;
+    s.style.color='';
+    s.style.fontWeight='';
+    s.removeAttribute('data-base');
+  }, durationMs==null?2500:durationMs);
+}
+
 function RVdupsApplyAll(){
   _rvSaveChoices();
   RVbuildWL(); RVrender(); RVstuRender();
-  var s=document.getElementById("rv-dups-status");
-  if(s) s.textContent += " ✓ 已套用至所有分析";
+  _rvDupsFlashMsg('✓ 已套用所有選擇至班別候補名單與學員志願總覽');
 }
 
-function RVdupsResetAll(){ RV_CHOICES={}; _rvSaveChoices(); RVrenderDups(); }
+function RVdupsResetAll(){
+  RV_CHOICES={}; _rvSaveChoices(); RVrenderDups();
+  _rvDupsFlashMsg('✓ 已全部恢復預設（保留最新一筆）');
+}
+
+// 問卷正式開放填寫前常常會有人誤觸或測試填寫，事後又用同一個姓名正式填一次，
+// 形成「重複填單」。與其一筆一筆比對、手動刪除，這裡讓 Kelvin 先在「學員志願
+// 總覽」設定好這一季的問卷開始填寫時間，就能一次把所有重複填單裡「早於開始
+// 時間」的那幾筆批次刪光，只保留開始時間之後的正式填答。
+// 如果某人「全部」的填表記錄都在開始時間前（不是單純多填一次，而是他唯一的
+// 填答本身就在開始前），不自動列入批次刪除，交給 Kelvin 自己到「學員志願總覽」
+// 確認。
+function RVdupsDeleteBeforeStart(){
+  var startDt=RVstuGetStartDt();
+  if(!startDt){ alert('請先到「學員志願總覽」設定本季問卷開始填寫時間，才能使用這個功能'); return; }
+  var toDelete=[], allBeforeNames=[];
+  RV_DUPS.forEach(function(d){
+    var beforeEntries=d.entries.filter(function(e){ return _rvIsBeforeStart(e.submit, startDt); });
+    if(!beforeEntries.length) return;
+    if(beforeEntries.length===d.entries.length){
+      allBeforeNames.push(d.name);
+      return;
+    }
+    beforeEntries.forEach(function(e){ toDelete.push({name:d.name, submit:e.submit}); });
+  });
+  if(!toDelete.length){
+    alert(allBeforeNames.length
+      ? ('沒有可以批次刪除的重複回覆。以下 '+allBeforeNames.length+' 人「全部」填表記錄都在開始時間前，不是單純重複多填一次，需要您自行到「學員志願總覽」確認：\n'+allBeforeNames.join('、'))
+      : '目前沒有早於開始填寫時間的重複回覆');
+    return;
+  }
+  var msg='將刪除 '+toDelete.length+' 筆早於 '+startDt.replace('T',' ')+' 的重複填單記錄，此動作無法復原，確定嗎？';
+  if(allBeforeNames.length) msg+='\n\n另外有 '+allBeforeNames.length+' 人「全部」填表記錄都在開始時間前（不會被這次批次刪除，需自行確認）：'+allBeforeNames.join('、');
+  if(!confirm(msg)) return;
+  toDelete.forEach(function(x){ RVdupsDeleteEntry(x.name, x.submit); });
+  _rvDupsFlashMsg('✓ 已刪除 '+toDelete.length+' 筆開始前的重複回覆');
+}
 
 function RVrenderDups(){
   // 這個畫面要整個重畫了，先把可能還停留在畫面上的候補提示卡收起來──不然
