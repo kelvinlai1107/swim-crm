@@ -6044,10 +6044,17 @@ function RVhandleUpload(evt){
           wls:wls
         });
       });
-      if(typeof _rvGetTombstones === 'function'){
-        var _rvUploadTomb = _rvGetTombstones(_curSeason);
-        newRaw = newRaw.filter(function(e){ return !_rvUploadTomb[_rvEntryKey(e)]; });
-      }
+      var _rvUploadTomb = (typeof _rvGetTombstones === 'function') ? _rvGetTombstones(_curSeason) : {};
+      newRaw = newRaw.filter(function(e){ return !_rvUploadTomb[_rvEntryKey(e)]; });
+      // 手動代填（續報表單填寫裡「代填續報」建立、source==='manual'）的紀錄
+      // 不會出現在 SurveyCake 匯出的 Excel 裡，如果這裡直接整批蓋掉 RV_RAW
+      // 會把 Kelvin 手動建立的紀錄默默弄不見。改成把目前既有、還沒被刪除過
+      // 的手動紀錄保留下來、併入這次匯入的結果一起做後續的重複偵測——如果
+      // 剛好這個人後來自己也填了問卷，兩筆會變成「重複填單」讓 Kelvin 自己
+      // 選要保留哪一筆（預設保留最新一筆，通常就是家長後來才填的那筆真實
+      // 回覆），不會被默默蓋掉或憑空消失
+      var _rvExistingManual = (RV_RAW||[]).filter(function(e){ return e && e.source==='manual' && !_rvUploadTomb[_rvEntryKey(e)]; });
+      newRaw = newRaw.concat(_rvExistingManual);
       var byName={};
       newRaw.forEach(function(e){if(!byName[e.name])byName[e.name]=[];byName[e.name].push(e);});
       var newDups=[];
