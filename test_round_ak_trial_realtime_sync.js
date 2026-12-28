@@ -249,5 +249,60 @@ function makeSlot(day, time, cls, teacher, seatCount){
   assertTrue(RVtrialIsDone('X') === false, 'Case9: 再按一次（撤銷）應該變回還沒結束');
 })();
 
+// ---- Case 10：Kelvin協調換班需求，手動把「原班續報(keep)」的學員拖到
+// 別的時段——原本的座位要清空、新座位要變成橘底換班生(switchin)、要記下
+// movedFrom(原本的班級/時段，彈窗要用)，而且正式生名單裡原本已經有的
+// 家長/電話/生日資料要帶過去、不能被洗成空白 ----
+(function(){
+  var slotA = makeSlot('二', '09:30', 'C', 'CP', 1);
+  slotA.students[0] = {order:1, name:'黃小明', special:false, upgrade:'', empty:false, _trial:'keep'};
+  var slotB = makeSlot('三', '15:00', 'D', 'MA', 1);
+  global.SLOTS_X = [slotA, slotB]; global.SLOTS_B = [];
+  global.SEAT_X = [{order:'1', teacher:'CP', day:'二', time:'09:30', cls:'C', parent:'黃媽媽', name:'黃小明', dob:'2018-01-01', total_s:'12', seasons:'26S2,27S1', phone:'0912345678', special:false, upgrade:'', hall:'西屯'}];
+  global.SEAT_B = [];
+  global.RV_RAW = [{name:'黃小明', plan:'same', submit:'2026-12-01 00:00:00'}];
+  global.RV_CHOICES = {};
+  calls = [];
+  RVtrialAssignCandidate('X', '黃小明', 1);
+  assertEq(slotA.students[0].empty, true, 'Case10: 原本原班續報坐的座位要清空');
+  assertEq(slotA.students[0]._trial, undefined, 'Case10: 原本座位的_trial標記要清掉');
+  var newSeat = slotB.students[0];
+  assertEq(newSeat.name, '黃小明', 'Case10: 新座位姓名要正確');
+  assertEq(newSeat.empty, false, 'Case10: 新座位要變成非空');
+  assertEq(newSeat._trial, 'switchin', 'Case10: 新座位要標記成換班生(橘底)');
+  assertEq(newSeat._movedFrom, {day:'二', time:'09:30', cls:'C', teacher:'CP'}, 'Case10: 要記下原本的班級/時段，彈窗才能顯示「原班時段」');
+  assertEq(SEAT_X.length, 1, 'Case10: 正式生名單應該還是只有一筆（搬過去，不是多一筆）');
+  assertEq(SEAT_X[0].day, '三', 'Case10: 正式生名單紀錄要更新成新的時段');
+  assertEq(SEAT_X[0].cls, 'D', 'Case10: 正式生名單紀錄要更新成新的班級');
+  assertEq(SEAT_X[0].parent, '黃媽媽', 'Case10: 家長資料不應該被洗掉，要帶到新座位去');
+  assertEq(SEAT_X[0].phone, '0912345678', 'Case10: 電話資料不應該被洗掉');
+  assertEq(SEAT_X[0].dob, '2018-01-01', 'Case10: 生日資料不應該被洗掉');
+  assertTrue(_trialIsSeated('X', '黃小明').slotIdx === 1, 'Case10: _trialIsSeated要能偵測到搬到新班級了');
+})();
+
+// ---- Case 11：已經搬過一次的換班生，再搬第二次——movedFrom要維持第一次
+// 的原班資訊，不能變成第二站（半路這一站不是真正的原班） ----
+(function(){
+  var slotA = makeSlot('二', '09:30', 'C', 'CP', 1);
+  slotA.students[0] = {order:1, name:'林小華', special:false, upgrade:'', empty:false, _trial:'keep'};
+  var slotB = makeSlot('三', '15:00', 'D', 'MA', 1);
+  var slotC = makeSlot('四', '17:00', 'E', 'BN', 1);
+  global.SLOTS_X = [slotA, slotB, slotC]; global.SLOTS_B = [];
+  global.SEAT_X = [{order:'1', teacher:'CP', day:'二', time:'09:30', cls:'C', parent:'林爸爸', name:'林小華', dob:'', total_s:'', seasons:'', phone:'0922334455', special:false, upgrade:'', hall:'西屯'}];
+  global.SEAT_B = [];
+  global.RV_RAW = [{name:'林小華', plan:'same', submit:'2026-12-01 00:00:00'}];
+  global.RV_CHOICES = {};
+  calls = [];
+  RVtrialAssignCandidate('X', '林小華', 1); // 第一次搬：slotA -> slotB
+  RVtrialAssignCandidate('X', '林小華', 2); // 第二次搬：slotB -> slotC
+  assertEq(slotB.students[0].empty, true, 'Case11: 第二次搬動後，第一站(slotB)要清空');
+  var finalSeat = slotC.students[0];
+  assertEq(finalSeat.name, '林小華', 'Case11: 最終座位姓名要正確');
+  assertEq(finalSeat._movedFrom, {day:'二', time:'09:30', cls:'C', teacher:'CP'}, 'Case11: movedFrom要維持第一次的原班資訊(slotA)，不能變成slotB');
+  assertEq(SEAT_X.length, 1, 'Case11: 正式生名單還是只有一筆');
+  assertEq(SEAT_X[0].day, '四', 'Case11: 正式生名單紀錄要更新成最終的時段');
+  assertEq(SEAT_X[0].phone, '0922334455', 'Case11: 搬了兩次，電話資料還是不能被洗掉');
+})();
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

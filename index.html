@@ -5407,7 +5407,7 @@ function RVtrialRender(){
         }
       }
       if(s.empty){ rows.push({type:'empty', seatIdx:si}); return; }
-      rows.push({type:'student', name:s.name, trial:s._trial, seatIdx:si, newStatus:s._newStatus});
+      rows.push({type:'student', name:s.name, trial:s._trial, seatIdx:si, newStatus:s._newStatus, movedFrom:s._movedFrom});
     });
     return {rows:rows, footnotes:footnotes};
   }
@@ -5442,7 +5442,12 @@ function RVtrialRender(){
         return;
       }
       if(r.trial==='switchin'){
-        h+='<div draggable="true" ondragstart="RVtrialDragStart(event,\''+r.name.replace(/'/g,"\\'")+'\')" style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;background:#FFE0B2;color:#C62828;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:grab">'+r.name+'</div>';
+        // movedFrom 是「原本是原班續報、被Kelvin手動拖去別的時段」才會有的
+        // 備查資料（原本的班級/時段），滑鼠移上去的彈窗(attachTrialSeatTooltips)
+        // 會用來顯示「原班時段」；真正從候補名單拖進來的換班生沒有這個值，
+        // 彈窗改顯示他填表的換班志願資料
+        var mfAttr = r.movedFrom ? (' data-movedfrom="'+(r.movedFrom.cls+' 週'+r.movedFrom.day+' '+r.movedFrom.time).replace(/"/g,'&quot;')+'"') : '';
+        h+='<div class="trial-seat-switchin" data-name="'+r.name.replace(/"/g,'&quot;')+'"'+mfAttr+' draggable="true" ondragstart="RVtrialDragStart(event,\''+r.name.replace(/'/g,"\\'")+'\')" style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;background:#FFE0B2;color:#C62828;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:grab">'+r.name+'</div>';
         return;
       }
       if(r.trial==='new'){
@@ -5451,7 +5456,12 @@ function RVtrialRender(){
         return;
       }
       var nameColor = (r.trial==='keep'||r.trial==='same') ? 'color:#C62828;font-weight:600;background:#fff' : 'color:#333';
-      h+='<div style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;'+nameColor+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+r.name+'</div>';
+      // 原班續報(_trial==='keep')的學員也可以拖曳：Kelvin有時候要協調換班
+      // 需求，會請原班續報的學員挪去別的時段讓出位置，拖完之後顯示成橘底
+      // 換班生（跟候補拖進來的是同一套樣式／同一套RVtrialAssignCandidate
+      // 處理邏輯，差別只在拖曳起點不是候補名單而是已經坐著的原班生）
+      var cursorStyle = r.trial==='keep' ? ';cursor:grab' : '';
+      h+='<div'+(r.trial==='keep'?' draggable="true" ondragstart="RVtrialDragStart(event,\''+r.name.replace(/'/g,"\\'")+'\')"':'')+' style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;'+nameColor+cursorStyle+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+r.name+'</div>';
     });
     // 不續報／換班的原班學員，小灰字列在下面備查——換班的字體稍大一點、顏色
     // 深一點並加粗，跟不續報做出區隔；換班的姓名滑鼠移上去還會顯示他換班的
@@ -5559,6 +5569,7 @@ function RVtrialRender(){
     '</div>';
   attachTrialTooltips();
   attachTrialFootnoteTooltips(dedupedByName);
+  attachTrialSeatTooltips(dedupedByName);
 }
 
 // ── (4)(5)(6) 換班候補拖曳：學員志願比對、候補名單、拖曳指定 ──────────────
@@ -5666,7 +5677,7 @@ function _trialIsSeated(hall, name){
   for(var i=0;i<slots.length;i++){
     var st=slots[i].students;
     for(var j=0;j<st.length;j++){
-      if(st[j].name===name && !st[j].empty && st[j]._trial==='switchin') return {slotIdx:i, seatIdx:j};
+      if(st[j].name===name && !st[j].empty && (st[j]._trial==='switchin'||st[j]._trial==='keep')) return {slotIdx:i, seatIdx:j};
     }
   }
   return null;
@@ -5695,7 +5706,7 @@ function _trialAvailableSeats(hall, slotIdx, dedupedByName){
 // 新增一筆正式生名單(SEAT_X/SEAT_B)紀錄。如果這個座位本來是續報學員因為
 // 不續報/換班讓出來的，要先把他的原始資料存進 s._vacated 備查（班級格子
 // 下面才看得到「原本是誰、為什麼離開」），不然會被候補生的資料整個蓋掉
-function _trialOccupySeat(hall, slotIdx, seatIdx, name){
+function _trialOccupySeat(hall, slotIdx, seatIdx, name, movedFrom, carryFields){
   var slots=hall==='X'?SLOTS_X:SLOTS_B;
   var sl=slots[slotIdx];
   var seat=sl.students[seatIdx];
@@ -5704,13 +5715,28 @@ function _trialOccupySeat(hall, slotIdx, seatIdx, name){
     var planStatus=resolved?resolved.plan:null;
     seat._vacated={name:seat.name, note: planStatus==='rest'?'不續報':'換班'};
   }
-  seat.name=name; seat.empty=false; seat.special=false; seat.upgrade='';
+  seat.name=name; seat.empty=false;
+  seat.special=(carryFields&&carryFields.special)||false;
+  seat.upgrade=(carryFields&&carryFields.upgrade)||'';
   seat._trial='switchin'; seat._newStatus=undefined;
+  // movedFrom：這個人是不是原本坐在「原班續報」座位、被手動拖來這裡的，
+  // 有的話記下原本的班級/時段，候補卡片彈窗(attachTrialSeatTooltips)才能
+  // 顯示「原班時段」給 Kelvin 看；每次佔用座位都要覆寫這個值（就算是undefined
+  // 也要覆寫），不然前一個坐這個座位的人留下的舊資料會殘留
+  seat._movedFrom = movedFrom || undefined;
   var seatArr=hall==='X'?SEAT_X:SEAT_B;
   var hallZh=(hall==='X'?'西屯':'北屯');
   seatArr.push({order:String(seat.order),teacher:sl.teacher,day:sl.day,time:sl.time,
-    cls:sl.cls,parent:'',name:name,dob:'',total_s:'',seasons:'',phone:'',
-    special:false,upgrade:'',hall:hallZh});
+    cls:sl.cls,
+    parent:(carryFields&&carryFields.parent)||'',
+    name:name,
+    dob:(carryFields&&carryFields.dob)||'',
+    total_s:(carryFields&&carryFields.total_s)||'',
+    seasons:(carryFields&&carryFields.seasons)||'',
+    phone:(carryFields&&carryFields.phone)||'',
+    special:(carryFields&&carryFields.special)||false,
+    upgrade:(carryFields&&carryFields.upgrade)||'',
+    hall:hallZh});
 }
 
 // 把候補生從原本的座位移除：如果那個座位原本是續報學員讓位頂替進來的
@@ -5721,9 +5747,10 @@ function _trialVacateSeat(hall, slotIdx, seatIdx){
   var sl=slots[slotIdx];
   var seat=sl.students[seatIdx];
   var seatArr=hall==='X'?SEAT_X:SEAT_B;
+  var removed=null;
   for(var i=seatArr.length-1;i>=0;i--){
     var r=seatArr[i];
-    if(r.day===sl.day&&r.time===sl.time&&r.cls===sl.cls&&r.teacher===sl.teacher&&r.order===String(seat.order)&&r.name===seat.name){ seatArr.splice(i,1); break; }
+    if(r.day===sl.day&&r.time===sl.time&&r.cls===sl.cls&&r.teacher===sl.teacher&&r.order===String(seat.order)&&r.name===seat.name){ removed=r; seatArr.splice(i,1); break; }
   }
   if(seat._vacated){
     seat.name=seat._vacated.name; seat.empty=false; seat._trial='keep';
@@ -5732,6 +5759,11 @@ function _trialVacateSeat(hall, slotIdx, seatIdx){
     seat.name=''; seat.empty=true; seat._trial=undefined;
   }
   seat._newStatus=undefined;
+  seat._movedFrom=undefined;
+  // 把剛剛從正式生名單移除的那一筆紀錄回傳出去，這樣搬動原班續報學員(或移動
+  // 已經換班的候補生)時，呼叫端可以把裡面原本已經有的家長/電話/生日等資料
+  // 帶到新座位去，不會因為搬動座位就把這些資料洗成空白
+  return removed;
 }
 
 function RVtrialAssignCandidate(hall, name, slotIdx){
@@ -5744,10 +5776,28 @@ function RVtrialAssignCandidate(hall, name, slotIdx){
     alert('此班已無空位');
     return;
   }
+  var movedFrom=null, carryFields=null;
   if(already){
+    // candidate 原本坐哪裡，決定了彈窗(attachTrialSeatTooltips)要怎麼顯示：
+    // 原本是「原班續報(keep)」被Kelvin手動拖來別的時段協調換班需求的，記下
+    // 原本的班級/時段(movedFrom)，之後彈窗才能顯示「原班時段」；如果原本
+    // 已經是換班生(switchin)、這次只是再被拖去別班，movedFrom要原封不動
+    // 帶過去（不是重算成這一站的位置，不然多拖幾次就會變成最後待過的那一
+    // 站而不是最原始、真正續報時坐的那個班）
+    var srcSlotsArr=hall==='X'?SLOTS_X:SLOTS_B;
+    var srcSeat=srcSlotsArr[already.slotIdx].students[already.seatIdx];
+    if(srcSeat._trial==='keep'){
+      var srcSl=srcSlotsArr[already.slotIdx];
+      movedFrom={day:srcSl.day, time:srcSl.time, cls:srcSl.cls, teacher:srcSl.teacher};
+    } else if(srcSeat._movedFrom){
+      movedFrom=srcSeat._movedFrom;
+    }
     // 候補生原本已經被拖到別班，現在改拖到這一班：先把原本那一班的座位
-    // 跟正式生名單紀錄還原，再寫進新的這一班，避免同一個人同時占兩個座位
-    _trialVacateSeat(hall, already.slotIdx, already.seatIdx);
+    // 跟正式生名單紀錄還原，再寫進新的這一班，避免同一個人同時占兩個座位；
+    // 順便把原本那筆正式生名單紀錄裡已經有的家長/電話/生日等資料留下來，
+    // 帶去新座位（搬動原班續報學員時尤其重要，這些資料通常是Excel匯入/
+    // 帶入原班學員時就有的，不是這裡新建的）
+    carryFields=_trialVacateSeat(hall, already.slotIdx, already.seatIdx);
   }
   var sl=slots[slotIdx];
   var seatIdx=-1;
@@ -5761,7 +5811,7 @@ function RVtrialAssignCandidate(hall, name, slotIdx){
     }
   }
   if(seatIdx<0){ alert('此班已無空位'); return; }
-  _trialOccupySeat(hall, slotIdx, seatIdx, name);
+  _trialOccupySeat(hall, slotIdx, seatIdx, name, movedFrom, carryFields);
   cmSaveLocal();
   RVtrialRender();
   if(typeof formalGridRender==='function') formalGridRender();
@@ -5919,6 +5969,66 @@ function attachTrialFootnoteTooltips(dedupedByName){
       if(top<60) top=60;
       tip.style.left=left+"px";
       tip.style.top=top+"px";
+    });
+    el.addEventListener("mouseleave", function(){ tip.style.display="none"; });
+  });
+}
+
+// 橘底「換班生」卡片（坐在班級格子裡的）滑鼠移上去要看志願填寫資訊：
+// 如果是真的從候補名單拖進來的換班生，顯示他填表的換班志願（跟候補名單
+// 本身那張卡片的彈窗內容一樣）；如果是原本「原班續報」的學員被Kelvin手動
+// 拖來協調換班需求的，沒有候補志願資料可以顯示，改顯示他原本坐的原班時段
+// （_trialOccupySeat存在seat._movedFrom、經由buildDisplayRows/slotCell
+// 轉成data-movedfrom屬性帶過來）
+function attachTrialSeatTooltips(dedupedByName){
+  var tip=document.getElementById('rv-trial-tip');
+  if(!tip){
+    tip=document.createElement('div');
+    tip.id='rv-trial-tip';
+    tip.style.cssText="display:none;position:fixed;z-index:600;background:var(--sf);border:1px solid var(--bd2);border-radius:var(--rl);padding:12px 14px;box-shadow:0 4px 20px rgba(0,0,0,.15);min-width:230px;max-width:300px;font-size:12px;pointer-events:none";
+    document.body.appendChild(tip);
+  }
+  var body=document.getElementById('rv-trial-body');
+  if(!body) return;
+  function pc(r){ return r===1?"var(--tl)":r===2?"var(--bl)":r===3?"var(--am)":"var(--tx3)"; }
+  body.querySelectorAll(".trial-seat-switchin").forEach(function(el){
+    el.addEventListener("mouseenter", function(){
+      var name=el.dataset.name;
+      var resolved=dedupedByName[name];
+      var th="<div style='font-weight:700;font-size:13px;margin-bottom:6px'>"+name+" <span style='font-size:11px;color:var(--tx3);font-weight:400'>換班生</span></div>";
+      if(resolved && resolved.plan==='change'){
+        if(resolved.change_reason) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>換班原因："+resolved.change_reason+"</div>";
+        if(!resolved.wls || !resolved.wls.length){
+          th+="<div style='font-size:11px;font-weight:600;color:var(--tx3);margin-bottom:3px'>所有志願時段</div>";
+          th+="<div style='font-size:11px;color:var(--tx3)'>無候補志願資料</div>";
+        } else {
+          th+="<div style='font-size:11px;font-weight:600;color:var(--tx3);margin-bottom:3px'>所有志願時段</div>";
+          resolved.wls.forEach(function(wl){
+            th+="<div style='margin-bottom:8px'>";
+            th+="<div style='font-size:11px;font-weight:700;color:var(--tx);background:var(--sf2);padding:2px 8px;border-radius:4px;margin-bottom:4px;display:inline-block'>"+wl.hall+wl.class+"</div>";
+            (wl.slots||[]).forEach(function(s){
+              th+="<div style='display:flex;align-items:center;gap:6px;padding:1px 0'>";
+              th+="<span style='font-size:10px;font-weight:700;padding:1px 6px;border-radius:3px;background:"+(s.rank===1?"var(--tl-bg)":s.rank===2?"var(--bl-bg)":s.rank===3?"var(--am-bg)":"var(--gy)")+";color:"+pc(s.rank)+"'>志"+s.rank+"</span>";
+              th+="<span style='color:var(--tx2)'>"+s.slot+"</span></div>";
+            });
+            th+="</div>";
+          });
+        }
+        if(resolved.submit) th+="<div style='margin-top:4px;padding-top:7px;border-top:1px solid var(--bd);font-size:11px;color:var(--tx3)'>填單："+resolved.submit+"</div>";
+      } else if(el.dataset.movedfrom){
+        th+="<div style='font-size:11px;color:var(--tx3)'>原本是原班續報，由門市老師手動安排換班</div>";
+        th+="<div style='font-size:11px;color:var(--tx3);margin-top:4px'>原班："+el.dataset.movedfrom+"</div>";
+      } else {
+        th+="<div style='font-size:11px;color:var(--tx3)'>無志願填寫資訊</div>";
+      }
+      if(resolved && resolved.special_note) th+="<div style='font-size:11px;color:var(--rd);margin-top:7px'>⚠ 特殊需求："+resolved.special_note+"</div>";
+      tip.innerHTML=th;
+      tip.style.display="block";
+      var rect=el.getBoundingClientRect();
+      var left=rect.right+10;
+      if(left+270>window.innerWidth) left=rect.left-280;
+      tip.style.left=left+"px";
+      tip.style.top=Math.min(rect.top, window.innerHeight-320)+"px";
     });
     el.addEventListener("mouseleave", function(){ tip.style.display="none"; });
   });
