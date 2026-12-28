@@ -5273,10 +5273,28 @@ function RVtrialToggleDone(hall){
   RVtrialRender();
 }
 
+// 拖曳候補生到視窗範圍外的班次（例如往下捲動才看得到的星期五晚一點時段）
+// 時，瀏覽器原生的拖放不會自動幫忙捲動畫面，手動游標移到容器邊緣附近時
+// 自己捲動。只在 body 這個DOM元素上掛一次監聽，重畫畫面(innerHTML)不會
+// 把監聽器洗掉，所以用 _autoScrollBound 旗標避免重複掛多次
+function _trialAttachAutoScroll(body){
+  if(body._autoScrollBound) return;
+  body._autoScrollBound = true;
+  var EDGE=60, SPEED=18;
+  body.addEventListener('dragover', function(ev){
+    var rect=body.getBoundingClientRect();
+    if(ev.clientY-rect.top<EDGE) body.scrollTop-=SPEED;
+    else if(rect.bottom-ev.clientY<EDGE) body.scrollTop+=SPEED;
+    if(ev.clientX-rect.left<EDGE) body.scrollLeft-=SPEED;
+    else if(rect.right-ev.clientX<EDGE) body.scrollLeft+=SPEED;
+  });
+}
+
 function RVtrialRender(){
   var hall = (document.getElementById('rv-trial-hall')||{}).value || 'X';
   var body = document.getElementById('rv-trial-body');
   if(!body) return;
+  _trialAttachAutoScroll(body);
   // 畫面要整個重畫，先收起候補提示卡，避免卡住不消失（同 RVrenderDups 的作法）
   ['rv-trial-tip','rv-trial-fn-tip'].forEach(function(id){ var t=document.getElementById(id); if(t) t.style.display='none'; });
 
@@ -5605,7 +5623,7 @@ function _trialCandidatesForSlot(hall, hallZh, day, time, dedupedByName){
         out.push({
           name:item.name, home:item.home, slot_rank:s.rank, submit:item.submit,
           slots_all:item.slots, fallback:item.fallback, cls_label:label, hall_label:hallZh,
-          cur_cls:item.cur_cls, cur_slot:item.cur_slot
+          cur_cls:item.cur_cls, cur_slot:item.cur_slot, change_reason:item.change_reason
         });
       });
     });
