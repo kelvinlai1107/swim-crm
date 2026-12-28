@@ -6238,6 +6238,7 @@ function RVstuDeleteEntry(name, submit){
   RVdupsDeleteEntry(name, submit);
   RVstuRender();
   if(typeof RVrender==='function') RVrender();
+  if(typeof RVformFillRender==='function') RVformFillRender();
 }
 
 // 每一季正式開放填寫的時間不一樣（例如 27S1 是 2026-12-26 13:00），在這之前
@@ -6445,7 +6446,7 @@ function RVstuEditRender(){
         '<select class="fs" style="width:90px" onchange="_rvEditRowSet('+ri+",'cls',this.value)\">"+
           RV_EDIT_CLASS_OPTS.map(function(c){return '<option value="'+c+'"'+(r.cls===c?' selected':'')+'>'+c+'</option>';}).join('')+
         '</select>'+
-        '<select class="fs" style="width:64px" onchange="_rvEditRowSet('+ri+",'day',this.value)\">"+
+        '<select class="fs" style="width:80px" onchange="_rvEditRowSet('+ri+",'day',this.value)\">"+
           RV_EDIT_DAY_OPTS.map(function(d){return '<option value="'+d+'"'+(r.day===d?' selected':'')+'>週'+d+'</option>';}).join('')+
         '</select>'+
         '<input class="fi2" style="width:76px" placeholder="HH:MM" value="'+(r.time||'')+'" onchange="_rvEditRowSet('+ri+",'time',this.value)\">"+
@@ -6646,7 +6647,8 @@ function RVformFillRender(){
       var proxyTag=(entry&&entry.proxy_teacher)?'<span class="tag t-am" style="font-size:10px;margin-left:4px">門市老師代填</span>':'';
       html+='<td><span class="tag t-tl" style="font-size:11px">已填</span> '+planTag(entry?entry.plan:null)+proxyTag+
         ((entry&&entry.submit)?'<div style="font-size:10px;color:var(--tx3);margin-top:2px">'+entry.submit.slice(5,16)+'</div>':'')+'</td>';
-      html+='<td><button class="btn bs sm" onclick="RVstuEditOpen(\''+matchedName.replace(/'/g,"\\'")+'\',\''+((entry&&entry.submit)||'')+'\')">編輯</button></td>';
+      var delBtn=(entry&&entry.source==='manual')?(' <button class="btn bs sm" style="color:var(--rd)" onclick="RVstuDeleteEntry(\''+matchedName.replace(/'/g,"\\'")+'\',\''+((entry&&entry.submit)||'')+'\')">刪除代填</button>'):'';
+      html+='<td><button class="btn bs sm" onclick="RVstuEditOpen(\''+matchedName.replace(/'/g,"\\'")+'\',\''+((entry&&entry.submit)||'')+'\')">編輯</button>'+delBtn+'</td>';
     } else {
       html+='<td><span class="tag t-gy" style="font-size:11px">未填</span></td>';
       html+='<td><button class="btn bp sm" onclick="RVformFillOpen(\''+r.key.replace(/'/g,"\\'")+'\')">代填續報</button></td>';

@@ -92,7 +92,16 @@ const code =
   extractFn('RVformFillOpen') + '\n' +
   extractFn('RVstuEditRender') + '\n' +
   extractFn('_rvEditSetPlan') + '\n' +
-  extractFn('RVstuEditSave') + '\n';
+  extractFn('RVstuEditSave') + '\n' +
+  extractFn('_rvEntryKey') + '\n' +
+  extractFn('_rvTombstoneKey') + '\n' +
+  extractFn('_rvGetTombstones') + '\n' +
+  extractFn('_rvSetTombstones') + '\n' +
+  extractFn('_rvTombstoneAt') + '\n' +
+  extractFn('_rvMarkDeleted') + '\n' +
+  extractFn('_rvSaveChoices') + '\n' +
+  extractFn('RVdupsDeleteEntry') + '\n' +
+  extractFn('RVstuDeleteEntry') + '\n';
 
 vm.createContext(sandbox);
 vm.runInContext(code, sandbox);
@@ -150,6 +159,7 @@ sandbox.RVstuMatchRender = function(){};
 sandbox.RVrender = function(){};
 sandbox.RVrenderDups = function(){};
 sandbox.document.querySelectorAll = () => [];
+sandbox.RVrebuildDups = function(){};
 sandbox.RVstuEditSave();
 assert(sandbox.RV_RAW.length === rawCountBefore + 1, '按下「儲存」之後，草稿才真的寫進 RV_RAW');
 var savedWang = sandbox.RV_RAW[sandbox.RV_RAW.length - 1];
@@ -181,6 +191,39 @@ assert(savedLi.plan === 'rest', '儲存後方案應該是不續報');
 assert(savedLi.rest_reason === '這季要搬家，下季再回來上課', '不續報原因應該存進 rest_reason：' + JSON.stringify(savedLi.rest_reason));
 assert(savedLi.change_reason === '', '不續報的人換班原因應該是空字串');
 assert(savedLi.wls.length === 0, '不續報的人不應該有候補志願');
+
+// ---- 續報表單填寫列表：手動代填(張小華)的已填列要有「刪除代填」按鈕，
+// 一般填寫(陳小美)的已填列不應該有，避免誤導 Kelvin 去刪真正的問卷回覆 ----
+elements['rv-form-hall'] = { value: '' };
+elements['rv-form-status'] = { value: '' };
+sandbox.RVformFillRender();
+var bodyWithDel = elements['rv-form-body'].innerHTML;
+assert(bodyWithDel.indexOf('刪除代填') >= 0, '張小華是手動代填(source==="manual")，已填列應該出現「刪除代填」按鈕');
+var chenRowStart = bodyWithDel.indexOf('陳小美');
+var chenRowEnd = bodyWithDel.indexOf('</tr>', chenRowStart);
+var chenRow = bodyWithDel.slice(chenRowStart, chenRowEnd);
+assert(chenRow.indexOf('刪除代填') < 0, '陳小美是正常問卷回覆(沒有 source==="manual")，不應該出現「刪除代填」按鈕');
+
+// ---- 按下「刪除代填」：RVstuDeleteEntry 要真的從 RV_RAW 移除，且續報表單填寫
+// 要重新整理，張小華變回「未填」 ----
+sandbox.RVrender = function(){};
+sandbox.RVstuRender = function(){};
+sandbox._msalEmail = undefined;
+sandbox.alert = () => {};
+sandbox.confirm = () => true;
+var rawCountBeforeDel = sandbox.RV_RAW.length;
+sandbox.RVstuDeleteEntry('張小華', '2026-12-26 13:01:00');
+assert(sandbox.RV_RAW.length === rawCountBeforeDel - 1, '刪除代填後 RV_RAW 應該少一筆');
+assert(!sandbox.RV_RAW.some(function(e){ return e.name === '張小華'; }), '張小華的手動紀錄應該已經被刪除');
+var tomb = sandbox._rvGetTombstones(sandbox._curSeason);
+assert(Object.keys(tomb).length === 1, '刪除後應該留下一筆 tombstone，避免之後重新匯入 Excel 時被救回來');
+
+sandbox.RVformFillRender();
+var bodyAfterDel = elements['rv-form-body'].innerHTML;
+assert(bodyAfterDel.indexOf('李昊澤') >= 0, '刪除代填不應該影響其他人（李昊澤還在）');
+var liangRowStart = bodyAfterDel.indexOf('>張小華<');
+// 張小華對應的北屯班級（四 16:20 C）那一列應該變回「未填」+「代填續報」
+assert(bodyAfterDel.indexOf('未填') >= 0, '刪除代填之後，張小華原本的名額應該變回「未填」，可以重新代填或等家長自己填');
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
