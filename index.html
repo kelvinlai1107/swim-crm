@@ -5998,6 +5998,20 @@ function RVstuRender(){
   }).sort(function(a,b){
     return (b.submit||"")<(a.submit||"")?-1:(b.submit||"")>(a.submit||"")?1:0;
   });
+  // 已經對應到上一季正式生的這筆，清單裡的「學員」欄改顯示對應到的本名，而
+  // 不是填表時家長打的那個字（比如英文小名/昵稱）；未對應或標記「查無此人」
+  // 的仍然顯示原始填寫的字，不會影響 RV_RAW 本身的 name 欄位（仍是對應、刪除、
+  // 編輯用的原始 key），只改這裡顯示用的文字
+  var _rvStuMatchInfo=_rvMatchRoster();
+  var _rvStuOverrides=_rvGetStuMatch();
+  var _rvStuRosterByKey={};
+  _rvStuMatchInfo.roster.forEach(function(r){ _rvStuRosterByKey[r.key]=r; });
+  function _rvStuDisplayName(e){
+    var ov=_rvStuOverrides[e.name];
+    if(ov && ov!=='NONE' && _rvStuRosterByKey[ov]) return _rvStuRosterByKey[ov].name;
+    if(!ov && _rvStuMatchInfo.matchedByName[e.name]) return _rvStuMatchInfo.matchedByName[e.name].name;
+    return e.name;
+  }
   function planTag(p){if(p==="change")return "<span class=\'tag t-am\'>換班續報</span>";if(p==="same")return "<span class=\'tag t-tl\'>原班續報</span>";if(p==="rest")return "<span class=\'tag t-rd\'>不續報</span>";return "<span class=\'tag t-gy\'>--</span>";}
   function fbTag(fb){if(fb==="請老師幫忙")return "<span style=\'font-size:12px;color:var(--am)\'>請老師</span>";if(fb==="回到原時段")return "<span style=\'font-size:12px;color:var(--tl)\'>回原班</span>";if(fb==="無法續報")return "<span style=\'font-size:12px;color:var(--rd)\'>無法續報</span>";return "--";}
   var html="";
@@ -6013,7 +6027,8 @@ function RVstuRender(){
     }
     html+="<tr>";
     html+="<td style=\'font-family:monospace;font-size:11px;color:var(--tx3)\'>"+(idx+1)+"</td>";
-    html+="<td><div class=\'tn\'>"+e.name+"</div></td>";
+    var _dispName=_rvStuDisplayName(e);
+    html+="<td><div class=\'tn\'>"+_dispName+"</div>"+(_dispName!==e.name?"<div style=\'font-size:10px;color:var(--tx3)\'>填表："+e.name+"</div>":"")+"</td>";
     html+="<td><span class=\'tag "+(HCL[e.hall]||"t-gy")+"\' style=\'font-size:11px\'>"+e.hall+"</span></td>";
     html+="<td style=\'font-size:12px;color:var(--tx2)\'>"+(e.cur_cls||"--")+"</td>";
     html+="<td>"+planTag(e.plan)+"</td>";
