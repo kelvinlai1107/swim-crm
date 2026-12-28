@@ -5144,11 +5144,23 @@ function RVtrialAddNewOpen(hall, slotIdx, seatIdx){
   if(!sl) return;
   var seat = sl.students[seatIdx];
   if(!seat) return;
+  // 畫面上顯示成「空位」（「—」+「+」按鈕）的座位，底層seat.empty不一定是
+  // true——原班續報的學員如果填的是換班/不續報，座位會被buildDisplayRows
+  // 當成視覺上的空位處理(footnote顯示在下面)，但seat.empty/seat.name底層
+  // 其實還留著這個要離開的學員，跟_trialAvailableSeats/_trialOccupySeat要
+  // 用同一套判斷，不然點「+新增新生」時會把這個要離開的學員姓名誤判成
+  // 「正在編輯他」而整個帶出來，而不是給Kelvin一個空白輸入框
+  var displayEmpty = !!seat.empty;
+  if(!displayEmpty && seat._trial==='keep'){
+    var resolved=_trialDedupedByName()[seat.name];
+    var planStatus=resolved?resolved.plan:null;
+    if(planStatus==='rest'||planStatus==='change') displayEmpty=true;
+  }
   window._trialAddNewTarget = {hall:hall, slotIdx:slotIdx, seatIdx:seatIdx};
-  window._trialAddNewIsNew = !!seat.empty;
+  window._trialAddNewIsNew = displayEmpty;
   window._trialAddNewDraft = {
-    name: seat.empty ? '' : (seat.name||''),
-    status: seat.empty ? 'new' : (seat._newStatus || 'new')
+    name: displayEmpty ? '' : (seat.name||''),
+    status: displayEmpty ? 'new' : (seat._newStatus || 'new')
   };
   RVtrialAddNewRender();
   var modal=document.getElementById('rv-addnew-modal');
@@ -5218,11 +5230,27 @@ function RVtrialAddNewSave(){
   if(!seat) return;
   var wasEmpty = !!seat.empty;
   var oldName = seat.name;
+  // 跟RVtrialAddNewOpen同一套「畫面空位」判斷：原班續報學員若填了換班/
+  // 不續報，座位底層seat.empty其實還是false、seat.name還留著他的名字，
+  // 這裡也要當成新增處理，不能把Kelvin新打的姓名誤蓋到這個要離開的學員
+  // 原本的正式生名單(SEAT_X/SEAT_B)紀錄上
+  var wasKeepDisplayEmpty = false;
+  if(!wasEmpty && seat._trial==='keep'){
+    var resolved0=_trialDedupedByName()[oldName];
+    var planStatus0=resolved0?resolved0.plan:null;
+    if(planStatus0==='rest'||planStatus0==='change') wasKeepDisplayEmpty=true;
+  }
+  if(wasKeepDisplayEmpty){
+    // 跟_trialOccupySeat一樣，把這個要離開的續報學員存進s._vacated備查，
+    // 這樣班級格子下面的「原本是誰、為什麼離開」備註才不會因為被新生蓋過
+    // 座位就消失不見
+    seat._vacated={name:oldName, note: (planStatus0==='rest'?'不續報':'換班')};
+  }
   seat.name=name; seat.empty=false; seat.special=false; seat.upgrade='';
-  seat._trial='new'; seat._newStatus=status;
+  seat._trial='new'; seat._newStatus=status; seat._movedFrom=undefined;
   var seatArr=t.hall==='X'?SEAT_X:SEAT_B;
   var hallZh=(t.hall==='X'?'西屯':'北屯');
-  if(wasEmpty){
+  if(wasEmpty || wasKeepDisplayEmpty){
     seatArr.push({order:String(seat.order),teacher:sl.teacher,day:sl.day,time:sl.time,
       cls:sl.cls,parent:'',name:name,dob:'',total_s:'',seasons:'',phone:'',
       special:false,upgrade:'',hall:hallZh,new_status:status});

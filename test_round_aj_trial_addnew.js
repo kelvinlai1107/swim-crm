@@ -42,6 +42,7 @@ global.confirm = function(){ return true; };
 global.cmSaveLocal = function(){ calls.push('cmSaveLocal'); };
 global.formalGridRender = function(){ calls.push('formalGridRender'); };
 global.RVtrialRender = function(){ calls.push('RVtrialRender'); };
+global._trialDedupedByName = function(){ return global._dedupMock || {}; };
 
 var elMap = {};
 function makeFakeEl(){ return { classList: { add: function(){}, remove: function(){} }, innerHTML: '', value: '' }; }
@@ -198,6 +199,57 @@ assertEq(RV_TRIAL_NEW_STATUS.contacting.bg, '#FFFF00', '聯絡中新生底色要
   // 最後存檔，確認姓名真的有存進去（不是只是畫面上看起來有字但其實沒存住）
   RVtrialAddNewSave();
   assertEq(slot.students[0].name, '王小美', 'Case6c: 切換狀態後存檔，姓名要正確寫入座位');
+})();
+
+// ---- Case 7：原班續報的學員填了換班/不續報，座位在畫面上顯示成空位
+// （「—」+「+」），但底層seat.empty其實還是false、seat.name還留著他的
+// 名字——點「+新增新生」打開視窗時，姓名框應該要空白，不能把這個要離開
+// 的學員名字誤判成「正在編輯他」而整個帶出來 ----
+(function(){
+  var slot = makeSlot('四', '16:00', 'C', 'Amy', 2);
+  slot.students[0] = {order:1, name:'王小明', special:false, upgrade:'', empty:false, _trial:'keep'};
+  global.SLOTS_X = [slot];
+  global.SLOTS_B = [];
+  global._dedupMock = {'王小明': {plan:'change'}};
+  calls = [];
+  RVtrialAddNewOpen('X', 0, 0);
+  assertTrue(global._trialAddNewIsNew === true, 'Case7: 原班續報但填換班的座位，點+應該當成「新增」處理，不是「編輯」');
+  assertEq(global._trialAddNewDraft, {name:'', status:'new'}, 'Case7: 草稿姓名要空白，不能帶出要離開的原班續報學員姓名');
+})();
+
+// ---- Case 8：延續Case 7的情境，存檔後：(a) 新學員姓名要正確寫入座位；
+// (b) 原本要離開的續報學員資料要存進seat._vacated備查（跟拖曳候補生頂替
+// 時的行為一致，下面footnote才看得到「原本是誰、為什麼離開」）；
+// (c) 不能把原本續報學員在SEAT_X的正式生名單紀錄名字改掉——那是他自己的
+// 紀錄，應該要新增一筆全新的紀錄給新生，不是鳩占鵲巢 ----
+(function(){
+  var slot = makeSlot('四', '16:00', 'C', 'Amy', 2);
+  slot.students[0] = {order:1, name:'王小明', special:false, upgrade:'', empty:false, _trial:'keep'};
+  global.SLOTS_X = [slot];
+  global.SLOTS_B = [];
+  global._dedupMock = {'王小明': {plan:'change'}};
+  global.SEAT_X = [{order:'1', teacher:'Amy', day:'四', time:'16:00', cls:'C', parent:'王爸爸',
+    name:'王小明', dob:'2018-01-01', total_s:'10', seasons:'26S1,26S2', phone:'0912345678',
+    special:false, upgrade:'', hall:'西屯'}];
+  global.SEAT_B = [];
+  calls = [];
+  RVtrialAddNewOpen('X', 0, 0);
+  document.getElementById('rv-addnew-name').value = '陳小華';
+  RVtrialAddNewSave();
+
+  var seat = slot.students[0];
+  assertEq(seat.name, '陳小華', 'Case8: 座位姓名要正確寫入新生');
+  assertEq(seat._trial, 'new', 'Case8: 座位要標記成_trial=new');
+  assertTrue(!!seat._vacated, 'Case8: 原本要離開的續報學員資料要存進seat._vacated備查');
+  assertEq(seat._vacated.name, '王小明', 'Case8: _vacated要記錄原本離開的學員姓名');
+  assertEq(seat._vacated.note, '換班', 'Case8: _vacated備註要正確反映換班（不是不續報）');
+
+  assertEq(global.SEAT_X.length, 2, 'Case8: 要新增一筆全新的SEAT_X紀錄給新生，原本王小明那筆要保留，不是改名字');
+  var wangRec = global.SEAT_X.filter(function(r){ return r.name === '王小明'; })[0];
+  assertTrue(!!wangRec, 'Case8: 王小明原本的SEAT_X紀錄不能被洗掉');
+  assertEq(wangRec.phone, '0912345678', 'Case8: 王小明原本的聯絡資料也要完整保留，不能被蓋掉');
+  var chenRec = global.SEAT_X.filter(function(r){ return r.name === '陳小華'; })[0];
+  assertTrue(!!chenRec, 'Case8: 新生陳小華要有自己獨立的SEAT_X紀錄');
 })();
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
