@@ -5972,6 +5972,16 @@ function RVwlPanel(key){
   document.getElementById("rv-wl-pn").innerHTML=h;
 }
 
+// 從「學員志願總覽」直接刪除一筆填表記錄（例如誤填的測試資料），
+// 共用「重複填答」畫面同一套刪除邏輯（RVdupsDeleteEntry：刪陣列、存檔、
+// 重算候補名單），刪完再把這個畫面跟劃位試排畫面一起刷新
+function RVstuDeleteEntry(name, submit){
+  if(!confirm("確定刪除「"+name+"」於 "+(submit||'').slice(0,16)+" 的填表記錄？此動作無法復原。")) return;
+  RVdupsDeleteEntry(name, submit);
+  RVstuRender();
+  if(typeof RVrender==='function') RVrender();
+}
+
 function RVstuRender(){
   var q=(document.getElementById("rv-q").value||"").toLowerCase();
   var fp=document.getElementById("rv-plan").value;
@@ -6004,7 +6014,7 @@ function RVstuRender(){
     html+="<td style=\'line-height:1.8\'>"+volH+"</td>";
     html+="<td>"+fbTag(e.fallback)+"</td>";
     html+="<td style=\'font-size:11px;font-family:monospace;color:var(--tx3)\'>"+(e.submit?e.submit.slice(5,16):"--")+"</td>";
-    html+="<td><button class=\'btn bs sm\' onclick=\"RVstuEditOpen('"+e.name.replace(/'/g,"\\'")+"','"+e.submit+"')\">編輯</button></td>";
+    html+="<td><button class=\'btn bs sm\' onclick=\"RVstuEditOpen('"+e.name.replace(/'/g,"\\'")+"','"+e.submit+"')\">編輯</button> <button class=\'btn bs sm\' style=\'color:var(--rd)\' onclick=\"RVstuDeleteEntry('"+e.name.replace(/'/g,"\\'")+"','"+e.submit+"')\">刪除</button></td>";
     html+="</tr>";
   });
   document.getElementById("rv-stu-body").innerHTML=html||"<tr><td colspan=\'9\' style=\'text-align:center;padding:20px;color:var(--tx3)\'>無符合條件的資料</td></tr>";
