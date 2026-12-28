@@ -788,15 +788,25 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
     </div>
   </div>
   <div class="ptabs" id="rv-ptabs">
-    <div class="ptab active" id="rv-tab-wl" onclick="RVtab('wl',this)">班別候補名單</div>
+    <div class="ptab active" id="rv-tab-form" onclick="RVtab('form',this)">續報表單填寫</div>
     <div class="ptab" id="rv-tab-stu" onclick="RVtab('stu',this)">學員志願總覽</div>
-    <div class="ptab" id="rv-tab-heat" onclick="RVtab('heat',this)">各班需求分析</div>
     <div class="ptab" id="rv-tab-trial" onclick="RVtab('trial',this)">劃位試排</div>
+    <div class="ptab" id="rv-tab-wl" onclick="RVtab('wl',this)">班別候補名單</div>
+    <div class="ptab" id="rv-tab-heat" onclick="RVtab('heat',this)">各班需求分析</div>
     <div class="ptab" id="rv-tab-dups" onclick="RVtab('dups',this)">重複填單 <span id="rv-dups-badge" style="background:var(--rd-bg);color:var(--rd);font-size:10px;padding:1px 6px;border-radius:10px;font-weight:600;margin-left:2px">44</span></div>
     <div class="ptab" id="rv-tab-upload" onclick="RVtab('upload',this)">更新問卷資料</div>
     <div class="ptab" id="rv-tab-deleted" onclick="RVtab('deleted',this)">刪除紀錄</div>
   </div>
-  <div id="rv-wl">
+  <div id="rv-form" style="display:none">
+    <div id="rv-form-stats" style="margin-bottom:14px"></div>
+    <div class="tb">
+      <select class="fs" id="rv-form-hall" onchange="RVformFillRender()"><option value="">兩館</option><option value="西屯">西屯館</option><option value="北屯">北屯館</option></select>
+      <select class="fs" id="rv-form-status" onchange="RVformFillRender()"><option value="">全部</option><option value="unfilled">未填</option><option value="filled">已填</option></select>
+      <div class="sw"><svg width="14" height="14" fill="none" viewBox="0 0 16 16"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.5"/><path d="M11 11l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input class="si" id="rv-form-q" placeholder="搜尋學員姓名..." oninput="RVformFillRender()"></div>
+    </div>
+    <div class="tw"><table><thead><tr><th>#</th><th>姓名</th><th>館別</th><th>原班資訊</th><th>填表狀態</th><th>操作</th></tr></thead><tbody id="rv-form-body"></tbody></table></div>
+  </div>
+  <div id="rv-wl" style="display:none">
     <div class="tb">
       <select class="fs" id="rv-hall" onchange="RVrender()"><option value="">兩館合併</option><option value="西屯">西屯館</option><option value="北屯">北屯館</option></select>
       <select class="fs" id="rv-cls" onchange="RVrender()"><option value="">所有班別</option><option>親子A</option><option>親子B</option><option>幼兒C</option><option>幼兒D</option><option>兒童E</option><option>兒童F</option></select>
@@ -6105,22 +6115,23 @@ function RVinit(){
   setEl("rv-stat-rest-x",  xRest);
   setEl("rv-stat-rest-b",  bRest);
 
-  // Show wl tab by default, activate its button
-  ["wl","stu","heat","dups","upload"].forEach(function(t){
+  // 「續報表單填寫」現在是預設開啟的分頁
+  ["form","wl","stu","heat","dups","upload"].forEach(function(t){
     var x=document.getElementById("rv-"+t);
-    if(x) x.style.display=(t==="wl")?"":"none";
+    if(x) x.style.display=(t==="form")?"":"none";
   });
   document.querySelectorAll("#rv-ptabs .ptab").forEach(function(t){t.classList.remove("active");});
-  var wlTab=document.getElementById("rv-tab-wl");
-  if(wlTab) wlTab.classList.add("active");
+  var formTab=document.getElementById("rv-tab-form");
+  if(formTab) formTab.classList.add("active");
   RVrender();
   RVstuRender();
   RVrenderDups();
+  if(typeof RVformFillRender==='function') RVformFillRender();
 }
 
 function RVtab(name,el){
   _rvTab = name;
-  ['wl','stu','heat','dups','upload','trial','deleted'].forEach(function(t){
+  ['form','wl','stu','heat','dups','upload','trial','deleted'].forEach(function(t){
     var x=document.getElementById('rv-'+t);
     if(x) x.style.display='none';
   });
@@ -6128,6 +6139,7 @@ function RVtab(name,el){
   if(target) target.style.display='';
   document.querySelectorAll('#rv-ptabs .ptab').forEach(function(t){t.classList.remove('active');});
   if(el) el.classList.add('active');
+  if(name==='form')    RVformFillRender();
   if(name==='wl')      RVrender();
   if(name==='stu')     RVstuRender();
   if(name==='heat')    RVheat();
@@ -6318,7 +6330,17 @@ var RV_EDIT_DAY_OPTS=['二','三','四','五','六'];
 function RVstuEditOpen(name, submit){
   var e=RVgetRawEntry(name, submit);
   if(!e){ alert('找不到這筆填表資料，可能已被刪除，請重新整理後再試'); return; }
+  _rvEditOpenCommon(e, false);
+}
+
+// 「續報表單填寫」裡對未填表學員代填，跟一般編輯既有填表資料共用同一套
+// modal／儲存邏輯，差別只在這筆是全新的（還沒 push 進 RV_RAW），要等
+// 使用者按下「儲存」才真的寫進去——如果使用者按「取消」，就什麼事都沒發生，
+// 不會留下半成品的空白紀錄
+function _rvEditOpenCommon(e, isNew){
+  var name=e.name;
   window._rvEditEntry=e;
+  window._rvEditIsNew=!!isNew;
   // 把 wls:[{hall,class,slots:[{rank,slot}]}] 攤平成一列一個志願，方便編輯，
   // 儲存時再組回原本的結構
   window._rvEditRows=[];
@@ -6363,6 +6385,30 @@ function RVstuEditOpen(name, submit){
   RVstuEditRender();
 }
 
+// 「續報表單填寫」分頁：對上一季正式生名單裡尚未填表的學員，直接在 CRM
+// 代為建立一筆續報需求（不經過 SurveyCake）。這裡只是先準備好一筆「草稿」
+// 物件並沿用既有的編輯 modal 讓 Kelvin 填寫完整欄位（方案/候補志願/後備
+// 方案/換班原因），草稿在使用者真的按下「儲存」之前都不會寫進 RV_RAW，
+// 避免手滑開啟後又取消卻留下一筆空白紀錄
+function RVformFillOpen(rosterKey){
+  var roster=(typeof _rvBuildFormalRoster==='function')?_rvBuildFormalRoster():[];
+  var r=null;
+  for(var i=0;i<roster.length;i++){ if(roster[i].key===rosterKey){ r=roster[i]; break; } }
+  if(!r){ alert('找不到這筆正式生名單資料，請重新整理後再試'); return; }
+  // 保險檢查：這個人其實已經有填表紀錄了（理論上代填按鈕只會出現在「未填」
+  // 的人身上，但避免手滑連點兩下產生兩筆重複資料），改成直接打開既有那筆編輯
+  var _dedup=(typeof _trialDedupedByName==='function')?_trialDedupedByName():{};
+  if(_dedup[r.name]){ RVstuEditOpen(r.name, _dedup[r.name].submit); return; }
+  function pad2(n){ return String(n).padStart(2,'0'); }
+  var now=new Date();
+  var submit=now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds());
+  var draft={
+    name:r.name, hall:r.hallZh, plan:'same', submit:submit, fallback:'',
+    cur_cls:r.letter, change_reason:'', wls:[], source:'manual', proxy_teacher:false
+  };
+  _rvEditOpenCommon(draft, true);
+}
+
 function RVstuEditRender(){
   var modal=document.getElementById('rv-edit-modal');
   var e=window._rvEditEntry;
@@ -6397,7 +6443,7 @@ function RVstuEditRender(){
     '</div>';
   }
   modal.innerHTML='<div class="mgmt-pn" style="width:580px">'+
-    '<div class="mgmt-hd"><span style="font-size:15px;font-weight:700">編輯填表資料：'+e.name+'</span>'+
+    '<div class="mgmt-hd"><span style="font-size:15px;font-weight:700">'+(window._rvEditIsNew?'代填續報需求：':'編輯填表資料：')+e.name+'</span>'+
     '<button style="margin-left:auto;background:none;border:none;cursor:pointer;color:var(--tx3);font-size:20px" onclick="document.getElementById(\'rv-edit-modal\').classList.remove(\'open\')">×</button></div>'+
     '<div class="mgmt-bd">'+
     '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">'+
@@ -6418,6 +6464,9 @@ function RVstuEditRender(){
         fbOpt('','--')+fbOpt('請老師幫忙','請老師幫忙')+fbOpt('回到原時段','回到原時段')+fbOpt('無法續報','無法續報')+
       '</select>'+
     '</div>'+
+    '<label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--tx3);cursor:pointer">'+
+      '<input type="checkbox" id="rv-edit-proxy"'+(e.proxy_teacher?' checked':'')+'>此筆由門市老師代填（而非學員/家長本人填寫）'+
+    '</label>'+
     '</div><div class="mgmt-ft"><button class="btn bs sm" onclick="document.getElementById(\'rv-edit-modal\').classList.remove(\'open\')">取消</button>'+
     '<button class="btn bp sm" onclick="RVstuEditSave()">儲存</button>'+
     '</div></div>';
@@ -6454,6 +6503,8 @@ function RVstuEditSave(){
   if(!e) return;
   var fb=document.getElementById('rv-edit-fb');
   e.fallback = fb ? fb.value : e.fallback;
+  var _proxyEl=document.getElementById('rv-edit-proxy');
+  e.proxy_teacher = _proxyEl ? !!_proxyEl.checked : !!e.proxy_teacher;
   // 「對應學員」欄位留空代表不異動（維持原本的自動對應或未確認狀態），
   // 輸入的文字沒有從清單真的選到就不套用（避免誤將打錯字當成有效對應）
   var _rvEditMatchInp=document.getElementById('rv-edit-match-inp');
@@ -6487,6 +6538,12 @@ function RVstuEditSave(){
     e.wls = [];
     e.change_reason = '';
   }
+  // 代填模式：這筆草稿一直到現在才真的寫進 RV_RAW（按「取消」的話就不會走到
+  // 這裡，不會留下半成品紀錄）
+  if(window._rvEditIsNew){
+    RV_RAW.push(e);
+    window._rvEditIsNew=false;
+  }
   _rvSaveRaw();
   RVrebuildDups();
   RVbuildWL();
@@ -6496,6 +6553,75 @@ function RVstuEditSave(){
   if(typeof RVstuMatchRender==='function') RVstuMatchRender();
   if(typeof RVrender==='function') RVrender();
   if(typeof RVrenderDups==='function') RVrenderDups();
+  if(typeof RVformFillRender==='function') RVformFillRender();
+}
+
+// ── 續報表單填寫：上一季正式生名單逐人填表狀況＋代填 ──────────────────────
+function RVformFillRender(){
+  var body=document.getElementById('rv-form-body');
+  if(!body) return;
+  var fh=(document.getElementById('rv-form-hall')||{}).value||'';
+  var fst=(document.getElementById('rv-form-status')||{}).value||'';
+  var q=((document.getElementById('rv-form-q')||{}).value||'').toLowerCase();
+  var stats=_rvStuStats();
+  var dedup=_trialDedupedByName();
+  // matchedByName 是「問卷填的名字 → 對應到的正式生名單那一筆」，這裡要反過來查
+  // 「這個正式生名單位子，有沒有被某一筆填表對應到」，所以先建一個反查表
+  var matchedKeyToName={};
+  Object.keys(stats.match.matchedByName).forEach(function(n){
+    matchedKeyToName[stats.match.matchedByName[n].key]=n;
+  });
+  function planTag(p){if(p==="change")return "<span class='tag t-am'>換班續報</span>";if(p==="same")return "<span class='tag t-tl'>原班續報</span>";if(p==="rest")return "<span class='tag t-rd'>不續報</span>";return "";}
+  var statsPanel=document.getElementById('rv-form-stats');
+  if(statsPanel){
+    function card(hz,cls){
+      var s=stats[hz];
+      return '<div class="sc '+cls+'" style="flex:1;min-width:230px">'+
+        '<div class="sl">'+hz+'館續報表單填寫狀況</div>'+
+        '<div style="display:flex;align-items:baseline;gap:10px;margin:4px 0 6px">'+
+          '<div class="sv">'+s.filled+'/'+s.total+'</div>'+
+          '<div style="font-size:12px;color:var(--tx3)">填表率 '+s.rate+'%</div>'+
+        '</div>'+
+        '<div style="display:flex;gap:6px;flex-wrap:wrap">'+
+          '<span class="tag t-gy" style="font-size:11px">未填表 '+s.notFilled+'</span>'+
+        '</div>'+
+      '</div>';
+    }
+    statsPanel.innerHTML='<div style="display:flex;gap:12px;flex-wrap:wrap">'+card('西屯','c-bl')+card('北屯','c-pu')+'</div>';
+  }
+  var rows=stats.match.roster.filter(function(r){
+    if(fh && r.hallZh!==fh) return false;
+    if(q && r.name.toLowerCase().indexOf(q)<0) return false;
+    var isFilled=!!matchedKeyToName[r.key];
+    if(fst==='unfilled' && isFilled) return false;
+    if(fst==='filled' && !isFilled) return false;
+    return true;
+  }).sort(function(a,b){
+    if(a.hallZh!==b.hallZh) return a.hallZh<b.hallZh?-1:1;
+    return a.name<b.name?-1:(a.name>b.name?1:0);
+  });
+  var html='';
+  rows.forEach(function(r,idx){
+    var matchedName=matchedKeyToName[r.key];
+    var isFilled=!!matchedName;
+    var entry=isFilled?dedup[matchedName]:null;
+    html+='<tr>';
+    html+='<td style="font-family:monospace;font-size:11px;color:var(--tx3)">'+(idx+1)+'</td>';
+    html+='<td><div class="tn">'+r.name+'</div></td>';
+    html+='<td><span class="tag '+(HCL[r.hallZh]||'t-gy')+'" style="font-size:11px">'+r.hallZh+'</span></td>';
+    html+='<td style="font-size:12px;color:var(--tx2)">'+r.letter+' 週'+r.day+' '+r.time+' '+r.teacher+'</td>';
+    if(isFilled){
+      var proxyTag=(entry&&entry.proxy_teacher)?'<span class="tag t-am" style="font-size:10px;margin-left:4px">門市老師代填</span>':'';
+      html+='<td><span class="tag t-tl" style="font-size:11px">已填</span> '+planTag(entry?entry.plan:null)+proxyTag+
+        ((entry&&entry.submit)?'<div style="font-size:10px;color:var(--tx3);margin-top:2px">'+entry.submit.slice(5,16)+'</div>':'')+'</td>';
+      html+='<td><button class="btn bs sm" onclick="RVstuEditOpen(\''+matchedName.replace(/'/g,"\\'")+'\',\''+((entry&&entry.submit)||'')+'\')">編輯</button></td>';
+    } else {
+      html+='<td><span class="tag t-gy" style="font-size:11px">未填</span></td>';
+      html+='<td><button class="btn bp sm" onclick="RVformFillOpen(\''+r.key.replace(/'/g,"\\'")+'\')">代填續報</button></td>';
+    }
+    html+='</tr>';
+  });
+  body.innerHTML=html||'<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--tx3)">無符合條件的資料</td></tr>';
 }
 
 // ── 填表狀況分析（比對上一季正式生名單）─────────────────────────────────

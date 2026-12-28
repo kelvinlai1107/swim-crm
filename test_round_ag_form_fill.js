@@ -1,0 +1,166 @@
+// Round AG：新分頁「續報表單填寫」—— 列出上一季正式生名單逐人的填表狀況
+// (已填/未填)＋填表率統計，並且讓未填的學員可以直接在 CRM 代填（不經過
+// SurveyCake），代填若是門市老師經手要註明「門市老師代填」
+const fs = require('fs');
+const vm = require('vm');
+const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
+
+function extractFn(name) {
+  const re = new RegExp('function\\s+' + name + '\\s*\\([^)]*\\)\\s*\\{');
+  const m = re.exec(html);
+  if (!m) throw new Error('function not found: ' + name);
+  let i = m.index + m[0].length;
+  let depth = 1;
+  const start = m.index;
+  while (depth > 0 && i < html.length) {
+    if (html[i] === '{') depth++;
+    else if (html[i] === '}') depth--;
+    i++;
+  }
+  return html.slice(start, i);
+}
+
+let passed = 0, failed = 0;
+function assert(cond, msg) { if (cond) passed++; else { failed++; console.log('FAIL: ' + msg); } }
+
+const sandbox = {};
+sandbox.window = sandbox;
+sandbox.alert = (m) => { sandbox._lastAlert = m; };
+const store = {};
+sandbox.localStorage = {
+  getItem: (k) => (k in store ? store[k] : null),
+  setItem: (k, v) => { store[k] = v; },
+  removeItem: (k) => { delete store[k]; }
+};
+sandbox._curSeason = '27S1';
+sandbox.CLS_TC = {};
+sandbox.HCL = { '西屯': 't-bl', '北屯': 't-pu' };
+sandbox.RV_MATCH_NONE_LABEL = '（查無此人）';
+sandbox.RV_EDIT_HALL_OPTS = ['西屯', '北屯'];
+sandbox.RV_EDIT_CLASS_OPTS = ['親子A', '親子B', '幼兒C', '幼兒D', '兒童E', '兒童F'];
+sandbox.RV_EDIT_DAY_OPTS = ['二', '三', '四', '五', '六'];
+sandbox.RV_CHOICES = {};
+
+// 西屯：王小明(未填)、陳小美(已填，原班續報)；北屯：李昊澤(未填)、張小華(已填，門市老師代填)
+sandbox._rvPrevSeasonSlots = function (h) {
+  if (h === 'X') {
+    return [
+      { day: '二', time: '09:30', cls: 'A', teacher: 'CP', students: [{ name: '王小明' }] },
+      { day: '三', time: '15:00', cls: 'B', teacher: '小美老師', students: [{ name: '陳小美' }] }
+    ];
+  }
+  if (h === 'B') {
+    return [
+      { day: '二', time: '11:40', cls: 'A', teacher: 'CP', students: [{ name: '李昊澤' }] },
+      { day: '四', time: '16:20', cls: 'C', teacher: 'Lisa', students: [{ name: '張小華' }] }
+    ];
+  }
+  return [];
+};
+
+sandbox.RV_RAW = [
+  { name: '陳小美', hall: '西屯', plan: 'same', fallback: '', cur_cls: 'B', submit: '2026-12-20 10:00:00', wls: [] },
+  { name: '張小華', hall: '北屯', plan: 'change', fallback: '', cur_cls: 'C', submit: '2026-12-26 13:01:00', wls: [], source: 'manual', proxy_teacher: true }
+];
+
+const elements = {
+  'rv-form-hall': { value: '' },
+  'rv-form-status': { value: '' },
+  'rv-form-q': { value: '' },
+  'rv-form-stats': { innerHTML: '' },
+  'rv-form-body': { innerHTML: '' }
+};
+sandbox.document = {
+  getElementById: (id) => elements[id],
+  createElement: () => ({ classList: { add(){}, remove(){} } }),
+  body: { appendChild: () => {} }
+};
+
+const code =
+  extractFn('_rvClassLetters') + '\n' +
+  extractFn('_rvBuildFormalRoster') + '\n' +
+  extractFn('_trialDedupedByName') + '\n' +
+  extractFn('_rvStuMatchKey') + '\n' +
+  extractFn('_rvGetStuMatch') + '\n' +
+  extractFn('_rvSetStuMatch') + '\n' +
+  extractFn('_rvMatchRoster') + '\n' +
+  extractFn('_rvStuStats') + '\n' +
+  extractFn('RVformFillRender') + '\n' +
+  extractFn('RVgetRawEntry') + '\n' +
+  extractFn('RVstuEditOpen') + '\n' +
+  extractFn('_rvEditOpenCommon') + '\n' +
+  extractFn('RVformFillOpen') + '\n' +
+  extractFn('RVstuEditRender') + '\n' +
+  extractFn('RVstuEditSave') + '\n';
+
+vm.createContext(sandbox);
+vm.runInContext(code, sandbox);
+
+// ---- RVformFillRender()：基本列表 ----
+sandbox.RVformFillRender();
+var body = elements['rv-form-body'].innerHTML;
+assert(body.indexOf('王小明') >= 0 && body.indexOf('代填續報') >= 0, '未填的王小明要出現「代填續報」按鈕');
+assert(body.indexOf('陳小美') >= 0 && body.indexOf('已填') >= 0, '已填的陳小美要標示「已填」');
+assert(body.indexOf('原班續報') >= 0, '陳小美的方案(原班續報)要顯示出來');
+assert(body.indexOf('門市老師代填') >= 0, '張小華是門市老師代填的紀錄，要標示「門市老師代填」');
+assert(body.indexOf('李昊澤') >= 0 && body.indexOf('未填') >= 0, '北屯未填的李昊澤也要出現');
+
+var statsHtml = elements['rv-form-stats'].innerHTML;
+assert(statsHtml.indexOf('1/2') >= 0, '西屯跟北屯應該都是 1/2 已填（各兩人各填一人）：' + statsHtml.match(/\d\/\d/g));
+
+// ---- 篩選：只看西屯 ----
+elements['rv-form-hall'] = { value: '西屯' };
+sandbox.RVformFillRender();
+var xOnly = elements['rv-form-body'].innerHTML;
+assert(xOnly.indexOf('李昊澤') < 0, '篩西屯時不應該出現北屯的李昊澤');
+assert(xOnly.indexOf('王小明') >= 0, '篩西屯時王小明還在');
+elements['rv-form-hall'] = { value: '' };
+
+// ---- 篩選：只看未填 ----
+elements['rv-form-status'] = { value: 'unfilled' };
+sandbox.RVformFillRender();
+var unfilledOnly = elements['rv-form-body'].innerHTML;
+assert(unfilledOnly.indexOf('陳小美') < 0, '篩未填時不應該出現已填的陳小美');
+assert(unfilledOnly.indexOf('王小明') >= 0 && unfilledOnly.indexOf('李昊澤') >= 0, '篩未填時王小明、李昊澤都要在');
+elements['rv-form-status'] = { value: '' };
+
+// ---- RVformFillOpen()：未填學員代填，開啟當下不應該馬上寫進 RV_RAW ----
+var roster = sandbox._rvBuildFormalRoster();
+var wangKey = roster.find(function(r){ return r.name === '王小明'; }).key;
+var rawCountBefore = sandbox.RV_RAW.length;
+sandbox.RVformFillOpen(wangKey);
+assert(sandbox.RV_RAW.length === rawCountBefore, '按下「代填續報」開啟表單當下，還不應該真的寫進 RV_RAW（要等儲存）');
+assert(sandbox._rvEditIsNew === true, '代填開出來的應該標記成一筆新草稿');
+assert(sandbox._rvEditEntry.name === '王小明', '草稿姓名應該是王小明');
+assert(sandbox._rvEditEntry.hall === '西屯', '草稿館別應該是西屯（取自正式生名單）');
+assert(sandbox._rvEditEntry.plan === 'same', '草稿預設方案是原班續報，讓 Kelvin 之後可以改');
+assert(sandbox._rvEditEntry.source === 'manual', '草稿要標記來源是手動建立，不是問卷/Webhook');
+assert(sandbox._rvEditEntry.proxy_teacher === false, '草稿預設不是門市老師代填，要勾選才算');
+
+// ---- 儲存草稿：這時候才真的 push 進 RV_RAW，且可以勾選「門市老師代填」 ----
+elements['rv-edit-fb'] = { value: '' };
+elements['rv-edit-proxy'] = { checked: true };
+elements['rv-edit-match-inp'] = { value: '' };
+sandbox.RVrebuildDups = function(){};
+sandbox.RVbuildWL = function(){};
+sandbox._rvSaveRaw = function(){};
+sandbox.RVstuRender = function(){};
+sandbox.RVstuMatchRender = function(){};
+sandbox.RVrender = function(){};
+sandbox.RVrenderDups = function(){};
+sandbox.document.querySelectorAll = () => [];
+sandbox.RVstuEditSave();
+assert(sandbox.RV_RAW.length === rawCountBefore + 1, '按下「儲存」之後，草稿才真的寫進 RV_RAW');
+var savedWang = sandbox.RV_RAW[sandbox.RV_RAW.length - 1];
+assert(savedWang.name === '王小明' && savedWang.proxy_teacher === true, '存檔後的王小明紀錄要標記門市老師代填=true（因為勾選了checkbox）');
+assert(sandbox._rvEditIsNew === false, '儲存完畢後，草稿旗標要重設，避免下次誤判');
+
+// ---- 已經有填表紀錄的人，代填按鈕不應該出現、點了也不會產生重複資料 ----
+var rawCountAfterWang = sandbox.RV_RAW.length;
+var chenKey = roster.find(function(r){ return r.name === '陳小美'; }).key;
+sandbox.RVformFillOpen(chenKey);
+assert(sandbox.RV_RAW.length === rawCountAfterWang, '陳小美已經有填表紀錄了，代填不應該產生第二筆重複資料');
+assert(sandbox._rvEditIsNew === false, '已有填表紀錄的人應該走一般編輯（RVstuEditOpen），不是代填新草稿');
+
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+process.exit(failed ? 1 : 0);

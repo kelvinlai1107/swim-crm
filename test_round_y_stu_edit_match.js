@@ -83,6 +83,7 @@ const code =
   extractFn('_rvMatchRoster') + '\n' +
   extractFn('RVgetRawEntry') + '\n' +
   extractFn('RVstuEditOpen') + '\n' +
+  extractFn('_rvEditOpenCommon') + '\n' +
   extractFn('RVstuEditSave') + '\n';
 
 vm.createContext(sandbox);
