@@ -4694,7 +4694,7 @@ function RVbuildWL(){
       var key = wl_item.hall + wl_item.class;
       if(!wl[key]) wl[key]=[];
       wl[key].push({
-        name:e.name, home:e.hall, submit:e.submit, fallback:e.fallback, slots:wl_item.slots, cur_cls:e.cur_cls, cur_slot:_curSlot
+        name:e.name, home:e.hall, submit:e.submit, fallback:e.fallback, slots:wl_item.slots, cur_cls:e.cur_cls, cur_slot:_curSlot, change_reason:e.change_reason
       });
     });
   });
@@ -5522,6 +5522,7 @@ function attachTrialTooltips(){
       if(el.dataset.cls) th+=" · "+el.dataset.cls;
       th+=" · 本格 <span style='color:"+pc(sr)+";font-weight:700'>志"+sr+"</span></div>";
       if(el.dataset.curcls) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>原班："+el.dataset.curcls+(el.dataset.curslot?"（"+el.dataset.curslot+"）":"")+"</div>";
+      if(el.dataset.reason) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>換班原因："+el.dataset.reason+"</div>";
       th+="<div style='font-size:11px;font-weight:600;color:var(--tx3);margin-bottom:3px'>所有志願時段</div>";
       (el.dataset.allslots||"").split("|").forEach(function(s){
         if(!s) return;
@@ -5564,6 +5565,7 @@ function attachTrialFootnoteTooltips(dedupedByName){
       var name=el.dataset.fnName;
       var resolved=dedupedByName[name];
       var th="<div style='font-weight:700;font-size:13px;margin-bottom:6px'>"+name+" <span style='font-size:11px;color:var(--tx3);font-weight:400'>換班志願</span></div>";
+      if(resolved && resolved.change_reason) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>換班原因："+resolved.change_reason+"</div>";
       if(!resolved || !resolved.wls || !resolved.wls.length){
         th+="<div style='font-size:11px;color:var(--tx3)'>無候補志願資料</div>";
       } else {
@@ -6812,7 +6814,11 @@ function buildPerson(p, idx, showCls, compact){
   html += " data-home='"+p.home+"'";
   html += " data-cls='"+p.cls_label+"'";
   html += " data-curcls='"+(p.cur_cls||'')+"'";
-  html += " data-curslot='"+(p.cur_slot||'')+"'>";
+  html += " data-curslot='"+(p.cur_slot||'')+"'";
+  // 換班原因是使用者自己填的自由文字，比其他固定選項文字更可能包含單引號
+  // （例如英文「It's...」這種說法），屬性值又是用單引號包起來，這裡要跳脫
+  // 避免把 HTML 屬性截斷
+  html += " data-reason='"+(p.change_reason||'').replace(/'/g,"&#39;")+"'>";
 
   // Rank circle
   html += "<div class='rv-rank-badge' style='background:"+rankBg(idx)+"'>"+( idx+1)+"</div>";

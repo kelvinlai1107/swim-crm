@@ -1,0 +1,100 @@
+// Round AH：劃位試排的候補卡片彈窗（以及候補被移除後小灰字姓名的腳註彈窗）
+// 要顯示換班原因；buildPerson() 產生的 data-reason 屬性要正確跳脫單引號
+// （換班原因是自由文字，英文「It's...」這種說法很容易帶單引號）
+const fs = require('fs');
+const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
+
+function extractFn(name) {
+  const re = new RegExp('function\\s+' + name + '\\s*\\([^)]*\\)\\s*\\{');
+  const m = re.exec(html);
+  if (!m) throw new Error('function not found: ' + name);
+  let i = m.index + m[0].length;
+  let depth = 1;
+  const start = m.index;
+  while (depth > 0 && i < html.length) {
+    if (html[i] === '{') depth++;
+    else if (html[i] === '}') depth--;
+    i++;
+  }
+  return html.slice(start, i);
+}
+
+let passed = 0, failed = 0;
+function assert(cond, msg) { if (cond) passed++; else { failed++; console.log('FAIL: ' + msg); } }
+
+const sandbox = {};
+sandbox.window = sandbox;
+vmRun(extractFn('buildPerson'));
+
+function vmRun(code) {
+  const vm = require('vm');
+  vm.createContext(sandbox);
+  vm.runInContext(code, sandbox);
+}
+
+// ---- buildPerson()：data-reason 要正確輸出、單引號要跳脫 ----
+var personNoReason = sandbox.buildPerson({
+  name: '王小明', home: '西屯', hall_label: '西屯', cls_label: '親子A', slot_rank: 1,
+  submit: '2026-12-01 10:00:00', slots_all: [{rank:1, slot:'週二 09:30'}], fallback: '', cur_cls: '', cur_slot: ''
+}, 0, true, false);
+assert(personNoReason.indexOf("data-reason=''") >= 0, '沒有換班原因時 data-reason 應該是空字串');
+
+var personWithReason = sandbox.buildPerson({
+  name: '陳小華', home: '北屯', hall_label: '北屯', cls_label: '幼兒C', slot_rank: 2,
+  submit: '2026-12-02 11:00:00', slots_all: [{rank:1, slot:'週三 16:20'}], fallback: '', cur_cls: '', cur_slot: '',
+  change_reason: "其他 else-It's too far from home"
+}, 1, true, false);
+assert(personWithReason.indexOf("data-reason='其他 else-It&#39;s too far from home'") >= 0,
+  '換班原因裡的單引號要跳脫成 &#39;，否則會把 HTML 屬性截斷：' + personWithReason.match(/data-reason='[^>]*/)[0]);
+
+// ---- attachTrialTooltips()：hover 時彈窗要顯示換班原因 ----
+sandbox.document = {
+  getElementById: function(id){ return sandbox._els[id]; },
+  createElement: function(){ return { style:{}, id:'', dataset:{} }; },
+  body: { appendChild: function(){} }
+};
+sandbox._els = { 'rv-trial-body': { querySelectorAll: function(sel){ return sandbox._people; } } };
+sandbox.window.innerWidth = 1200; sandbox.window.innerHeight = 800;
+
+function makeFakeEl(dataset) {
+  var handlers = {};
+  return {
+    dataset: dataset,
+    addEventListener: function(evt, fn){ handlers[evt]=fn; },
+    _fire: function(evt){ handlers[evt](); },
+    getBoundingClientRect: function(){ return { right:100, left:50, top:100 }; }
+  };
+}
+var personEl = makeFakeEl({ name:'陳小華', home:'北屯', cls:'幼兒C', slotrank:'2', submit:'2026-12-02 11:00', allslots:'志1.週三 16:20', fallback:'', curcls:'', curslot:'', reason:"單純原本時間無法安排 It's simply because..." });
+sandbox._people = [personEl];
+var tipEl = { style:{}, innerHTML:'' };
+sandbox._els['rv-trial-tip'] = tipEl;
+
+vmRun(extractFn('attachTrialTooltips'));
+sandbox.attachTrialTooltips();
+personEl._fire('mouseenter');
+assert(tipEl.innerHTML.indexOf('換班原因') >= 0, '候補卡片彈窗應該出現「換班原因」這個標籤');
+assert(tipEl.innerHTML.indexOf("單純原本時間無法安排 It's simply because...") >= 0, '彈窗內容應該包含實際的換班原因文字');
+
+var personElNoReason = makeFakeEl({ name:'林小美', home:'西屯', cls:'兒童E', slotrank:'1', submit:'2026-12-03 09:00', allslots:'志1.週四 18:00', fallback:'', curcls:'', curslot:'', reason:'' });
+sandbox._people = [personElNoReason];
+sandbox.attachTrialTooltips();
+tipEl.innerHTML='';
+personElNoReason._fire('mouseenter');
+assert(tipEl.innerHTML.indexOf('換班原因') < 0, '原班續報（沒有換班原因）的人不應該出現「換班原因」這一行');
+
+// ---- attachTrialFootnoteTooltips()：腳註彈窗也要顯示換班原因 ----
+sandbox._els['rv-trial-fn-tip'] = { style:{}, innerHTML:'' };
+var fnEl = makeFakeEl({ fnName: '張宇皞' });
+sandbox._els['rv-trial-body'] = { querySelectorAll: function(){ return [fnEl]; } };
+var dedupedByName = { '張宇皞': { wls: [{hall:'北屯', class:'親子A', slots:[{rank:1, slot:'週六 11:20'}]}], change_reason: '年紀超過需要升班 The student needs to move up...' } };
+
+vmRun(extractFn('attachTrialFootnoteTooltips'));
+sandbox.attachTrialFootnoteTooltips(dedupedByName);
+fnEl._fire('mouseenter');
+var fnTipHtml = sandbox._els['rv-trial-fn-tip'].innerHTML;
+assert(fnTipHtml.indexOf('換班原因') >= 0, '腳註彈窗也應該出現「換班原因」');
+assert(fnTipHtml.indexOf('年紀超過需要升班') >= 0, '腳註彈窗內容應該包含實際的換班原因文字');
+
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+process.exit(failed ? 1 : 0);
