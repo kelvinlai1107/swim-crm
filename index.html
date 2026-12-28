@@ -876,6 +876,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
     <button class="btn bp sm" onclick="RVtrialImportAll()">⚡ 一鍵帶入原班學員</button>
     <span style="font-size:13px;color:var(--tx3)">或在單一班級格子上右鍵選擇「帶入原班學員」手動指定</span>
   </div>
+  <div id="rv-trial-donebar" style="margin-bottom:10px"></div>
   <div id="rv-trial-body" style="overflow:auto;max-height:calc(100vh - 220px)"></div>
 </div>
 </div>
@@ -5251,12 +5252,46 @@ function RVtrialAddNewRemove(){
   if(typeof formalGridRender==='function') formalGridRender();
 }
 
+// 「結束劃位試排」只是一個工作流程上的標記（每館、每季各自獨立），不會
+// 鎖住任何功能——按下去之後這裡還是可以照常用，只是會顯示一條提醒，
+// 提示Kelvin之後的學員資料異動改到「正式生」頁面去做，劃位試排本身因為
+// 已經都是即時同步寫入正式生名單，所以沒有另外「套用」的動作要做
+function _trialDoneKey(hall){ return 'crm_trial_done_'+hall+'_'+_curSeason; }
+function RVtrialIsDone(hall){
+  try{ return localStorage.getItem(_trialDoneKey(hall))==='1'; }catch(e){ return false; }
+}
+function RVtrialToggleDone(hall){
+  var isDone=RVtrialIsDone(hall);
+  var hallZh=hall==='X'?'西屯':'北屯';
+  if(isDone){
+    if(!confirm('確定要撤銷「'+hallZh+'館」劃位試排已結束的狀態嗎？')) return;
+    try{ localStorage.removeItem(_trialDoneKey(hall)); }catch(e){}
+  } else {
+    if(!confirm('確定「'+hallZh+'館」本季的劃位試排已經完成了嗎？\n結束後這裡還是可以繼續用，只是會提醒之後請到「正式生」頁面編輯學員資料。')) return;
+    try{ localStorage.setItem(_trialDoneKey(hall), '1'); }catch(e){}
+  }
+  RVtrialRender();
+}
+
 function RVtrialRender(){
   var hall = (document.getElementById('rv-trial-hall')||{}).value || 'X';
   var body = document.getElementById('rv-trial-body');
   if(!body) return;
   // 畫面要整個重畫，先收起候補提示卡，避免卡住不消失（同 RVrenderDups 的作法）
   ['rv-trial-tip','rv-trial-fn-tip'].forEach(function(id){ var t=document.getElementById(id); if(t) t.style.display='none'; });
+
+  var doneBar=document.getElementById('rv-trial-donebar');
+  if(doneBar){
+    var doneHallZh=hall==='X'?'西屯':'北屯';
+    if(RVtrialIsDone(hall)){
+      doneBar.innerHTML='<div style="background:#E8F5E9;border:1px solid #A5D6A7;border-radius:6px;padding:8px 12px;font-size:13px;color:#2E7D32;display:flex;align-items:center;gap:10px">'+
+        '<span>✓ 本季（'+doneHallZh+'館）劃位試排已結束，後續請到「正式生」頁面編輯學員資料</span>'+
+        '<button class="btn bs sm" style="margin-left:auto" onclick="RVtrialToggleDone(\''+hall+'\')">撤銷</button></div>';
+    } else {
+      doneBar.innerHTML='<div style="display:flex;justify-content:flex-end">'+
+        '<button class="btn bs sm" onclick="RVtrialToggleDone(\''+hall+'\')">✓ 結束劃位試排（'+doneHallZh+'館）</button></div>';
+    }
+  }
 
   // Use NEXT season's slots (current season in _curSeason)
   // The trial uses current season's SLOTS as the new layout
@@ -5275,7 +5310,6 @@ function RVtrialRender(){
   // 依學員志願總覽的填表結果（去重複後）與拖曳指定結果，這兩個在整次畫面
   // 重繪期間都不會變，先算好給下面所有 cell 共用
   var dedupedByName = _trialDedupedByName();
-  var placements = _trialGetPlacements(hall);
 
   var BG  = {A:'#FFF0F0',B:'#FFF0F0',N:'#FFF0F0',C:'#FFFDF0',D:'#FFFDF0',E:'#F0FAF0',F:'#F0FAF0'};
   var FG  = {A:'#E53935',B:'#E53935',N:'#E53935',C:'#BF8F00',D:'#BF8F00',E:'#388E3C',F:'#388E3C'};
@@ -5317,27 +5351,25 @@ function RVtrialRender(){
   //   候補學員（橘底紅字），其餘才顯示成一般空位
   function buildDisplayRows(sl, idx){
     var footnotes=[];
-    var queue=Object.keys(placements).filter(function(n){ return placements[n]===idx; });
     var rows=[];
     sl.students.forEach(function(s, si){
-      if(s.empty){
-        if(queue.length) rows.push({type:'student', name:queue.shift(), trial:'switchin'});
-        else rows.push({type:'empty', seatIdx:si});
-        return;
+      // 原本續報的學員若因不續報/換班讓位，不論這個座位現在還空著、還是已經
+      // 被候補生實際頂替進來（s._vacated 是頂替當下存下來的「原本是誰、為
+      // 什麼離開」備查資料），都要在下面列出來備查，不會因為被頂替就不見
+      if(s._vacated){
+        footnotes.push({name:s._vacated.name, note:s._vacated.note});
+      } else if(s._trial==='keep'){
+        var resolved=dedupedByName[s.name];
+        var planStatus=resolved?resolved.plan:null;
+        if(planStatus==='rest' || planStatus==='change'){
+          footnotes.push({name:s.name, note: planStatus==='rest' ? '不續報' : '換班'});
+          rows.push({type:'empty', seatIdx:si});
+          return;
+        }
       }
-      var resolved=dedupedByName[s.name];
-      var planStatus=resolved?resolved.plan:null;
-      if(s._trial==='keep' && (planStatus==='rest' || planStatus==='change')){
-        footnotes.push({name:s.name, note: planStatus==='rest' ? '不續報' : '換班'});
-        if(queue.length) rows.push({type:'student', name:queue.shift(), trial:'switchin'});
-        else rows.push({type:'empty', seatIdx:si});
-        return;
-      }
-      var trial=s._trial;
-      if(s._trial==='keep' && planStatus==='same') trial='same';
-      rows.push({type:'student', name:s.name, trial:trial, seatIdx:si, newStatus:s._newStatus});
+      if(s.empty){ rows.push({type:'empty', seatIdx:si}); return; }
+      rows.push({type:'student', name:s.name, trial:s._trial, seatIdx:si, newStatus:s._newStatus});
     });
-    queue.forEach(function(n){ rows.push({type:'student', name:n, trial:'switchin'}); });
     return {rows:rows, footnotes:footnotes};
   }
 
@@ -5399,7 +5431,7 @@ function RVtrialRender(){
   // 換班續報候補名單欄：這個時段所有候補人選（依 N,A,B,C,D,E,F 合併），
   // 已經被拖進某班的人不會再出現在這裡（代表他已經有位置了）
   function waitlistCell(day, time){
-    var candidates=_trialCandidatesForSlot(hallZh, day, time, dedupedByName, placements);
+    var candidates=_trialCandidatesForSlot(hall, hallZh, day, time, dedupedByName);
     // 欄位標題（th）已經有「候補」字樣，這裡不用再重複顯示一次
     var w='<td ondragover="RVtrialAllowDrop(event)" ondrop="RVtrialDropWaitlist(event,\''+hall+'\')" style="width:'+WLCW+'px;min-width:'+WLCW+'px;max-width:'+WLCW+'px;border:1px solid #ccc;vertical-align:top;padding:0;background:#FBFAFE">';
     w+='<div style="padding:2px 3px;min-height:'+SH+'px">';
@@ -5556,7 +5588,7 @@ var _TRIAL_LETTER_LABEL={A:'親子A',B:'親子B',C:'幼兒C',D:'幼兒D',E:'兒�
 // 個時段、依 N,A,B,C,D,E,F 順序合併所有班別」的所有候補人選，不分某個特
 // 定班次；已經被拖進某個班次（placements 裡有記錄）的人就不會再出現在候
 // 補名單，代表他已經有位置了、不需要候補
-function _trialCandidatesForSlot(hallZh, day, time, dedupedByName, placements){
+function _trialCandidatesForSlot(hall, hallZh, day, time, dedupedByName){
   var slotStr='週'+day+' '+time;
   var out=[];
   _TRIAL_CLS_LETTERS.forEach(function(letter){
@@ -5565,7 +5597,7 @@ function _trialCandidatesForSlot(hallZh, day, time, dedupedByName, placements){
     var key=hallZh+label;
     var lst=RV_WL[key]||[];
     lst.forEach(function(item){
-      if(placements[item.name]!=null) return;
+      if(_trialIsSeated(hall, item.name)) return;
       var resolved=dedupedByName[item.name];
       if(!resolved || resolved.plan!=='change') return;
       (item.slots||[]).forEach(function(s){
@@ -5581,9 +5613,24 @@ function _trialCandidatesForSlot(hallZh, day, time, dedupedByName, placements){
   return out;
 }
 
-// 這個班次目前「畫面上」還空著幾個座位（原本就空的 + 因不續報/換班而讓出
-// 來的），扣掉已經被拖進來的候補人數，就是還能再拖進幾個人
-function _trialAvailableSeats(hall, slotIdx, dedupedByName, placements){
+// 這個候補生這一館是不是已經被拖進某一班的真正座位了（2026-12-28起：拖
+// 候補生進班不再是只有畫面暫存，會立刻寫進 sl.students 變成真正的座位，
+// 所以這裡直接掃 SLOTS_X/SLOTS_B 的真實資料，不再需要額外的 placements 表）
+function _trialIsSeated(hall, name){
+  var slots=hall==='X'?SLOTS_X:SLOTS_B;
+  for(var i=0;i<slots.length;i++){
+    var st=slots[i].students;
+    for(var j=0;j<st.length;j++){
+      if(st[j].name===name && !st[j].empty && st[j]._trial==='switchin') return {slotIdx:i, seatIdx:j};
+    }
+  }
+  return null;
+}
+
+// 這個班次目前還空著幾個座位（原本就空的 + 因不續報/換班而讓出來、還沒
+// 被頂替的），不用再扣除「已經被拖進來的候補人數」——因為候補生一拖進來
+// 座位就真的被占用了(s.empty會直接變false)，不會重複算
+function _trialAvailableSeats(hall, slotIdx, dedupedByName){
   var slots=hall==='X'?SLOTS_X:SLOTS_B;
   var sl=slots[slotIdx];
   if(!sl) return 0;
@@ -5596,35 +5643,92 @@ function _trialAvailableSeats(hall, slotIdx, dedupedByName, placements){
       if(planStatus==='rest'||planStatus==='change') free++;
     }
   });
-  var placedCount=0;
-  Object.keys(placements).forEach(function(n){ if(placements[n]===slotIdx) placedCount++; });
-  return free-placedCount;
+  return free;
+}
+
+// 把候補生實際寫進某個座位（真正的 sl.students，不是畫面暫存），並同步
+// 新增一筆正式生名單(SEAT_X/SEAT_B)紀錄。如果這個座位本來是續報學員因為
+// 不續報/換班讓出來的，要先把他的原始資料存進 s._vacated 備查（班級格子
+// 下面才看得到「原本是誰、為什麼離開」），不然會被候補生的資料整個蓋掉
+function _trialOccupySeat(hall, slotIdx, seatIdx, name){
+  var slots=hall==='X'?SLOTS_X:SLOTS_B;
+  var sl=slots[slotIdx];
+  var seat=sl.students[seatIdx];
+  if(seat._trial==='keep' && !seat.empty){
+    var resolved=_trialDedupedByName()[seat.name];
+    var planStatus=resolved?resolved.plan:null;
+    seat._vacated={name:seat.name, note: planStatus==='rest'?'不續報':'換班'};
+  }
+  seat.name=name; seat.empty=false; seat.special=false; seat.upgrade='';
+  seat._trial='switchin'; seat._newStatus=undefined;
+  var seatArr=hall==='X'?SEAT_X:SEAT_B;
+  var hallZh=(hall==='X'?'西屯':'北屯');
+  seatArr.push({order:String(seat.order),teacher:sl.teacher,day:sl.day,time:sl.time,
+    cls:sl.cls,parent:'',name:name,dob:'',total_s:'',seasons:'',phone:'',
+    special:false,upgrade:'',hall:hallZh});
+}
+
+// 把候補生從原本的座位移除：如果那個座位原本是續報學員讓位頂替進來的
+// (s._vacated)，要把原本的續報學員還原回去；不是的話就還原成空位。同時
+// 把正式生名單裡對應的那一筆紀錄刪掉
+function _trialVacateSeat(hall, slotIdx, seatIdx){
+  var slots=hall==='X'?SLOTS_X:SLOTS_B;
+  var sl=slots[slotIdx];
+  var seat=sl.students[seatIdx];
+  var seatArr=hall==='X'?SEAT_X:SEAT_B;
+  for(var i=seatArr.length-1;i>=0;i--){
+    var r=seatArr[i];
+    if(r.day===sl.day&&r.time===sl.time&&r.cls===sl.cls&&r.teacher===sl.teacher&&r.order===String(seat.order)&&r.name===seat.name){ seatArr.splice(i,1); break; }
+  }
+  if(seat._vacated){
+    seat.name=seat._vacated.name; seat.empty=false; seat._trial='keep';
+    seat._vacated=undefined;
+  } else {
+    seat.name=''; seat.empty=true; seat._trial=undefined;
+  }
+  seat._newStatus=undefined;
 }
 
 function RVtrialAssignCandidate(hall, name, slotIdx){
   var slots=hall==='X'?SLOTS_X:SLOTS_B;
   if(!slots[slotIdx]) return;
   var dedupedByName=_trialDedupedByName();
-  var placements=_trialGetPlacements(hall);
-  var already=(placements[name]===slotIdx);
-  delete placements[name];
-  if(!already && _trialAvailableSeats(hall, slotIdx, dedupedByName, placements)<=0){
+  var already=_trialIsSeated(hall, name);
+  if(already && already.slotIdx===slotIdx) return; // 已經在這一班了，不用重複處理
+  if(_trialAvailableSeats(hall, slotIdx, dedupedByName)<=0){
     alert('此班已無空位');
     return;
   }
-  placements[name]=slotIdx;
-  _trialSetPlacements(hall, placements);
-  if(typeof _trialSyncAssignment === 'function') _trialSyncAssignment(hall, name, slotIdx);
+  if(already){
+    // 候補生原本已經被拖到別班，現在改拖到這一班：先把原本那一班的座位
+    // 跟正式生名單紀錄還原，再寫進新的這一班，避免同一個人同時占兩個座位
+    _trialVacateSeat(hall, already.slotIdx, already.seatIdx);
+  }
+  var sl=slots[slotIdx];
+  var seatIdx=-1;
+  for(var i=0;i<sl.students.length;i++){
+    var s=sl.students[i];
+    if(s.empty){ seatIdx=i; break; }
+    if(seatIdx<0 && s._trial==='keep'){
+      var resolved=dedupedByName[s.name];
+      var planStatus=resolved?resolved.plan:null;
+      if(planStatus==='rest'||planStatus==='change') seatIdx=i;
+    }
+  }
+  if(seatIdx<0){ alert('此班已無空位'); return; }
+  _trialOccupySeat(hall, slotIdx, seatIdx, name);
+  cmSaveLocal();
   RVtrialRender();
+  if(typeof formalGridRender==='function') formalGridRender();
 }
 
 function RVtrialUnassignCandidate(hall, name){
-  var placements=_trialGetPlacements(hall);
-  if(placements[name]==null) return;
-  delete placements[name];
-  _trialSetPlacements(hall, placements);
-  if(typeof _trialSyncAssignment === 'function') _trialSyncAssignment(hall, name, null);
+  var seated=_trialIsSeated(hall, name);
+  if(!seated) return;
+  _trialVacateSeat(hall, seated.slotIdx, seated.seatIdx);
+  cmSaveLocal();
   RVtrialRender();
+  if(typeof formalGridRender==='function') formalGridRender();
 }
 
 var _trialDragName=null;
@@ -5895,14 +5999,50 @@ function _rvTrialApplyImport(target, src){
       target.students[i].empty=false;
       target.students[i].special=srcStudents[i].special||false;
       target.students[i]._trial='keep';
+      target.students[i]._vacated=undefined;
+      target.students[i]._newStatus=undefined;
     } else {
       target.students[i].name='';
       target.students[i].empty=true;
       target.students[i]._trial=undefined;
+      target.students[i]._vacated=undefined;
+      target.students[i]._newStatus=undefined;
     }
   }
   target._trialSourceKey = src.key;
   target._trialNewClass = false; // 實際帶入過原班學員了，不會是「新開班」，之前標過也要清掉
+  // 把實際帶入的這些續報學員同步寫進正式生名單(SEAT_X/SEAT_B)，跟候補生
+  // 拖進空位/CRM代填新生一樣，劃位試排的結果都要立刻反映在正式生名單，
+  // 不用等額外的「轉正式」步驟。如果同一個座位先前已經帶過別人（重新選過
+  // 來源班次），同名的話保留原本那筆紀錄（可能Kelvin已經手動補過家長/電話
+  // 等資料），不同名才整筆換掉；這個班次這次沒帶到這麼多人，多出來的舊
+  // 紀錄要刪掉，避免正式生名單留著已經不在這班的人
+  if(typeof SEAT_X!=='undefined' && typeof SEAT_B!=='undefined' && src.hall){
+    var seatArr = src.hall==='X'?SEAT_X:SEAT_B;
+    var hallZh = src.hall==='X'?'西屯':'北屯';
+    for(var i=0;i<cap;i++){
+      var order=String(target.students[i].order);
+      var existingIdx=-1;
+      for(var k=0;k<seatArr.length;k++){
+        var r=seatArr[k];
+        if(r.day===target.day&&r.time===target.time&&r.cls===target.cls&&r.teacher===target.teacher&&r.order===order){ existingIdx=k; break; }
+      }
+      if(i<srcStudents.length){
+        var name=srcStudents[i].name;
+        if(existingIdx>=0){
+          if(seatArr[existingIdx].name!==name){
+            seatArr[existingIdx]=Object.assign({}, seatArr[existingIdx], {name:name, parent:'', dob:'', total_s:'', seasons:'', phone:'', special:srcStudents[i].special||false, upgrade:''});
+          }
+        } else {
+          seatArr.push({order:order,teacher:target.teacher,day:target.day,time:target.time,
+            cls:target.cls,parent:'',name:name,dob:'',total_s:'',seasons:'',phone:'',
+            special:srcStudents[i].special||false,upgrade:'',hall:hallZh});
+        }
+      } else if(existingIdx>=0){
+        seatArr.splice(existingIdx,1);
+      }
+    }
+  }
   return srcStudents.length;
 }
 
@@ -6134,11 +6274,21 @@ function RVtrialClearSlot(hall, slotIdx){
   var slots=hall==='X'?SLOTS_X:SLOTS_B;
   var sl=slots[slotIdx];
   if(!sl||!confirm('確定清空 週'+sl.day+' '+sl.time+' '+sl.cls+'班 '+sl.teacher+' 的學員？')) return;
-  sl.students.forEach(function(s){ s.name=''; s.empty=true; s._trial=undefined; });
+  sl.students.forEach(function(s){ s.name=''; s.empty=true; s._trial=undefined; s._vacated=undefined; s._newStatus=undefined; });
   sl._trialSourceKey = undefined; // 清空這班，原本帶入的來源就釋放回清單，可以再被別班選
   sl._trialNewClass = undefined; // 一併取消「新開班」標記，回到還沒確認過的狀態，可以重新判斷
+  // 這班同步寫進正式生名單的紀錄也要一起清掉，避免「班表已經清空、正式生
+  // 名單還留著這班學員」的不一致資料
+  var seatArr=hall==='X'?SEAT_X:SEAT_B;
+  if(seatArr){
+    for(var k=seatArr.length-1;k>=0;k--){
+      var r=seatArr[k];
+      if(r.day===sl.day&&r.time===sl.time&&r.cls===sl.cls&&r.teacher===sl.teacher) seatArr.splice(k,1);
+    }
+  }
   cmSaveLocal();
   RVtrialRender();
+  if(typeof formalGridRender==='function') formalGridRender();
 }
 
 
