@@ -5151,6 +5151,11 @@ function RVtrialAddNewClose(){
 
 function RVtrialAddNewSetStatus(v){
   if(!window._trialAddNewDraft) return;
+  // 切換狀態會整個重畫modal(RVtrialAddNewRender)，姓名輸入框也會跟著重建，
+  // 如果不先把使用者目前打在輸入框裡的姓名存回草稿，重畫時就會用一開始
+  // 開啟視窗當下的舊姓名(通常是空字串)蓋掉，姓名就被清空了
+  var nameInp=document.getElementById('rv-addnew-name');
+  if(nameInp) window._trialAddNewDraft.name = nameInp.value;
   window._trialAddNewDraft.status=v;
   RVtrialAddNewRender();
 }

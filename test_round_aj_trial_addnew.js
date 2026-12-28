@@ -174,5 +174,31 @@ assertEq(RV_TRIAL_NEW_STATUS.contacting.bg, '#FFFF00', '聯絡中新生底色要
   assertTrue(calls.indexOf('cmSaveLocal') !== -1, 'Case5: 移除後要存檔');
 })();
 
+// ---- Case 6：regression — 輸入姓名後切換狀態，姓名不能被清空（切換狀態
+// 會呼叫RVtrialAddNewRender()整個重畫視窗，姓名輸入框要保留使用者剛打的
+// 字，不能被開啟視窗當下的舊草稿(通常是空字串)蓋掉）----
+(function(){
+  var slot = makeSlot('六', '09:00', 'E', 'KI', 1);
+  global.SLOTS_X = [slot];
+  global.SLOTS_B = [];
+  global.SEAT_X = [];
+  global.SEAT_B = [];
+  RVtrialAddNewOpen('X', 0, 0);
+  document.getElementById('rv-addnew-name').value = '王小美';
+  RVtrialAddNewSetStatus('pending');
+  var modalHtml = document.getElementById('rv-addnew-modal').innerHTML;
+  assertTrue(modalHtml.indexOf('value="王小美"') >= 0, 'Case6: 輸入姓名後切換狀態，重畫視窗後姓名不應該被清空');
+  assertEq(window._trialAddNewDraft.name, '王小美', 'Case6: 草稿裡的姓名也要同步更新，不能維持舊的空字串');
+
+  // 切換第二次狀態，姓名還是要維持住
+  RVtrialAddNewSetStatus('contacting');
+  var modalHtml2 = document.getElementById('rv-addnew-modal').innerHTML;
+  assertTrue(modalHtml2.indexOf('value="王小美"') >= 0, 'Case6b: 連續切換第二次狀態，姓名還是不能被清空');
+
+  // 最後存檔，確認姓名真的有存進去（不是只是畫面上看起來有字但其實沒存住）
+  RVtrialAddNewSave();
+  assertEq(slot.students[0].name, '王小美', 'Case6c: 切換狀態後存檔，姓名要正確寫入座位');
+})();
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
