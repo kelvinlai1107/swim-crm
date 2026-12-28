@@ -192,12 +192,6 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
 .r-pref{font-size:11px;color:var(--tx2);flex:1}
 .r-time{font-size:11px;color:var(--tx3);font-family:'Inter',sans-serif;font-variant-numeric:tabular-nums;flex:0 0 130px;text-align:right}
 .r-fb{flex:0 0 72px;text-align:right}
-.rv-grid-tbl{border-collapse:collapse;min-width:600px;width:100%}
-.rv-th-time{width:60px;padding:6px 8px;font-size:11px;font-weight:600;color:var(--tx2);background:var(--sf2);border:1.5px solid var(--bd2);text-align:center;position:sticky;left:0;z-index:2}
-.rv-th-day{min-width:200px;padding:7px 10px;font-size:12px;font-weight:700;color:var(--tx);background:var(--sf2);border:1.5px solid var(--bd2);text-align:center}
-.rv-td-time{padding:6px 8px;font-size:12px;font-family:monospace;color:var(--tx2);background:var(--sf2);border:1.5px solid var(--bd2);text-align:center;white-space:nowrap;position:sticky;left:0;z-index:1;font-weight:600}
-.rv-td-empty{border:1.5px solid var(--bd2);background:var(--bg)}
-.rv-td-cell{border:1.5px solid var(--bd2);padding:4px;vertical-align:top;min-width:200px;background:var(--sf)}
 .rv-cell-person{display:flex;align-items:flex-start;gap:5px;padding:4px 5px;border-radius:5px;margin-bottom:3px;cursor:pointer;transition:all .12s}
 .rv-cell-person:hover{filter:brightness(.94);box-shadow:0 1px 6px rgba(0,0,0,.12)}
 .rv-cell-person:last-child{margin-bottom:0}
@@ -205,8 +199,6 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
 .rv-col-left{flex:0 0 auto;min-width:0}
 .rv-col-right{flex:1;min-width:0;border-left:1px solid rgba(0,0,0,.08);padding-left:5px;margin-left:2px}
 .rv-chip{display:inline-flex;align-items:center;font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap;letter-spacing:.3px}
-.rv-grid-tbl thead{position:sticky;top:0;z-index:10}
-.rv-grid-tbl thead tr{box-shadow:0 2px 4px rgba(0,0,0,.1)}
 .dup-card{background:var(--sf);border:1px solid var(--bd2);border-radius:var(--rl);padding:12px 14px;margin-bottom:10px}
 .dup-card.resolved{border-color:var(--tl);background:var(--tl-bg)}
 .dup-card.conflict{border-color:var(--am);background:var(--am-bg)}
@@ -799,7 +791,6 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
     <div class="ptab active" id="rv-tab-wl" onclick="RVtab('wl',this)">班別候補名單</div>
     <div class="ptab" id="rv-tab-stu" onclick="RVtab('stu',this)">學員志願總覽</div>
     <div class="ptab" id="rv-tab-heat" onclick="RVtab('heat',this)">各班需求分析</div>
-    <div class="ptab" id="rv-tab-grid" onclick="RVtab('grid',this)">課表候補視圖</div>
     <div class="ptab" id="rv-tab-trial" onclick="RVtab('trial',this)">劃位試排</div>
     <div class="ptab" id="rv-tab-dups" onclick="RVtab('dups',this)">重複填單 <span id="rv-dups-badge" style="background:var(--rd-bg);color:var(--rd);font-size:10px;padding:1px 6px;border-radius:10px;font-weight:600;margin-left:2px">44</span></div>
     <div class="ptab" id="rv-tab-upload" onclick="RVtab('upload',this)">更新問卷資料</div>
@@ -874,29 +865,6 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
   </div>
   <div id="rv-trial-body" style="overflow:auto;max-height:calc(100vh - 220px)"></div>
 </div>
-
-<div id="rv-grid" style="display:none">
-    <div class="tb" style="margin-bottom:12px;flex-wrap:wrap;gap:8px">
-      <select class="fs" id="rv-grid-hall" onchange="RVgrid()">
-        <option value="西屯">西屯館</option>
-        <option value="北屯">北屯館</option>
-      </select>
-      <select class="fs" id="rv-grid-cls" onchange="RVgrid()">
-        <option value="親子A">親子A</option>
-        <option value="親子B">親子B</option>
-        <option value="幼兒C">幼兒C</option>
-        <option value="幼兒D">幼兒D</option>
-        <option value="兒童E">兒童E</option>
-        <option value="兒童F">兒童F</option>
-      </select>
-      <div style="position:relative;flex:1;max-width:240px">
-        <svg width="14" height="14" fill="none" viewBox="0 0 16 16" style="position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--tx3)"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.5"/><path d="M11 11l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-        <input id="rv-grid-search" class="si" placeholder="搜尋學員姓名..." oninput="RVgrid()" style="width:100%">
-      </div>
-      <span style="font-size:12px;color:var(--tx3)">游標停在姓名上可看詳細志願</span>
-    </div>
-    <div id="rv-grid-body"></div>
-  </div>
 </div>
 
 <div id="pg-cpr" style="display:none">
@@ -6138,7 +6106,7 @@ function RVinit(){
   setEl("rv-stat-rest-b",  bRest);
 
   // Show wl tab by default, activate its button
-  ["wl","stu","heat","grid","dups","upload"].forEach(function(t){
+  ["wl","stu","heat","dups","upload"].forEach(function(t){
     var x=document.getElementById("rv-"+t);
     if(x) x.style.display=(t==="wl")?"":"none";
   });
@@ -6152,7 +6120,7 @@ function RVinit(){
 
 function RVtab(name,el){
   _rvTab = name;
-  ['wl','stu','heat','grid','dups','upload','trial','deleted'].forEach(function(t){
+  ['wl','stu','heat','dups','upload','trial','deleted'].forEach(function(t){
     var x=document.getElementById('rv-'+t);
     if(x) x.style.display='none';
   });
@@ -6163,7 +6131,6 @@ function RVtab(name,el){
   if(name==='wl')      RVrender();
   if(name==='stu')     RVstuRender();
   if(name==='heat')    RVheat();
-  if(name==='grid')    RVgrid();
   if(name==='dups')    RVrenderDups();
   if(name==='trial')   RVtrialRender();
   if(name==='deleted') RVdeletedRender();
@@ -6728,145 +6695,6 @@ function buildPerson(p, idx, showCls, compact){
   return html;
 }
 
-function attachGridTooltips(){
-  document.querySelectorAll(".rv-cell-person").forEach(function(el){
-    el.addEventListener("mouseenter", function(){
-      var tip = document.getElementById("rv-grid-tip");
-      if(!tip) return;
-      var sr = parseInt(el.dataset.slotrank)||1;
-      function pc(r){ return r===1?"var(--tl)":r===2?"var(--bl)":r===3?"var(--am)":"var(--tx3)"; }
-      var th = "<div style='font-weight:700;font-size:13px;margin-bottom:5px'>"+el.dataset.name+"</div>";
-      th += "<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>"+el.dataset.home+"館";
-      if(el.dataset.cls) th += " · "+el.dataset.cls;
-      th += " · 本格 <span style='color:"+pc(sr)+";font-weight:700'>志"+sr+"</span></div>";
-      if(el.dataset.curcls) th += "<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>原班："+el.dataset.curcls+(el.dataset.curslot?"（"+el.dataset.curslot+"）":"")+"</div>";
-      th += "<div style='font-size:11px;font-weight:600;color:var(--tx3);margin-bottom:3px'>所有志願時段</div>";
-      (el.dataset.allslots||"").split("|").forEach(function(s){
-        if(!s) return;
-        var dot=s.indexOf(".");
-        var label=s.slice(0,dot), slotTxt=s.slice(dot+1).trim();
-        var rankNum=parseInt(label.replace("志",""))||1;
-        th += "<div style='padding:2px 0;font-size:12px'>";
-        th += "<span style='color:"+pc(rankNum)+";font-weight:700;margin-right:5px'>"+label+"</span>";
-        th += "<span style='color:var(--tx2)'>"+slotTxt+"</span></div>";
-      });
-      th += "<div style='margin-top:8px;padding-top:7px;border-top:1px solid var(--bd);font-size:11px;color:var(--tx3)'>填單："+el.dataset.submit+"</div>";
-      if(el.dataset.fallback) th += "<div style='font-size:11px;color:var(--tx3)'>後備："+el.dataset.fallback+"</div>";
-      tip.innerHTML = th;
-      tip.style.display = "block";
-      var rect = el.getBoundingClientRect();
-      var left = rect.right+10;
-      if(left+270>window.innerWidth) left=rect.left-280;
-      tip.style.left = left+"px";
-      tip.style.top  = Math.min(rect.top, window.innerHeight-320)+"px";
-    });
-    el.addEventListener("mouseleave", function(){
-      var tip=document.getElementById("rv-grid-tip");
-      if(tip) tip.style.display="none";
-    });
-  });
-}
-
-function RVgrid(){
-  var _gridTip=document.getElementById('rv-grid-tip'); if(_gridTip) _gridTip.style.display='none';
-  var hall    = document.getElementById("rv-grid-hall").value;
-  var cls     = document.getElementById("rv-grid-cls").value;
-  var search  = (document.getElementById("rv-grid-search").value||"").trim();
-  var key     = hall + cls;
-
-  // ── Build slot->people map ─────────────────────────────────────────────
-  // If search mode: collect across ALL classes for this hall (or all halls)
-  var isSearch = search.length >= 1;
-  var srcKeys  = isSearch
-    ? Object.keys(RV_WL).filter(function(k){
-        return !hall || k.indexOf(hall)===0;
-      })
-    : [key];
-
-  var grid = {}; // slot -> [{name,home,slot_rank,submit,slots_all,fallback,cls_label}]
-  srcKeys.forEach(function(k){
-    var lst = RV_WL[k] || [];
-    var clsLabel = k.slice(2); // e.g. "親子A"
-    lst.forEach(function(item){
-      if(isSearch && item.name.indexOf(search)<0) return;
-      item.slots.forEach(function(s){
-        if(!grid[s.slot]) grid[s.slot]=[];
-        grid[s.slot].push({
-          name:      item.name,
-          home:      item.home,
-          slot_rank: s.rank,
-          submit:    item.submit,
-          slots_all: item.slots,
-          fallback:  item.fallback,
-          cls_label: clsLabel,
-          hall_label: k.slice(0,2),
-          cur_cls: item.cur_cls,
-          cur_slot: item.cur_slot
-        });
-      });
-    });
-  });
-
-  // Sort each cell by submit time
-  Object.keys(grid).forEach(function(slot){
-    grid[slot].sort(function(a,b){ return a.submit<b.submit?-1:1; });
-  });
-
-  // ── Always show ALL days and ALL times ────────────────────────────────
-  var days = DAYS.slice(); // ['週二','週三','週四','週五','週六']
-
-  // Row: always all 24 timeslots; skip row only if ALL cells empty AND not isSearch
-  // (in search mode show all so user sees the full week layout)
-  var h = "<div style='overflow-x:auto'>";
-  h += "<table class='rv-grid-tbl'><thead><tr>";
-  h += "<th class='rv-th-time'>時段</th>";
-  days.forEach(function(d){ h += "<th class='rv-th-day'>"+d+"</th>"; });
-  h += "</tr></thead><tbody>";
-
-  TIMES.forEach(function(time){
-    // Check if any cell has data (for non-search mode, skip fully empty rows)
-    var rowHasData = days.some(function(day){
-      return grid[day+" "+time] && grid[day+" "+time].length>0;
-    });
-    if(!rowHasData && !isSearch) return;
-
-    h += "<tr><td class='rv-td-time'>"+time+"</td>";
-    days.forEach(function(day){
-      var slot   = day+" "+time;
-      var people = grid[slot]||[];
-      if(!people.length){
-        h += "<td class='rv-td-empty'></td>";
-      } else {
-        var top3 = people.slice(0,3);
-        var rest = people.slice(3);
-        h += "<td class='rv-td-cell'>";
-        // Always two-column layout: left half + right half
-        // right half is empty if ≤3 people
-        h += "<div style='display:flex;gap:0'>";
-
-        // LEFT col (rank 1-3)
-        h += "<div style='flex:1;min-width:0;padding-right:2px'>";
-        top3.forEach(function(p,i){ h += buildPerson(p,i,isSearch); });
-        h += "</div>";
-
-        // RIGHT col (rank 4+ or empty)
-        h += "<div style='flex:1;min-width:0;padding-left:2px;border-left:1.5px solid var(--bd2)'>";
-        rest.forEach(function(p,i){ h += buildPerson(p,i+3,isSearch); });
-        h += "</div>";
-
-        h += "</div></td>";
-      }
-    });
-    h += "</tr>";
-  });
-  h += "</tbody></table></div>";
-
-  // Tooltip div
-  h += "<div id='rv-grid-tip' style='display:none;position:fixed;z-index:500;background:var(--sf);border:1px solid var(--bd2);border-radius:var(--rl);padding:12px 14px;box-shadow:0 4px 20px rgba(0,0,0,.15);min-width:230px;max-width:300px;font-size:12px;pointer-events:none'></div>";
-
-  document.getElementById("rv-grid-body").innerHTML = h;
-  attachGridTooltips();
-}
 
 
 // ── SharePoint 自動同步（跨裝置資料同步）───────────────────────────────
