@@ -91,6 +91,7 @@ const code =
   extractFn('_rvEditOpenCommon') + '\n' +
   extractFn('RVformFillOpen') + '\n' +
   extractFn('RVstuEditRender') + '\n' +
+  extractFn('_rvEditSetPlan') + '\n' +
   extractFn('RVstuEditSave') + '\n';
 
 vm.createContext(sandbox);
@@ -161,6 +162,25 @@ var chenKey = roster.find(function(r){ return r.name === '陳小美'; }).key;
 sandbox.RVformFillOpen(chenKey);
 assert(sandbox.RV_RAW.length === rawCountAfterWang, '陳小美已經有填表紀錄了，代填不應該產生第二筆重複資料');
 assert(sandbox._rvEditIsNew === false, '已有填表紀錄的人應該走一般編輯（RVstuEditOpen），不是代填新草稿');
+
+// ---- 代填時選「不續報」，不續報原因要存進 rest_reason，換班相關欄位要清空 ----
+var liKey = roster.find(function(r){ return r.name === '李昊澤'; }).key;
+var rawCountBeforeLi = sandbox.RV_RAW.length;
+sandbox.RVformFillOpen(liKey);
+assert(sandbox._rvEditEntry.name === '李昊澤', '這次代填的草稿應該是李昊澤');
+sandbox._rvEditSetPlan('rest');
+assert(sandbox._rvEditEntry.plan === 'rest', '方案應該已經改成不續報');
+elements['rv-edit-fb'] = { value: '' };
+elements['rv-edit-proxy'] = { checked: false };
+elements['rv-edit-match-inp'] = { value: '' };
+elements['rv-edit-rest-reason'] = { value: '這季要搬家，下季再回來上課' };
+sandbox.RVstuEditSave();
+assert(sandbox.RV_RAW.length === rawCountBeforeLi + 1, '李昊澤的代填儲存後應該新增一筆');
+var savedLi = sandbox.RV_RAW[sandbox.RV_RAW.length - 1];
+assert(savedLi.plan === 'rest', '儲存後方案應該是不續報');
+assert(savedLi.rest_reason === '這季要搬家，下季再回來上課', '不續報原因應該存進 rest_reason：' + JSON.stringify(savedLi.rest_reason));
+assert(savedLi.change_reason === '', '不續報的人換班原因應該是空字串');
+assert(savedLi.wls.length === 0, '不續報的人不應該有候補志願');
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

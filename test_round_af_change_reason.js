@@ -32,14 +32,38 @@ var out1 = runRowMap([r1]);
 assert(out1.length === 1, '西屯換班測資應該產生一筆');
 assert(out1[0].change_reason === '能力升級要換班 I need to change...', '西屯學員的換班原因要從 G 欄(索引6)取出：' + JSON.stringify(out1[0].change_reason));
 
-// 北屯學員：換班原因填在 H 欄（索引7），G 欄（索引6）空白
+// 北屯學員：換班原因填在 H 欄（索引7），G 欄（索引6）空白；目前上課班別
+// 填在 D 欄（索引3，不是 C 欄索引2）——這是 2026-12-28 比對 Kelvin 實際
+// 匯出的 2027 春季班 Excel 才發現的：北屯學員的「目前正在上課的課程類別」
+// 答案在 D 欄，C 欄是西屯分支專用、北屯學員那一格一定是空的
 var r2 = [];
-r2[0] = '陳小華'; r2[1] = '我是【北屯館】學員'; r2[2] = '兒童游泳E'; r2[4] = ''; r2[5] = '我要續報，但要【換班級時段】';
+r2[0] = '陳小華'; r2[1] = '我是【北屯館】學員'; r2[3] = '兒童游泳E．F'; r2[4] = ''; r2[5] = '我要續報，但要【換班級時段】';
 r2[6] = ''; r2[7] = '單純原本時間無法安排';
 r2[24] = ''; r2[27] = '2026-12-02 11:00:00';
 var out2 = runRowMap([r2]);
 assert(out2.length === 1, '北屯換班測資應該產生一筆');
 assert(out2[0].change_reason === '單純原本時間無法安排', '北屯學員的換班原因要從 H 欄(索引7)取出：' + JSON.stringify(out2[0].change_reason));
+assert(out2[0].cur_cls === '兒童E/F', '北屯學員的目前班別要從 D 欄(索引3)取出並清洗，不能因為只讀 C 欄而變成空字串：' + JSON.stringify(out2[0].cur_cls));
+
+// 西屯學員的目前班別仍然要能從 C 欄(索引2)正確取出（確認修法沒有讓西屯這邊
+// 壞掉）
+var r2b = [];
+r2b[0] = '王大同'; r2b[1] = '我是【西屯館】學員'; r2b[2] = '親子游泳A．B'; r2b[4] = '我要續報，一樣【原班級時段】'; r2b[5] = '';
+r2b[24] = ''; r2b[27] = '2026-12-02 12:00:00';
+var out2b = runRowMap([r2b]);
+assert(out2b[0].cur_cls === '親子A/B', '西屯學員的目前班別應該仍然從 C 欄(索引2)正確取出：' + JSON.stringify(out2b[0].cur_cls));
+
+// 不續報：AA 欄（索引26）「先休息原因或想給老師的話」要擷取成 rest_reason，
+// 不分館別、單一欄位
+var r5 = [];
+r5[0] = '李休息'; r5[1] = '我是【西屯館】學員'; r5[2] = '親子游泳A．B'; r5[4] = '我們接下來想先休息，暫不續報';
+r5[26] = '媽媽身體休養一季，下季再繼續上課'; r5[27] = '2026-12-05 09:00:00';
+var out5 = runRowMap([r5]);
+assert(out5[0].plan === 'rest', '方案應該判斷成不續報');
+assert(out5[0].rest_reason === '媽媽身體休養一季，下季再繼續上課', '不續報原因要從 AA 欄(索引26)取出：' + JSON.stringify(out5[0].rest_reason));
+
+// 非不續報的人，rest_reason 應該是空字串，不是 undefined
+assert(out2[0].rest_reason === '', '非不續報的人 rest_reason 應該是空字串：' + JSON.stringify(out2[0].rest_reason));
 
 // 原班續報（不換班）：G/H 兩欄都沒有值，change_reason 應該是空字串
 var r3 = [];
