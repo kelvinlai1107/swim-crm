@@ -4777,16 +4777,45 @@ function _rvSetBaseline(season, arr){
   try{ localStorage.setItem(_rvBaselineKey(season), JSON.stringify(arr||[])); }catch(e){}
 }
 
+// 2026-12-28 又發生過一次：在「重複填單」或「學員志願總覽」把某一筆資料刪掉後，
+// 過一陣子又自己跑回來了。原因是：另一個分頁（手機、另一台電腦、或這台電腦開很
+// 久沒重新整理的分頁）記憶體裡還留著刪除之前的舊名單，之後只要在那個分頁做任何
+// 一次存檔動作，就會把那份「還沒反映這次刪除」的舊名單整包存回去，等於把剛剛的
+// 刪除復活了。加上「刪除紀錄」（tombstone）：每刪一筆就記住它的 key，之後任何一
+// 次存檔（包含重新整理 Excel 匯入）都要先排除掉刪除紀錄裡的資料，不管記憶體裡那
+// 份名單有沒有過時，都不會讓已刪除的資料復活。
+function _rvTombstoneKey(season){ return 'crm_rv_deleted_' + season; }
+function _rvGetTombstones(season){
+  try{ var raw = localStorage.getItem(_rvTombstoneKey(season)); if(raw) return JSON.parse(raw) || {}; }catch(e){}
+  return {};
+}
+function _rvSetTombstones(season, obj){
+  try{ localStorage.setItem(_rvTombstoneKey(season), JSON.stringify(obj||{})); }catch(e){}
+}
+function _rvMergeTombstones(a, b){
+  var merged = {};
+  Object.keys(a||{}).forEach(function(k){ merged[k] = a[k]; });
+  Object.keys(b||{}).forEach(function(k){ if(!merged[k] || b[k] > merged[k]) merged[k] = b[k]; });
+  return merged;
+}
+function _rvMarkDeleted(season, name, submit){
+  var t = _rvGetTombstones(season);
+  t[_rvEntryKey({name:name, submit:submit})] = Date.now();
+  _rvSetTombstones(season, t);
+}
+
 // 純函式，方便單獨測試：回傳 {merged, addedFromRemote}
-function _rvMergeRaw(baseline, localCur, remoteCur){
+function _rvMergeRaw(baseline, localCur, remoteCur, tombstones){
+  tombstones = tombstones || {};
   var baselineByKey = {};
   if(baseline) baseline.forEach(function(e){ baselineByKey[_rvEntryKey(e)] = true; });
-  var merged = (localCur||[]).slice();
+  var merged = (localCur||[]).filter(function(e){ return !tombstones[_rvEntryKey(e)]; });
   var mergedByKey = {};
   merged.forEach(function(e){ mergedByKey[_rvEntryKey(e)] = true; });
   var addedFromRemote = [];
   (remoteCur||[]).forEach(function(re){
     var k = _rvEntryKey(re);
+    if(tombstones[k]) return; // 已經被刪除過，不要因為雲端還留著舊版本就復活
     if(mergedByKey[k]) return; // 本機已經有這筆（不管內容是否相同），以本機這份為準
     if(baseline && baselineByKey[k]) return; // 基準裡有、本機沒有 => 這個分頁剛剛刪掉的，不要復活
     merged.push(re);
@@ -4799,26 +4828,37 @@ function _rvMergeRaw(baseline, localCur, remoteCur){
 function _rvSaveRaw(){
   var season = _curSeason;
   var localSnapshot = RV_RAW.slice();
-  function finish(toSave){
-    try{ localStorage.setItem('crm_rv_raw_'+season, JSON.stringify(toSave)); }catch(e){}
-    _rvSetBaseline(season, toSave);
+  var localTombstones = _rvGetTombstones(season);
+  function finish(toSave, tombstonesToSave){
+    var tomb = tombstonesToSave || localTombstones;
+    var cleaned = (toSave||[]).filter(function(e){ return !tomb[_rvEntryKey(e)]; });
+    try{ localStorage.setItem('crm_rv_raw_'+season, JSON.stringify(cleaned)); }catch(e){}
+    _rvSetBaseline(season, cleaned);
+    _rvSetTombstones(season, tomb);
   }
   if(typeof window._spFetchRemoteKey !== 'function'){
-    finish(localSnapshot); // 這台裝置還沒接上 SharePoint 同步模組（理論上不會發生，保險起見）
+    finish(localSnapshot, localTombstones); // 這台裝置還沒接上 SharePoint 同步模組（理論上不會發生，保險起見）
     return;
   }
-  window._spFetchRemoteKey('crm_rv_raw_'+season).then(function(remoteStr){
-    if(remoteStr == null){ finish(localSnapshot); return; } // 離線/尚未登入/連線失敗：退回原本行為，不要卡住儲存
+  Promise.all([
+    window._spFetchRemoteKey('crm_rv_raw_'+season),
+    window._spFetchRemoteKey('crm_rv_deleted_'+season)
+  ]).then(function(results){
+    var remoteStr = results[0], remoteTombStr = results[1];
+    var remoteTombstones = {};
+    if(remoteTombStr != null){ try{ remoteTombstones = JSON.parse(remoteTombStr) || {}; }catch(e){ remoteTombstones = {}; } }
+    var mergedTombstones = _rvMergeTombstones(localTombstones, remoteTombstones);
+    if(remoteStr == null){ finish(localSnapshot, mergedTombstones); return; } // 離線/尚未登入/連線失敗：退回原本行為，不要卡住儲存
     var remote;
-    try{ remote = JSON.parse(remoteStr); }catch(e){ finish(localSnapshot); return; }
-    if(!Array.isArray(remote)){ finish(localSnapshot); return; }
+    try{ remote = JSON.parse(remoteStr); }catch(e){ finish(localSnapshot, mergedTombstones); return; }
+    if(!Array.isArray(remote)){ finish(localSnapshot, mergedTombstones); return; }
     var baseline = _rvGetBaseline(season);
-    var r = _rvMergeRaw(baseline, localSnapshot, remote);
-    finish(r.merged);
+    var r = _rvMergeRaw(baseline, localSnapshot, remote, mergedTombstones);
+    finish(r.merged, mergedTombstones);
     if(r.addedFromRemote.length && season === _curSeason){
       // 合併回來的這些筆，記憶體裡的 RV_RAW 也要補上，不然這個分頁要等重新整理才看
       // 得到，而且下一次儲存又會把這次補進來的弄丟
-      RV_RAW = r.merged;
+      RV_RAW = r.merged.filter(function(e){ return !mergedTombstones[_rvEntryKey(e)]; });
       if(typeof RVrebuildDups === 'function') RVrebuildDups();
       if(typeof RVbuildWL === 'function') RVbuildWL();
       if(typeof RVstuRender === 'function') RVstuRender();
@@ -4827,7 +4867,7 @@ function _rvSaveRaw(){
       if(typeof RVstuMatchRender === 'function') RVstuMatchRender();
       console.info('續報作業：儲存時發現雲端有 '+r.addedFromRemote.length+' 筆這個分頁還不知道的資料（通常是 Webhook 自動匯入的新問卷回覆），已自動合併，不會被蓋掉：', r.addedFromRemote.map(function(e){ return e.name; }));
     }
-  }).catch(function(){ finish(localSnapshot); });
+  }).catch(function(){ finish(localSnapshot, localTombstones); });
 }
 function _rvSaveChoices(){ try{ localStorage.setItem('crm_rv_choices_'+_curSeason, JSON.stringify(RV_CHOICES)); }catch(e){} }
 
@@ -4838,6 +4878,7 @@ function RVdupsDeleteEntry(name, submit){
   }
   if(idx===-1) return;
   RV_RAW.splice(idx,1);
+  if(typeof _rvMarkDeleted === 'function') _rvMarkDeleted(_curSeason, name, submit);
   _rvSaveRaw();
   RVrebuildDups();
   if(RV_CHOICES[name]!=null && RV_CHOICES[name]!==-1){
@@ -5876,6 +5917,10 @@ function RVhandleUpload(evt){
           wls:wls
         });
       });
+      if(typeof _rvGetTombstones === 'function'){
+        var _rvUploadTomb = _rvGetTombstones(_curSeason);
+        newRaw = newRaw.filter(function(e){ return !_rvUploadTomb[_rvEntryKey(e)]; });
+      }
       var byName={};
       newRaw.forEach(function(e){if(!byName[e.name])byName[e.name]=[];byName[e.name].push(e);});
       var newDups=[];
@@ -5910,6 +5955,10 @@ function RVinit(){
     // 問卷，卻看得到上一季的候補資料」。
     RV_RAW = saved ? JSON.parse(saved) : [];
   }catch(ex){ RV_RAW=[]; }
+  if(typeof _rvGetTombstones === 'function'){
+    var _rvInitTomb = _rvGetTombstones(_curSeason);
+    RV_RAW = RV_RAW.filter(function(e){ return !_rvInitTomb[_rvEntryKey(e)]; });
+  }
   if(typeof _rvSetBaseline === 'function') _rvSetBaseline(_curSeason, RV_RAW);
   try{
     var savedChoices = localStorage.getItem('crm_rv_choices_'+_curSeason);
