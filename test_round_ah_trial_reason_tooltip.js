@@ -47,6 +47,21 @@ var personWithReason = sandbox.buildPerson({
 assert(personWithReason.indexOf("data-reason='其他 else-It&#39;s too far from home'") >= 0,
   '換班原因裡的單引號要跳脫成 &#39;，否則會把 HTML 屬性截斷：' + personWithReason.match(/data-reason='[^>]*/)[0]);
 
+// ---- buildPerson()：候補欄位(compact模式)要顯示完整姓名，不能再裁切成
+// 只剩姓氏一個字 ----
+var personCompactFullName = sandbox.buildPerson({
+  name: '歐陽小芬', home: '西屯', hall_label: '西屯', cls_label: '幼兒C', slot_rank: 1,
+  submit: '2026-12-03 09:00:00', slots_all: [{rank:1, slot:'週四 16:00'}], fallback: '', cur_cls: '', cur_slot: ''
+}, 0, true, true);
+assert(personCompactFullName.indexOf('>歐陽小芬<') >= 0,
+  'compact模式(劃位試排候補欄位)也要顯示完整姓名「歐陽小芬」，不能裁切成只剩「歐」一個字');
+assert(personCompactFullName.indexOf('>歐<') < 0,
+  'compact模式不應該再把姓名裁切成只有一個字');
+
+// 候補欄位加寬到能放下完整姓名，不能維持原本只給一個字用的窄欄寬
+assert(html.indexOf('WLCW=112') >= 0,
+  '劃位試排候補欄位(WLCW)要加寬到能放下完整姓名，不能維持原本給一個字用的88px窄欄寬');
+
 // ---- attachTrialTooltips()：hover 時彈窗要顯示換班原因 ----
 sandbox.document = {
   getElementById: function(id){ return sandbox._els[id]; },

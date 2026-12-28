@@ -5376,7 +5376,7 @@ function RVtrialRender(){
 
   var BG  = {A:'#FFF0F0',B:'#FFF0F0',N:'#FFF0F0',C:'#FFFDF0',D:'#FFFDF0',E:'#F0FAF0',F:'#F0FAF0'};
   var FG  = {A:'#E53935',B:'#E53935',N:'#E53935',C:'#BF8F00',D:'#BF8F00',E:'#388E3C',F:'#388E3C'};
-  var TBG = '#EEF2FF', TW=52, CW=80, WLCW=88, HH=24, SH=20;
+  var TBG = '#EEF2FF', TW=52, CW=80, WLCW=112, HH=24, SH=20;
   var DO  = {'二':0,'三':1,'四':2,'五':3,'六':4};
   var DAY = {'二':'TUE','三':'WED','四':'THU','五':'FRI','六':'SAT'};
   var DAY_SEP = '#3370C4'; // 每天之間的分隔線顏色，跟App主色系一致的藍色，不是生硬的黑色
@@ -7365,8 +7365,10 @@ function buildPerson(p, idx, showCls, compact){
   html += "<div class='rv-rank-badge' style='background:"+rankBg(idx)+"'>"+( idx+1)+"</div>";
 
   // Name + 志X chip inline, single row。compact 模式（候補中欄位，欄寬較窄）
-  // 只顯示姓氏一個字，並且不設 overflow/ellipsis，避免連一個字都被裁切
-  var nameDisp = compact ? p.name.slice(0,1) : p.name;
+  // 原本只顯示姓氏一個字，Kelvin要求改成一律顯示完整姓名，就算是候補欄位
+  // 較窄的compact模式也一樣（欄寬已經配合加寬過了），不設overflow/ellipsis
+  // 避免名字被裁切
+  var nameDisp = p.name;
   html += "<div style='display:flex;align-items:center;gap:3px;flex:1;min-width:0;overflow:hidden'>";
   if(compact){
     html += "<span style='flex-shrink:0;font-size:12px;font-weight:700;color:var(--tx)'>"+nameDisp+"</span>";
