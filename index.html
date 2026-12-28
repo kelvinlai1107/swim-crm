@@ -5292,6 +5292,30 @@ function _trialSetPlacements(hall, placements){
   try{ localStorage.setItem(_trialPlacementsKey(hall), JSON.stringify(placements)); }catch(e){}
 }
 
+// 2026-12-28：劃位試排同一館如果有兩個分頁/裝置同時操作（例如兩館互相支援、
+// 同一人開兩個分頁），單純整包覆蓋會把對方剛剛做的指定/取消指定蓋掉。這裡不是
+// 整包比較兩份快照，而是把「使用者剛剛做的這一個動作」（指定某人到某班／取消
+// 指定某人）重新套用在雲端最新的那份資料上——這樣不管雲端這段時間有沒有被別
+// 人改過其他學員的劃位，都不會互相蓋掉。讀不到雲端（離線/尚未登入/連線失敗）
+// 時，維持已經同步存好的本機版本，不會卡住操作。
+function _trialSyncAssignment(hall, name, slotIdxOrNull){
+  if(typeof window._spFetchRemoteKey !== 'function') return;
+  var key = _trialPlacementsKey(hall);
+  window._spFetchRemoteKey(key).then(function(remoteStr){
+    var remote = null;
+    if(remoteStr != null){
+      try{ var parsed = JSON.parse(remoteStr); if(parsed && typeof parsed === 'object' && !Array.isArray(parsed)) remote = parsed; }catch(e){}
+    }
+    if(remote == null) return;
+    var merged = {};
+    Object.keys(remote).forEach(function(k){ merged[k] = remote[k]; });
+    if(slotIdxOrNull == null) delete merged[name]; else merged[name] = slotIdxOrNull;
+    _trialSetPlacements(hall, merged);
+    var curHall = (document.getElementById('rv-trial-hall')||{}).value || 'X';
+    if(curHall === hall && typeof RVtrialRender === 'function') RVtrialRender();
+  }).catch(function(){});
+}
+
 var _TRIAL_CLS_LETTERS=['N','A','B','C','D','E','F'];
 var _TRIAL_LETTER_LABEL={A:'親子A',B:'親子B',C:'幼兒C',D:'幼兒D',E:'兒童E',F:'兒童F'};
 
@@ -5357,6 +5381,7 @@ function RVtrialAssignCandidate(hall, name, slotIdx){
   }
   placements[name]=slotIdx;
   _trialSetPlacements(hall, placements);
+  if(typeof _trialSyncAssignment === 'function') _trialSyncAssignment(hall, name, slotIdx);
   RVtrialRender();
 }
 
@@ -5365,6 +5390,7 @@ function RVtrialUnassignCandidate(hall, name){
   if(placements[name]==null) return;
   delete placements[name];
   _trialSetPlacements(hall, placements);
+  if(typeof _trialSyncAssignment === 'function') _trialSyncAssignment(hall, name, null);
   RVtrialRender();
 }
 
