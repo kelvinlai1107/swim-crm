@@ -866,6 +866,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
     </select>
     <button class="btn bp sm" onclick="RVtrialImportAll()">⚡ 一鍵帶入原班學員</button>
     <span style="font-size:13px;color:var(--tx3)">或在單一班級格子上右鍵選擇「帶入原班學員」手動指定</span>
+    <div id="rv-trial-legend" style="margin-left:auto;display:flex;flex-wrap:wrap;gap:12px;align-items:center"></div>
   </div>
   <div id="rv-trial-donebar" style="margin-bottom:10px"></div>
   <div id="rv-trial-body" style="overflow:auto;max-height:calc(100vh - 220px)"></div>
@@ -5148,6 +5149,15 @@ var RV_TRIAL_NEW_STATUS = {
   contacting: {label:'聯絡中新生', bg:'#FFFF00', fg:'#665C00'}
 };
 
+// 劃位試排格子裡，候補/換班生座位用到的底色，跟RV_TRIAL_NEW_STATUS一樣
+// 獨立拉出來當常數，渲染格子跟畫右上角的色塊說明(RVtrialLegendRender)
+// 共用同一組顏色，不會各自硬寫一份、之後改色改到漏掉
+var RV_TRIAL_COLORS = {
+  switchin: {label:'換班生（候補遞補進來）', bg:'#FFE0B2', fg:'#C62828'},
+  backHome: {label:'原班續報，移動後又回原班', bg:'#EDE7F6', fg:'#6A1B9A'},
+  keepName: {label:'原班續報（紅字）', bg:'#fff', fg:'#C62828'}
+};
+
 function RVtrialAddNewOpen(hall, slotIdx, seatIdx){
   var slots = hall==='X'?SLOTS_X:SLOTS_B;
   var sl = slots[slotIdx];
@@ -5345,10 +5355,35 @@ function _trialAttachAutoScroll(body){
   });
 }
 
+// 劃位試排畫面右上角的底色對照說明：把格子裡會用到的每一種底色/特殊文字
+// 顏色都列出來，跟實際渲染共用RV_TRIAL_COLORS/RV_TRIAL_NEW_STATUS這兩組
+// 常數，不用擔心以後改色改到兩邊不一致
+function RVtrialLegendRender(){
+  var el=document.getElementById('rv-trial-legend');
+  if(!el) return;
+  function swatch(bg, fg, label, textOnly){
+    var box = textOnly
+      ? '<span style="width:14px;height:14px;border:1px solid var(--bd2);border-radius:3px;background:'+bg+';color:'+fg+';font-size:9px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">字</span>'
+      : '<span style="width:14px;height:14px;border:1px solid var(--bd2);border-radius:3px;background:'+bg+';flex-shrink:0;display:inline-block"></span>';
+    return '<span style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--tx3)">'+box+label+'</span>';
+  }
+  var items=[
+    swatch(RV_TRIAL_COLORS.keepName.bg, RV_TRIAL_COLORS.keepName.fg, RV_TRIAL_COLORS.keepName.label, true),
+    swatch(RV_TRIAL_COLORS.switchin.bg, RV_TRIAL_COLORS.switchin.fg, RV_TRIAL_COLORS.switchin.label, false),
+    swatch(RV_TRIAL_COLORS.backHome.bg, RV_TRIAL_COLORS.backHome.fg, RV_TRIAL_COLORS.backHome.label, false)
+  ];
+  Object.keys(RV_TRIAL_NEW_STATUS).forEach(function(k){
+    var s=RV_TRIAL_NEW_STATUS[k];
+    items.push(swatch(s.bg, s.fg, s.label, false));
+  });
+  el.innerHTML='<span style="font-size:11px;color:var(--tx3);font-weight:600">底色說明：</span>'+items.join('');
+}
+
 function RVtrialRender(){
   var hall = (document.getElementById('rv-trial-hall')||{}).value || 'X';
   var body = document.getElementById('rv-trial-body');
   if(!body) return;
+  RVtrialLegendRender();
   _trialAttachAutoScroll(body);
   // 畫面要整個重畫，先收起候補提示卡，避免卡住不消失（同 RVrenderDups 的作法）
   ['rv-trial-tip','rv-trial-fn-tip'].forEach(function(id){ var t=document.getElementById(id); if(t) t.style.display='none'; });
@@ -5504,7 +5539,14 @@ function RVtrialRender(){
         // 會用來顯示「原班時段」；真正從候補名單拖進來的換班生沒有這個值，
         // 彈窗改顯示他填表的換班志願資料
         var mfAttr = r.movedFrom ? (' data-movedfrom="'+(r.movedFrom.cls+' 週'+r.movedFrom.day+' '+r.movedFrom.time).replace(/"/g,'&quot;')+'"') : '';
-        h+='<div class="trial-seat-switchin" data-name="'+r.name.replace(/"/g,'&quot;')+'"'+mfAttr+' draggable="true" ondragstart="RVtrialDragStart(event,\''+r.name.replace(/'/g,"\\'")+'\')" style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;background:#FFE0B2;color:#C62828;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:grab">'+r.name+'</div>';
+        // 原班續報的學員被拖去別的時段協調換班，如果繞了一圈又被拖回原本
+        // 那個班級/時段（例如試著換到別班結果沒談成，又挪回來），這其實不是
+        // 「候補名單換班進來的新生」，繼續用橘底紅字會讓Kelvin誤以為是真的
+        // 換班生——改用淺紫色區分「移來移去但最後還是原班」這種狀態
+        var isBackHome = r.movedFrom && r.movedFrom.day===sl.day && r.movedFrom.time===sl.time && r.movedFrom.cls===sl.cls && r.movedFrom.teacher===sl.teacher;
+        var switchinBg = isBackHome ? RV_TRIAL_COLORS.backHome.bg : RV_TRIAL_COLORS.switchin.bg;
+        var switchinFg = isBackHome ? RV_TRIAL_COLORS.backHome.fg : RV_TRIAL_COLORS.switchin.fg;
+        h+='<div class="trial-seat-switchin" data-name="'+r.name.replace(/"/g,'&quot;')+'"'+mfAttr+' draggable="true" ondragstart="RVtrialDragStart(event,\''+r.name.replace(/'/g,"\\'")+'\')" style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;background:'+switchinBg+';color:'+switchinFg+';font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:grab">'+r.name+'</div>';
         return;
       }
       if(r.trial==='new'){
@@ -5512,7 +5554,7 @@ function RVtrialRender(){
         h+='<div onclick="RVtrialAddNewOpen(\''+hall+'\','+idx+','+r.seatIdx+')" title="點擊可修改狀態或移除" style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;background:'+ns.bg+';color:'+ns.fg+';font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer">'+r.name+'</div>';
         return;
       }
-      var nameColor = (r.trial==='keep'||r.trial==='same') ? 'color:#C62828;font-weight:600;background:#fff' : 'color:#333';
+      var nameColor = (r.trial==='keep'||r.trial==='same') ? ('color:'+RV_TRIAL_COLORS.keepName.fg+';font-weight:600;background:'+RV_TRIAL_COLORS.keepName.bg) : 'color:#333';
       // 原班續報(_trial==='keep')的學員也可以拖曳：Kelvin有時候要協調換班
       // 需求，會請原班續報的學員挪去別的時段讓出位置，拖完之後顯示成橘底
       // 換班生（跟候補拖進來的是同一套樣式／同一套RVtrialAssignCandidate
