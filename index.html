@@ -4759,7 +4759,76 @@ function RVgetRawEntry(name, submit){
 
 // RV_RAW／RV_CHOICES 只要一改動就馬上存回 localStorage，避免使用者選好、
 // 刪好之後沒按「套用所有選擇」就重新整理，結果全部打回原形、又要重來一次
-function _rvSaveRaw(){ try{ localStorage.setItem('crm_rv_raw_'+_curSeason, JSON.stringify(RV_RAW)); }catch(e){} }
+//
+// 2026-12-28 發生過一次事故：瀏覽器分頁開著很久、期間 SurveyCake Webhook
+// 自動匯入了新的問卷回覆，之後在這個分頁按「編輯/儲存」時，把記憶體裡那份
+// （還不知道有這些新資料的）RV_RAW 整包存回去、同步上雲端，把這段時間新增的資料
+// 蓋掉了。改成儲存前先跟雲端做一次三方合併（基準：這個分頁上次確定跟雲端
+// 一致時的那份），根本解決：雲端有、基準沒有、本機也沒有的，是別人（通常是
+// Webhook）這段時間新增的，要補進來；基準有、本機沒有的，是這個分頁剛剛刪掉的，
+// 不能因為雲端還留著舊版本就被復活。
+function _rvEntryKey(e){ return ((e && e.name) || '') + '\u0001' + ((e && e.submit) || ''); }
+function _rvBaselineKey(season){ return '_rv_baseline_' + season; }
+function _rvGetBaseline(season){
+  try{ var raw = localStorage.getItem(_rvBaselineKey(season)); if(raw) return JSON.parse(raw); }catch(e){}
+  return null;
+}
+function _rvSetBaseline(season, arr){
+  try{ localStorage.setItem(_rvBaselineKey(season), JSON.stringify(arr||[])); }catch(e){}
+}
+
+// 純函式，方便單獨測試：回傳 {merged, addedFromRemote}
+function _rvMergeRaw(baseline, localCur, remoteCur){
+  var baselineByKey = {};
+  if(baseline) baseline.forEach(function(e){ baselineByKey[_rvEntryKey(e)] = true; });
+  var merged = (localCur||[]).slice();
+  var mergedByKey = {};
+  merged.forEach(function(e){ mergedByKey[_rvEntryKey(e)] = true; });
+  var addedFromRemote = [];
+  (remoteCur||[]).forEach(function(re){
+    var k = _rvEntryKey(re);
+    if(mergedByKey[k]) return; // 本機已經有這筆（不管內容是否相同），以本機這份為準
+    if(baseline && baselineByKey[k]) return; // 基準裡有、本機沒有 => 這個分頁剛剛刪掉的，不要復活
+    merged.push(re);
+    mergedByKey[k] = true;
+    addedFromRemote.push(re);
+  });
+  return { merged: merged, addedFromRemote: addedFromRemote };
+}
+
+function _rvSaveRaw(){
+  var season = _curSeason;
+  var localSnapshot = RV_RAW.slice();
+  function finish(toSave){
+    try{ localStorage.setItem('crm_rv_raw_'+season, JSON.stringify(toSave)); }catch(e){}
+    _rvSetBaseline(season, toSave);
+  }
+  if(typeof window._spFetchRemoteKey !== 'function'){
+    finish(localSnapshot); // 這台裝置還沒接上 SharePoint 同步模組（理論上不會發生，保險起見）
+    return;
+  }
+  window._spFetchRemoteKey('crm_rv_raw_'+season).then(function(remoteStr){
+    if(remoteStr == null){ finish(localSnapshot); return; } // 離線/尚未登入/連線失敗：退回原本行為，不要卡住儲存
+    var remote;
+    try{ remote = JSON.parse(remoteStr); }catch(e){ finish(localSnapshot); return; }
+    if(!Array.isArray(remote)){ finish(localSnapshot); return; }
+    var baseline = _rvGetBaseline(season);
+    var r = _rvMergeRaw(baseline, localSnapshot, remote);
+    finish(r.merged);
+    if(r.addedFromRemote.length && season === _curSeason){
+      // 合併回來的這些筆，記憶體裡的 RV_RAW 也要補上，不然這個分頁要等重新整理才看
+      // 得到，而且下一次儲存又會把這次補進來的弄丟
+      RV_RAW = r.merged;
+      if(typeof RVrebuildDups === 'function') RVrebuildDups();
+      if(typeof RVbuildWL === 'function') RVbuildWL();
+      if(typeof RVstuRender === 'function') RVstuRender();
+      if(typeof RVrender === 'function') RVrender();
+      if(typeof RVrenderDups === 'function') RVrenderDups();
+      if(typeof RVstuMatchRender === 'function') RVstuMatchRender();
+      console.info('續報作業：儲存時發現雲端有 '+r.addedFromRemote.length+' 筆這個分頁還不知道的資料（通常是 Webhook 自動匯入的新問卷回覆），已自動合併，不會被蓋掉：', r.addedFromRemote.map(function(e){ return e.name; }));
+    }
+  }).catch(function(){ finish(localSnapshot); });
+}
 function _rvSaveChoices(){ try{ localStorage.setItem('crm_rv_choices_'+_curSeason, JSON.stringify(RV_CHOICES)); }catch(e){} }
 
 function RVdupsDeleteEntry(name, submit){
@@ -5816,6 +5885,9 @@ function RVhandleUpload(evt){
       try{
         localStorage.setItem('crm_rv_raw_'+_curSeason, JSON.stringify(RV_RAW));
       }catch(ex){}
+      // Excel 匯入是以 SurveyCake 本身的完整回覆清單重新重建，視為權威、可信的最新狀態，
+      // 也要更新成下次儲存時做三方合併用的基準
+      if(typeof _rvSetBaseline === 'function') _rvSetBaseline(_curSeason, RV_RAW);
       RV_CHOICES = {};
       try{ localStorage.removeItem('crm_rv_choices_'+_curSeason); }catch(ex){}
       RVbuildWL();
@@ -5838,6 +5910,7 @@ function RVinit(){
     // 問卷，卻看得到上一季的候補資料」。
     RV_RAW = saved ? JSON.parse(saved) : [];
   }catch(ex){ RV_RAW=[]; }
+  if(typeof _rvSetBaseline === 'function') _rvSetBaseline(_curSeason, RV_RAW);
   try{
     var savedChoices = localStorage.getItem('crm_rv_choices_'+_curSeason);
     if(savedChoices) RV_CHOICES = JSON.parse(savedChoices);
@@ -6997,6 +7070,24 @@ function RVgrid(){
   window._spForceSync = function(){ return _spPush(true); };
   window._spForcePull = function(){ return _spPull(true, true); };
   window._spGetConfig = _spGetConfig;
+
+  // 給「續報作業」模組在儲存前先確認雲端有沒有這段時間新增的資料用：
+  // 單純讀一個 crm_ 開頭 key 目前雲端版本的值（字串，呼叫端自己 JSON.parse），
+  // 讀不到（尚未登入、連線失敗、雲端還沒有檔案等）一律回傳 null，不拋錯誤，
+  // 呼叫端自己處理「拿不到就跳過合併」的情況
+  window._spFetchRemoteKey = function(key){
+    if(!_spGetAccount()) return Promise.resolve(null);
+    var cfg = _spGetConfig();
+    return _spGetToken(false)
+      .then(function(token){ return _spResolveDrive(token, cfg).then(function(){ return token; }); })
+      .then(function(token){
+        return _spGraphFetch(_spItemUrl(cfg), { method: 'GET' }, token).then(function(r){ return r.json(); });
+      })
+      .then(function(remote){
+        return (remote && remote.data && remote.data[key] != null) ? remote.data[key] : null;
+      })
+      .catch(function(){ return null; });
+  };
 })();
 
 // ── 營運儀表板（讀取 SharePoint「空額一覽」滿班率統計 + 「續報人數統計表」）─────
