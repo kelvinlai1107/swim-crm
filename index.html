@@ -5986,11 +5986,17 @@ function RVstuRender(){
   var q=(document.getElementById("rv-q").value||"").toLowerCase();
   var fp=document.getElementById("rv-plan").value;
   var fh=document.getElementById("rv-hall2").value;
+  // 不管資料是手動 Excel 匯入（資料排列跨 Excel 本身排序）還是
+  // Webhook 自動匯入（新資料 push 到陣列最後面），顯示順序都統一在這裡按
+  // 填表時間從新到舊排序，不再依賴 RV_RAW 本身的陣列順序（並不變動
+  // RV_RAW 本身，只改這裡顯示用的副本，避免影響其他地方依賴陣列順序的邏輯）
   var data=RV_RAW.filter(function(e){
     if(q&&e.name.toLowerCase().indexOf(q)<0) return false;
     if(fp&&e.plan!==fp) return false;
     if(fh&&e.hall!==fh) return false;
     return true;
+  }).sort(function(a,b){
+    return (b.submit||"")<(a.submit||"")?-1:(b.submit||"")>(a.submit||"")?1:0;
   });
   function planTag(p){if(p==="change")return "<span class=\'tag t-am\'>換班續報</span>";if(p==="same")return "<span class=\'tag t-tl\'>原班續報</span>";if(p==="rest")return "<span class=\'tag t-rd\'>不續報</span>";return "<span class=\'tag t-gy\'>--</span>";}
   function fbTag(fb){if(fb==="請老師幫忙")return "<span style=\'font-size:12px;color:var(--am)\'>請老師</span>";if(fb==="回到原時段")return "<span style=\'font-size:12px;color:var(--tl)\'>回原班</span>";if(fb==="無法續報")return "<span style=\'font-size:12px;color:var(--rd)\'>無法續報</span>";return "--";}
