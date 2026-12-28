@@ -5780,6 +5780,13 @@ var _trialDragName=null;
 function RVtrialDragStart(ev, name){
   _trialDragName=name;
   try{ ev.dataTransfer.effectAllowed='move'; ev.dataTransfer.setData('text/plain', name); }catch(e){}
+  // 開始拖曳候補卡片時，滑鼠移上去還開著的彈窗（候補卡片的
+  // attachTrialTooltips、或換班/不續報腳註的attachTrialFootnoteTooltips）
+  // 會擋住畫面、蓋住原本要拖過去的目標格子，開始拖曳時主動關掉
+  ['rv-trial-tip','rv-trial-fn-tip'].forEach(function(id){
+    var t=document.getElementById(id);
+    if(t) t.style.display='none';
+  });
 }
 function RVtrialAllowDrop(ev){ ev.preventDefault(); }
 function RVtrialDropClass(ev, hall, slotIdx){
