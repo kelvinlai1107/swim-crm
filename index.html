@@ -205,6 +205,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
 .dup-card{background:var(--sf);border:1px solid var(--bd2);border-radius:var(--rl);padding:12px 14px;margin-bottom:10px}
 .dup-card.resolved{border-color:var(--tl);background:var(--tl-bg)}
 .dup-card.conflict{border-color:var(--am);background:var(--am-bg)}
+.dup-card.pending-parent{border-color:var(--bl);background:var(--bl-bg)}
 .dup-entry{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:var(--r);margin-bottom:4px;cursor:pointer;border:1.5px solid var(--bd);background:var(--sf);transition:all .15s;font-size:12px;position:relative}
 .dup-entry:hover{border-color:var(--bl);background:var(--bl-bg)}
 .dup-entry.selected{border-color:var(--tl);background:var(--tl-bg)}
@@ -765,7 +766,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
     <div class="ptab" id="rv-tab-trial" onclick="RVtab('trial',this)">劃位試排</div>
     <div class="ptab" id="rv-tab-wl" onclick="RVtab('wl',this)">班別候補名單</div>
     <div class="ptab" id="rv-tab-heat" onclick="RVtab('heat',this)">各班需求分析</div>
-    <div class="ptab" id="rv-tab-dups" onclick="RVtab('dups',this)">重複填單 <span id="rv-dups-badge" style="background:var(--rd-bg);color:var(--rd);font-size:10px;padding:1px 6px;border-radius:10px;font-weight:600;margin-left:2px">44</span></div>
+    <div class="ptab" id="rv-tab-dups" onclick="RVtab('dups',this)">手動篩選 <span id="rv-dups-badge" style="background:var(--rd-bg);color:var(--rd);font-size:10px;padding:1px 6px;border-radius:10px;font-weight:600;margin-left:2px">44</span></div>
     <div class="ptab" id="rv-tab-upload" onclick="RVtab('upload',this)">更新問卷資料</div>
     <div class="ptab" id="rv-tab-deleted" onclick="RVtab('deleted',this)">刪除紀錄</div>
   </div>
@@ -778,7 +779,6 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       <select class="fs" id="rv-followup-status" onchange="RVformFillRender()"><option value="">追蹤狀態不拘</option><option value="untracked">尚未追蹤</option><option value="tracked">已追蹤</option></select>
       <div class="sw"><svg width="14" height="14" fill="none" viewBox="0 0 16 16"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.5"/><path d="M11 11l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input class="si" id="rv-form-q" placeholder="搜尋學員姓名..." oninput="RVformFillRender()"></div>
       <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--tx3)">問卷開始填寫：<input type="datetime-local" id="rv-start-dt" style="font-size:12px;padding:3px 6px;border:1px solid var(--bd2);border-radius:6px" onchange="RVstuSetStartDt(this.value)"></div>
-      <label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;color:var(--tx3)"><input type="checkbox" id="rv-before-start" onchange="RVformFillRender()">僅顯示開始前</label>
     </div>
     <div class="tw"><table><thead><tr><th>#</th><th>學員</th><th>館別</th><th>原班資訊</th><th>填表狀態</th><th id="rv-form-th-wl">候補班別與時段志願</th><th id="rv-form-th-fb">後備方案</th><th id="rv-form-th-submit">填單時間</th><th>操作</th></tr></thead><tbody id="rv-form-body"></tbody></table></div>
   </div>
@@ -797,17 +797,33 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
     <div id="rv-heat-body"></div>
   </div>
   <div id="rv-dups" style="display:none">
-    <div class="al al-am" style="margin-bottom:14px">
-      <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M8 5v4M8 11v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-      <span>以下學員有多筆填表記錄。系統預設保留<strong>最新一筆</strong>（綠色）。點選任一筆可切換保留，點「排除所有」可完全移除此人。</span>
+    <div id="rv-dups-subtabs" class="ptabs" style="margin-bottom:12px">
+      <div class="ptab active" id="rv-dups-subtab-dups" onclick="RVdupsSubTab('dups')">重複填單</div>
+      <div class="ptab" id="rv-dups-subtab-early" onclick="RVdupsSubTab('early')">提早填單</div>
     </div>
-    <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center">
-      <button class="btn bp sm" onclick="RVdupsApplyAll()">套用所有選擇</button>
-      <button class="btn bs sm" onclick="RVdupsResetAll()">全部恢復預設（保留最新）</button>
-      <button class="btn bs sm" style="color:var(--rd)" onclick="RVdupsDeleteBeforeStart()">刪除開始前的重複回覆</button>
-      <span style="font-size:12px;color:var(--tx3);margin-left:4px" id="rv-dups-status"></span>
+    <div id="rv-dups-main">
+      <div class="al al-am" style="margin-bottom:14px">
+        <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M8 5v4M8 11v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        <span>以下學員有多筆填表記錄。換班相關的重複，在您選定要保留哪一筆（或標記待與家長確認）之前，續報表單填寫那邊會先當作「未填」。</span>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center">
+        <select class="fs" id="rv-dups-hall" onchange="RVrenderDups()"><option value="">兩館</option><option value="西屯">西屯館</option><option value="北屯">北屯館</option></select>
+        <select class="fs" id="rv-dups-status-filter" onchange="RVrenderDups()"><option value="">狀態不拘</option><option value="pending">待選擇確認</option><option value="pending_parent">待與家長確認</option><option value="resolved">已選定</option><option value="excluded">已排除</option></select>
+        <button class="btn bp sm" onclick="RVdupsApplyAll()">套用所有選擇</button>
+        <button class="btn bs sm" onclick="RVdupsResetAll()">全部恢復預設（保留最新）</button>
+        <button class="btn bs sm" style="color:var(--rd)" onclick="RVdupsDeleteBeforeStart()">刪除開始前的重複回覆</button>
+        <span style="font-size:12px;color:var(--tx3);margin-left:4px" id="rv-dups-status"></span>
+      </div>
+      <div id="rv-dups-body"></div>
     </div>
-    <div id="rv-dups-body"></div>
+    <div id="rv-early-main" style="display:none">
+      <div class="al al-am" style="margin-bottom:14px">
+        <svg width="15" height="15" fill="none" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M8 5v4M8 11v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        <span>以下是早於「問卷開始填寫時間」送出的填表回覆（只有一筆、不是重複填單），在您審核之前，續報表單填寫那邊會先當作「未填」。原班續報的可以直接納入已填；換班續報的如果是偷跑填寫、要請家長重填，可以直接刪除（刪除後會在續報表單填寫顯示「提早填」標籤，點進去仍可查閱原始內容）。</span>
+      </div>
+      <div style="font-size:12px;color:var(--tx3);margin-bottom:10px" id="rv-early-status"></div>
+      <div id="rv-early-body"></div>
+    </div>
   </div>
   <div id="rv-upload" style="display:none">
     <div class="al al-tl" style="margin-bottom:16px">
@@ -5022,6 +5038,165 @@ function RVdupsResetAll(){
   _rvDupsFlashMsg('✓ 已全部恢復預設（保留最新一筆）');
 }
 
+// 2026-12-29新增：「手動篩選」底下「重複填單」／「提早填單」兩個子分頁的
+// 切換（沿用#rv-import-tabs同一套.ptab樣式），切換時記住目前停留在哪個子
+// 分頁，下次從其他分頁切回「手動篩選」時維持原本停留的子分頁
+var _rvDupsSubTab = 'dups';
+function RVdupsSubTab(which){
+  _rvDupsSubTab = which;
+  document.querySelectorAll('#rv-dups-subtabs .ptab').forEach(function(t){ t.classList.remove('active'); });
+  var btn=document.getElementById('rv-dups-subtab-'+which);
+  if(btn) btn.classList.add('active');
+  var mainEl=document.getElementById('rv-dups-main');
+  var earlyEl=document.getElementById('rv-early-main');
+  if(mainEl) mainEl.style.display = which==='dups' ? '' : 'none';
+  if(earlyEl) earlyEl.style.display = which==='early' ? '' : 'none';
+  if(which==='dups') RVrenderDups(); else RVearlyRender();
+}
+
+// 重複填單「待與家長確認」：跟「排除全部」平行的另一種手動狀態，標記之後
+// 續報表單填寫一樣視同未填（見_trialDedupedByName），之後若家長有回覆、
+// 門市老師可以再點進去選定保留哪一筆，或是直接恢復成「待選擇確認」
+function RVdupsPendingParent(name){ RV_CHOICES[name]='pending_parent'; _rvSaveChoices(); RVrenderDups(); }
+
+// 重複填單名字可以點進去看/新增追蹤紀錄（跟續報表單填寫未填表那邊共用同
+// 一份追蹤歷程——同一個人不管從哪個畫面點進去看到的追蹤歷程都一樣），這裡
+// 要把「填單用的姓名」對回「正式生名單的那個位子」才能用同一把key；盡量
+// 搭配這個人最近一筆候補紀錄的館別，縮小候選範圍
+function _rvResolveRosterKeyByName(name, preferHallZh){
+  var roster=(typeof _rvBuildFormalRoster==='function')?_rvBuildFormalRoster():[];
+  var candidates=roster.filter(function(r){ return r.name===name; });
+  if(!candidates.length) return null;
+  if(preferHallZh){
+    var byHall=candidates.filter(function(r){ return r.hallZh===preferHallZh; });
+    if(byHall.length) return byHall[0].key;
+  }
+  return candidates[0].key;
+}
+function RVdupsFollowupOpen(name){
+  var d=RV_DUPS.find(function(x){ return x.name===name; });
+  var preferHall=(d && d.entries && d.entries[0]) ? d.entries[0].hall : null;
+  var key=_rvResolveRosterKeyByName(name, preferHall);
+  if(!key){ alert('在正式生名單裡找不到「'+name+'」，請先到「續報表單填寫」確認學員對應後再試'); return; }
+  RVfollowupOpen(key);
+}
+
+// ── 提早填單：早於問卷開始填寫時間、且「只有一筆」（不是重複填單）的填表
+// 回覆，審核通過前續報表單填寫先當作未填。approved用entryKey記錄誰已經
+// 審核通過；rejected則是刪除前把完整填寫內容備份起來（用姓名當key，因為
+// 刪除之後RV_RAW已經沒有這筆資料了，要能從續報表單填寫那邊的未填列用姓名
+// 查回來），讓追蹤紀錄視窗能顯示「提早填寫內容（已刪除）」
+function _rvEarlyApprovedKey(season){ return 'crm_rv_early_approved_' + season; }
+function _rvGetEarlyApproved(season){
+  try{ var raw = localStorage.getItem(_rvEarlyApprovedKey(season)); if(raw) return JSON.parse(raw) || {}; }catch(e){}
+  return {};
+}
+function _rvSetEarlyApproved(season, obj){
+  try{ localStorage.setItem(_rvEarlyApprovedKey(season), JSON.stringify(obj||{})); }catch(e){}
+}
+function _rvEarlyRejectedKey(season){ return 'crm_rv_early_rejected_' + season; }
+function _rvGetEarlyRejectedAll(season){
+  try{ var raw = localStorage.getItem(_rvEarlyRejectedKey(season)); if(raw) return JSON.parse(raw) || {}; }catch(e){}
+  return {};
+}
+function _rvSetEarlyRejectedAll(season, obj){
+  try{ localStorage.setItem(_rvEarlyRejectedKey(season), JSON.stringify(obj||{})); }catch(e){}
+}
+function _rvGetEarlyRejected(season, name){
+  var all=_rvGetEarlyRejectedAll(season);
+  return (name && all[name]) ? all[name] : [];
+}
+function _rvAddEarlyRejected(season, name, entry){
+  var all=_rvGetEarlyRejectedAll(season);
+  if(!all[name]) all[name]=[];
+  all[name].push({
+    at: Date.now(),
+    by: (typeof _msalEmail !== 'undefined' && _msalEmail) ? _msalEmail : '(未登入/未知帳號)',
+    content: entry
+  });
+  _rvSetEarlyRejectedAll(season, all);
+  return all[name];
+}
+
+function RVearlyApprove(name, submit){
+  var e=null;
+  for(var i=0;i<RV_RAW.length;i++){ if(RV_RAW[i].name===name && RV_RAW[i].submit===submit){ e=RV_RAW[i]; break; } }
+  if(!e) return;
+  var approved=_rvGetEarlyApproved(_curSeason);
+  approved[_rvEntryKey(e)]={at:Date.now(), by:(typeof _msalEmail!=='undefined'&&_msalEmail)?_msalEmail:'(未登入/未知帳號)'};
+  _rvSetEarlyApproved(_curSeason, approved);
+  RVbuildWL();
+  if(typeof RVrender==='function') RVrender();
+  RVstuRender();
+  RVearlyRender();
+  if(typeof RVformFillRender==='function') RVformFillRender();
+}
+
+function RVearlyReject(name, submit){
+  var e=null;
+  for(var i=0;i<RV_RAW.length;i++){ if(RV_RAW[i].name===name && RV_RAW[i].submit===submit){ e=RV_RAW[i]; break; } }
+  if(!e) return;
+  if(!confirm('確定刪除「'+name+'」於 '+(submit||'').slice(0,16)+' 的提早填寫回覆嗎？\n\n刪除後「續報表單填寫」會顯示未填，並標示「提早填」標籤，點進去仍可查閱這筆原始填寫內容；此動作無法復原（真的要讓她重填，需另外請家長正式重新填寫）。')) return;
+  _rvAddEarlyRejected(_curSeason, name, e);
+  RVdupsDeleteEntry(name, submit);
+  RVearlyRender();
+  if(typeof RVformFillRender==='function') RVformFillRender();
+}
+
+function RVearlyRender(){
+  var body=document.getElementById('rv-early-body');
+  var statusEl=document.getElementById('rv-early-status');
+  if(!body) return;
+  var startDt=(typeof RVstuGetStartDt==='function')?RVstuGetStartDt():'';
+  if(!startDt){
+    body.innerHTML="<div style='text-align:center;color:var(--tx3);padding:24px'>請先到「續報表單填寫」設定本季問卷開始填寫時間，才能篩選提早填單</div>";
+    if(statusEl) statusEl.textContent='';
+    return;
+  }
+  var byName={};
+  RV_RAW.forEach(function(e){ if(!byName[e.name]) byName[e.name]=[]; byName[e.name].push(e); });
+  var approved=_rvGetEarlyApproved(_curSeason);
+  var pending=[], approvedCount=0;
+  Object.keys(byName).forEach(function(name){
+    var entries=byName[name];
+    if(entries.length!==1) return; // 多筆的重複填單走「重複填單」那邊處理
+    var e=entries[0];
+    if(!_rvIsBeforeStart(e.submit, startDt)) return;
+    if(approved[_rvEntryKey(e)]) approvedCount++; else pending.push(e);
+  });
+  pending.sort(function(a,b){ return a.submit<b.submit?-1:(a.submit>b.submit?1:0); });
+  if(statusEl) statusEl.textContent='共 '+pending.length+' 筆尚待審核・'+approvedCount+' 筆已納入已填';
+  if(!pending.length){
+    body.innerHTML="<div style='text-align:center;color:var(--tx3);padding:24px'>目前沒有尚待審核的提早填單</div>";
+    return;
+  }
+  var html='';
+  pending.forEach(function(e){
+    var volH='--';
+    if(e.wls&&e.wls.length){
+      var parts=[];
+      e.wls.forEach(function(wl){
+        var ss=(wl.slots||[]).map(function(s){return s.rank+'.'+s.slot;}).join('、');
+        parts.push("<span class='tag "+(CLS_TC[wl.class]||'t-gy')+"' style='margin-right:2px'>"+wl.hall+wl.class+"</span><span style='font-size:11px;color:var(--tx2)'>"+ss+"</span>");
+      });
+      volH=parts.join('<br>');
+    }
+    html+="<div class='dup-card'>";
+    html+="<div style='display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap'>";
+    html+="<span style='font-size:13px;font-weight:600'>"+e.name+"</span>";
+    html+="<span class='tag "+(HCL[e.hall]||'t-gy')+"' style='font-size:10px'>"+e.hall+"</span>";
+    html+="<span style='font-family:monospace;font-size:11px;color:var(--tx3)'>"+(e.submit?e.submit.slice(0,16):'--')+"</span>";
+    html+=_rvPlanTag(e.plan);
+    html+="<div style='margin-left:auto;display:flex;gap:4px'>";
+    html+="<button class='btn bp sm' style='font-size:11px' onclick='RVearlyApprove(\""+e.name.replace(/"/g,'&quot;')+"\",\""+e.submit+"\")'>納入已填</button>";
+    html+="<button class='btn bg sm' style='font-size:11px;color:var(--rd)' onclick='RVearlyReject(\""+e.name.replace(/"/g,'&quot;')+"\",\""+e.submit+"\")'>直接刪除</button>";
+    html+="</div></div>";
+    html+="<div style='font-size:12px;color:var(--tx2);line-height:1.7'>目前班別："+(e.cur_cls||'--')+"　候補志願：<br>"+volH+"</div>";
+    html+="</div>";
+  });
+  body.innerHTML=html;
+}
+
 // 問卷正式開放填寫前常常會有人誤觸或測試填寫，事後又用同一個姓名正式填一次，
 // 形成「重複填單」。與其一筆一筆比對、手動刪除，這裡讓 Kelvin 先在「學員志願
 // 總覽」設定好這一季的問卷開始填寫時間，就能一次把所有重複填單裡「早於開始
@@ -5064,17 +5239,32 @@ function RVrenderDups(){
   // Only show duplicates where at least one entry has plan=change
   // (same-only duplicates don't need manual resolution)
   var allDups=RV_DUPS;
-  var dups=allDups.filter(function(d){
+  var changeDups=allDups.filter(function(d){
     return d.entries.some(function(e){ return e.plan==="change"; });
   });
   // Auto-resolve same-only: pick latest (already default, just skip showing them)
-  var sameOnlyCount = allDups.length - dups.length;
-  var unresolved=dups.filter(function(d){ return RV_CHOICES[d.name]==null; }).length;
-  var excluded=dups.filter(function(d){ return RV_CHOICES[d.name]===-1; }).length;
+  var sameOnlyCount = allDups.length - changeDups.length;
+  // 2026-12-29新增：手動篩選→重複填單的館別／狀態篩選
+  var fh=(document.getElementById('rv-dups-hall')||{}).value||'';
+  var fstatus=(document.getElementById('rv-dups-status-filter')||{}).value||'';
+  function dupStatus(d){
+    var c=RV_CHOICES[d.name];
+    if(c===-1) return 'excluded';
+    if(c==='pending_parent') return 'pending_parent';
+    if(c==null) return 'pending';
+    return 'resolved';
+  }
+  var dups=changeDups;
+  if(fh) dups=dups.filter(function(d){ return d.entries.some(function(e){ return e.hall===fh; }); });
+  if(fstatus) dups=dups.filter(function(d){ return dupStatus(d)===fstatus; });
+
+  var unresolved=changeDups.filter(function(d){ return RV_CHOICES[d.name]==null; }).length;
+  var excluded=changeDups.filter(function(d){ return RV_CHOICES[d.name]===-1; }).length;
+  var pendingParent=changeDups.filter(function(d){ return RV_CHOICES[d.name]==='pending_parent'; }).length;
   var badge=document.getElementById("rv-dups-badge");
-  if(badge) badge.textContent=dups.length; // change-related only
+  if(badge) badge.textContent=changeDups.length; // change-related only, 不受篩選影響
   var status=document.getElementById("rv-dups-status");
-  if(status) status.textContent="共 "+dups.length+" 人需確認（換班相關）・"+(sameOnlyCount||0)+" 人僅原班重複（已自動保留最新）・"+excluded+" 人已排除";
+  if(status) status.textContent="共 "+dups.length+" 人需確認（換班相關）・"+(sameOnlyCount||0)+" 人僅原班重複（已自動保留最新）・"+excluded+" 人已排除・"+pendingParent+" 人待與家長確認";
 
   window._dupSlotMap={};
   RV_RAW.forEach(function(e){ window._dupSlotMap[e.name+"||"+e.submit]=e; });
@@ -5083,20 +5273,26 @@ function RVrenderDups(){
   dups.forEach(function(d){
     var choice=RV_CHOICES[d.name];
     var isExcluded=(choice===-1);
-    var cardCls=isExcluded?"dup-card":(choice!=null?"dup-card resolved":"dup-card conflict");
+    var isPendingParent=(choice==='pending_parent');
+    var cardCls=isExcluded?"dup-card":(isPendingParent?"dup-card pending-parent":(choice!=null?"dup-card resolved":"dup-card conflict"));
     html+="<div class='"+cardCls+"'>";
-    html+="<div style='display:flex;align-items:center;gap:8px;margin-bottom:8px'>";
-    html+="<span style='font-size:13px;font-weight:600'>"+d.name+"</span>";
+    html+="<div style='display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap'>";
+    html+="<span style='font-size:13px;font-weight:600;cursor:pointer' onclick='RVdupsFollowupOpen(\""+d.name.replace(/"/g,'&quot;')+"\")' title='查看/新增追蹤紀錄'>"+d.name+"</span>";
     html+="<span class='tag t-am' style='font-size:10px'>"+d.entries.length+"筆</span>";
     if(isExcluded) html+="<span class='tag t-gy' style='font-size:10px'>已排除</span>";
+    else if(isPendingParent) html+="<span class='tag t-bl' style='font-size:10px'>待與家長確認</span>";
     else if(choice!=null) html+="<span class='tag t-tl' style='font-size:10px'>已選定</span>";
-    else html+="<span class='tag t-am' style='font-size:10px'>預設最新</span>";
+    else html+="<span class='tag t-rd' style='font-size:10px'>待選擇確認</span>";
     html+="<div style='margin-left:auto;display:flex;gap:4px'>";
-    if(isExcluded) html+="<button class='btn bg sm' style='font-size:11px' onclick='RVdupsReset(\""+d.name+"\")'>恢復</button>";
-    else html+="<button class='btn bg sm' style='font-size:11px' onclick='RVdupsExclude(\""+d.name+"\")'>排除全部</button>";
+    if(isExcluded || isPendingParent){
+      html+="<button class='btn bg sm' style='font-size:11px' onclick='RVdupsReset(\""+d.name.replace(/"/g,'&quot;')+"\")'>恢復</button>";
+    } else {
+      html+="<button class='btn bg sm' style='font-size:11px' onclick='RVdupsExclude(\""+d.name.replace(/"/g,'&quot;')+"\")'>排除全部</button>";
+      html+="<button class='btn bg sm' style='font-size:11px' onclick='RVdupsPendingParent(\""+d.name.replace(/"/g,'&quot;')+"\")'>待與家長確認</button>";
+    }
     html+="</div></div>";
     d.entries.forEach(function(e,ei){
-      var isSelected=(!isExcluded)&&((choice==null&&ei===0)||(choice===ei));
+      var isSelected=(!isExcluded)&&(!isPendingParent)&&((choice==null&&ei===0)||(choice===ei));
       var entryCls="dup-entry"+(isSelected?" selected":"")+(isExcluded?" excluded":"");
       var planTag=e.plan==="change"?"<span class='tag t-am' style='font-size:10px'>換班續報</span>":e.plan==="same"?"<span class='tag t-tl' style='font-size:10px'>原班續報</span>":"";
       var mapKey=d.name+"||"+e.submit;
@@ -5117,7 +5313,7 @@ function RVrenderDups(){
     html+="</div>";
   });
   var body=document.getElementById("rv-dups-body");
-  if(body) body.innerHTML=html||"<div style='text-align:center;color:var(--tx3);padding:24px'>無重複填單</div>";
+  if(body) body.innerHTML=html||"<div style='text-align:center;color:var(--tx3);padding:24px'>無重複填單（或不符合當前篩選條件）</div>";
   RVattachDupTooltips();
 }
 
@@ -5797,12 +5993,28 @@ function _trialDedupedByName(){
     byName[e.name].push(e);
   });
   var out={};
+  // 2026-12-29新增：「手動篩選」（重複填單／提早填單）裡還沒審核完的學員，
+  // 先不算已填，等Kelvin/門市老師實際做出決定（選定保留哪一筆、標記待與
+  // 家長確認、或在提早填單納入已填）之後才算數——避免「看起來已填」但其實
+  // 還沒有真正確認的狀態被誤判成已填表
+  var startDt=(typeof RVstuGetStartDt==='function')?RVstuGetStartDt():'';
+  var earlyApproved=(typeof _rvGetEarlyApproved==='function')?_rvGetEarlyApproved(_curSeason):{};
   Object.keys(byName).forEach(function(name){
     var entries=byName[name];
     entries.sort(function(a,b){ return a.submit>b.submit?-1:1; });
-    if(entries.length===1){ out[name]=entries[0]; return; }
+    if(entries.length===1){
+      var only=entries[0];
+      if(startDt && typeof _rvIsBeforeStart==='function' && _rvIsBeforeStart(only.submit, startDt) && !earlyApproved[_rvEntryKey(only)]){
+        return; // 提早填單，還沒在「手動篩選→提早填單」納入已填
+      }
+      out[name]=only;
+      return;
+    }
     var choice=RV_CHOICES[name];
     if(choice===-1) return; // 已排除，視同無填表結果
+    if(choice==='pending_parent') return; // 待與家長確認，先視同未填
+    var needsConfirm=entries.some(function(e){ return e.plan==='change'; });
+    if(choice==null && needsConfirm) return; // 還沒選定保留哪一筆的重複填單（換班相關），先視同未填
     var idx=(choice==null)?0:choice;
     if(entries[idx]) out[name]=entries[idx];
   });
@@ -7049,7 +7261,7 @@ function RVtab(name,el){
   if(name==='form')    RVformFillRender();
   if(name==='wl')      RVrender();
   if(name==='heat')    RVheat();
-  if(name==='dups')    RVrenderDups();
+  if(name==='dups')    RVdupsSubTab(_rvDupsSubTab);
   if(name==='trial')   RVtrialRender();
   if(name==='deleted') RVdeletedRender();
 }
@@ -7087,6 +7299,13 @@ function RVfbTag(fb){
   if(fb==="回到原時段") return "<span class=\'tag t-tl\' style=\'font-size:10px\'>回原班</span>";
   if(fb==="無法續報") return "<span class=\'tag t-rd\' style=\'font-size:10px\'>無法續報</span>";
   return "";
+}
+
+function _rvPlanTag(p){
+  if(p==="change") return "<span class=\'tag t-am\'>換班續報</span>";
+  if(p==="same") return "<span class=\'tag t-tl\'>原班續報</span>";
+  if(p==="rest") return "<span class=\'tag t-rd\'>不續報</span>";
+  return "<span class=\'tag t-gy\'>--</span>";
 }
 
 function RVwlPanel(key){
@@ -7291,6 +7510,33 @@ function RVfollowupRender(){
         '</div>';
       }).join('')
     : '<div style="font-size:12px;color:var(--tx3);padding:6px 0">尚無追蹤紀錄</div>';
+  // 2026-12-29新增：如果這個人在「手動篩選→提早填單」曾經有提早偷跑填寫
+  // 被刪除的回覆，Kelvin之前選擇把這段內容併入這個既有的「追蹤紀錄」視窗
+  // 裡顯示（唯讀，僅供查閱），不另外開一個新視窗
+  var _earlyRej=(typeof _rvGetEarlyRejected==='function')?_rvGetEarlyRejected(_curSeason, r.name):[];
+  var earlyHTML='';
+  if(_earlyRej.length){
+    earlyHTML='<div style="margin-bottom:12px;padding:10px;border:1px solid var(--am);border-radius:8px;background:var(--am-bg)">'+
+      '<div style="font-size:12px;font-weight:600;color:var(--am);margin-bottom:6px">提早填寫內容（已刪除，僅供查閱）</div>'+
+      _earlyRej.map(function(it){
+        var e=it.content||{};
+        var volH='--';
+        if(e.wls&&e.wls.length){
+          var parts=[];
+          e.wls.forEach(function(wl){
+            var ss=(wl.slots||[]).map(function(s2){return s2.rank+'.'+s2.slot;}).join('、');
+            parts.push(wl.hall+wl.class+' '+ss);
+          });
+          volH=parts.join('；');
+        }
+        return '<div style="font-size:12px;color:var(--tx2);line-height:1.7;margin-bottom:4px">'+
+          '<span style="font-family:monospace;color:var(--tx3)">'+(e.submit?e.submit.slice(0,16):'--')+'</span>　'+
+          (typeof _rvPlanTag==='function'?_rvPlanTag(e.plan):'')+'　目前班別：'+(e.cur_cls||'--')+'<br>候補志願：'+volH+
+          '<div style="font-size:10px;color:var(--tx3);margin-top:2px">刪除時間：'+_rvFmtDeletedAt(it.at)+' · '+(it.by||'')+'</div>'+
+        '</div>';
+      }).join('')+
+    '</div>';
+  }
   modal.innerHTML='<div class="mgmt-pn" style="width:480px">'+
     '<div class="mgmt-hd"><div>'+
       '<div style="font-size:15px;font-weight:700">追蹤紀錄：'+r.name+'</div>'+
@@ -7298,6 +7544,7 @@ function RVfollowupRender(){
     '</div>'+
     '<button style="margin-left:auto;background:none;border:none;cursor:pointer;color:var(--tx3);font-size:20px" onclick="document.getElementById(\'rv-followup-modal\').classList.remove(\'open\')">×</button></div>'+
     '<div class="mgmt-bd">'+
+      earlyHTML+
       '<div style="margin-bottom:12px;max-height:240px;overflow-y:auto">'+histHTML+'</div>'+
       '<div style="display:flex;flex-direction:column;gap:8px">'+
         '<span style="font-size:12px;color:var(--tx3)">新增追蹤內容</span>'+
@@ -7570,7 +7817,6 @@ function RVformFillRender(){
   var _rvStartDt=(typeof RVstuGetStartDt==='function')?RVstuGetStartDt():'';
   var _rvStartDtInput=document.getElementById('rv-start-dt');
   if(_rvStartDtInput && document.activeElement!==_rvStartDtInput) _rvStartDtInput.value=_rvStartDt;
-  var _rvBeforeStartOnly=(document.getElementById('rv-before-start')||{}).checked;
 
   var stats=_rvStuStats();
   var dedup=_trialDedupedByName();
@@ -7634,7 +7880,6 @@ function RVformFillRender(){
     if(q && row.rawName.toLowerCase().indexOf(q)<0 && row.dispName.toLowerCase().indexOf(q)<0) return false;
     if(fp && e.plan!==fp) return false;
     if(fh && row.hallZh!==fh) return false;
-    if(_rvBeforeStartOnly && !_rvIsBeforeStart(e.submit, _rvStartDt)) return false;
     return true;
   }).sort(function(a,b){
     return (b.entry.submit||"")<(a.entry.submit||"")?-1:(b.entry.submit||"")>(a.entry.submit||"")?1:0;
@@ -7644,7 +7889,7 @@ function RVformFillRender(){
   // 「方案」篩選跟「只顯示開始前」篩選都是針對已填表的紀錄才有意義，未填
   // 表的人沒有方案、也沒有填單時間可以比較，選了這兩種篩選就不列出未填的人
   var unfilledRows=[];
-  if(fst!=='filled' && !fp && !_rvBeforeStartOnly){
+  if(fst!=='filled' && !fp){
     unfilledRows=stats.match.roster.filter(function(r){
       if(fh && r.hallZh!==fh) return false;
       if(q && r.name.toLowerCase().indexOf(q)<0) return false;
@@ -7710,12 +7955,16 @@ function RVformFillRender(){
     // 「代填續報」按鈕維持原本功能，要加stopPropagation避免點按鈕時又把
     // 整列的追蹤視窗一起彈出來
     var _fuLatest=_rvLatestFollowup(_curSeason, r.key);
+    // 2026-12-29新增：如果這個人在「手動篩選→提早填單」曾經被刪除過提早
+    // 偷跑填寫的回覆，這裡多顯示一個「提早填」標籤提醒門市老師（追蹤紀錄
+    // 視窗點進去可以查閱被刪除的原始內容）
+    var _earlyRej=(typeof _rvGetEarlyRejected==='function')?_rvGetEarlyRejected(_curSeason, r.name):[];
     html+="<tr onclick=\"RVfollowupOpen('"+r.key.replace(/'/g,"\\'")+"')\" style=\"cursor:pointer\">";
     html+="<td style='font-family:monospace;font-size:11px;color:var(--tx3)'>"+rowNo+"</td>";
     html+="<td><div class='tn'>"+r.name+"</div></td>";
     html+="<td><span class='tag "+(HCL[r.hallZh]||'t-gy')+"' style='font-size:11px'>"+r.hallZh+"</span></td>";
     html+="<td style='font-size:12px;color:var(--tx2)'>"+r.letter+' 週'+r.day+' '+r.time+' '+r.teacher+"</td>";
-    html+="<td><span class='tag t-gy' style='font-size:11px'>未填</span></td>";
+    html+="<td><span class='tag t-gy' style='font-size:11px'>未填</span>"+(_earlyRej.length?" <span class='tag t-am' style='font-size:10px'>提早填</span>":"")+"</td>";
     // 候補班別與時段志願/後備方案/填單時間這三欄，未填表的人一定是空白、
     // 沒有意義（真的填表之後這一列就會變成已填表那邊的列），改放最近一次
     // 追蹤時間/追蹤內容/追蹤人，讓門市老師一眼看到目前追蹤到哪裡
