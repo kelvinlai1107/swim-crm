@@ -494,7 +494,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
         <input class="fs" id="sp-cfg-lib" placeholder="DocLib3" style="width:100%;margin-top:4px">
       </label>
       <label style="font-size:13px;font-weight:500;display:block;margin-bottom:12px">資料夾路徑（用 / 分隔）
-        <input class="fs" id="sp-cfg-folder" placeholder="Claude/LALASO CRM/JSON" style="width:100%;margin-top:4px">
+        <input class="fs" id="sp-cfg-folder" placeholder="LALASO CRM/JSON" style="width:100%;margin-top:4px">
       </label>
       <label style="font-size:13px;font-weight:500;display:block;margin-bottom:12px">檔案名稱
         <input class="fs" id="sp-cfg-file" placeholder="swim-crm-data.json" style="width:100%;margin-top:4px">
@@ -2035,7 +2035,7 @@ var PERM_FILE = "swim-crm-permissions.json";
 var _permDriveId = null, _permSiteId = null;
 
 function permGetConfig(){
-  var def = { site: "https://lalaso.sharepoint.com/sites/c-level2/", lib: "DocLib", folder: "Claude/LALASO CRM/JSON" };
+  var def = { site: "https://lalaso.sharepoint.com/sites/c-level2/", lib: "DocLib4", folder: "LALASO CRM/JSON" };
   try{
     var raw = localStorage.getItem("sp_sync_cfg");
     if(raw){
