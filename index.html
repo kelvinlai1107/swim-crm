@@ -5654,7 +5654,14 @@ function RVtrialRender(){
       // 換班生（跟候補拖進來的是同一套樣式／同一套RVtrialAssignCandidate
       // 處理邏輯，差別只在拖曳起點不是候補名單而是已經坐著的原班生）
       var cursorStyle = r.trial==='keep' ? ';cursor:grab' : '';
-      h+='<div'+(r.trial==='keep'?' draggable="true" ondragstart="RVtrialDragStart(event,\''+r.name.replace(/'/g,"\\'")+'\')"':'')+' style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;'+nameColor+cursorStyle+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+r.name+_rvSpecialBadge(r.special)+'</div>';
+      // 2026-12-29新增：顯示在原班位置、_trial==='keep'的學員，有可能是真的
+      // 確認「原班續報」，也有可能根本還沒填表（一鍵帶入原班學員只要不是
+      // 填了換班/不續報就會先帶進來，未填表的人也會被當成預設續報帶進來），
+      // 兩種情況畫面看起來一模一樣，Kelvin反映分不出來——改成對照dedupedByName
+      // (學員志願總覽的填表結果)，完全查不到這個人的任何填表紀錄時，就在
+      // 姓名後面加註「（未填）」提醒這其實是預設帶入、不是學員自己確認過的
+      var _keepUnfilledTag = (r.trial==='keep' && !dedupedByName[r.name]) ? '<span style="color:#999;font-weight:400">（未填）</span>' : '';
+      h+='<div'+(r.trial==='keep'?' draggable="true" ondragstart="RVtrialDragStart(event,\''+r.name.replace(/'/g,"\\'")+'\')"':'')+' style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;'+nameColor+cursorStyle+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+r.name+_keepUnfilledTag+_rvSpecialBadge(r.special)+'</div>';
     });
     // 不續報／換班的原班學員，小灰字列在下面備查——換班的字體稍大一點、顏色
     // 深一點並加粗，跟不續報做出區隔；換班的姓名滑鼠移上去還會顯示他換班的
