@@ -58,6 +58,7 @@ sandbox.document = {
   body: { appendChild: function(){} }
 };
 
+vmRun(extractFn('_rvShortReason'));
 vmRun(extractFn('attachTrialSeatTooltips'));
 
 // ---- Case 1：真的從候補名單拖進來的換班生（plan==='change'，有候補志願
@@ -73,7 +74,9 @@ vmRun(extractFn('attachTrialSeatTooltips'));
   el._fire('mouseenter');
   var out = tipEl.innerHTML;
   assert(out.indexOf('換班生') >= 0, 'Case1: 彈窗標題要標示「換班生」');
-  assert(out.indexOf('能力升級要換班') >= 0, 'Case1: 應該顯示換班原因');
+  // 2026-12-29起：換班原因改成只顯示簡短的中文版本（_rvShortReason）
+  assert(out.indexOf('能力升級') >= 0 && out.indexOf('能力升級要換班') < 0,
+    'Case1: 應該顯示簡短版的換班原因（能力升級），不是完整原文（能力升級要換班）');
   assert(out.indexOf('週五 17:20') >= 0, 'Case1: 應該顯示候補志願時段');
   assert(out.indexOf('填單') >= 0, 'Case1: 應該顯示填單時間');
   assert(out.indexOf('原班時段') < 0, 'Case1: 不應該顯示「原班時段」字樣，這是真的候補換班生，不是原班續報被移動的');
@@ -138,7 +141,8 @@ vmRun(extractFn('attachTrialSeatTooltips'));
   sandbox.attachTrialSeatTooltips(dedupedByName);
   el._fire('mouseenter');
   var out = tipEl.innerHTML;
-  assert(out.indexOf('單純原本時間無法安排') >= 0, 'Case5: 應該照樣顯示換班原因');
+  assert(out.indexOf('原時間無法') >= 0 && out.indexOf('單純原本時間無法安排') < 0,
+    'Case5: 應該照樣顯示簡短版的換班原因（原時間無法），不是完整原文');
   assert(out.indexOf('週四 10:30') >= 0, 'Case5: 應該照樣顯示候補志願時段');
   assert(out.indexOf('填單') >= 0, 'Case5: 應該照樣顯示填單時間');
   assert(out.indexOf('原班') >= 0, 'Case5: 就算有候補志願資料，也要一併顯示原班資訊');

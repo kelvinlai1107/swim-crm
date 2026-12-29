@@ -6048,6 +6048,24 @@ function RVtrialDropWaitlist(ev, hall){
   RVtrialUnassignCandidate(hall, name);
 }
 
+// 問卷「我是因為... Because....」這題的選項文字是中英文對照（給家長雙語
+// 閱讀用），完整顯示在畫面上太佔空間、也不好一眼看懂（彈窗、候補表格欄位
+// 都放不下），這裡取中文開頭的關鍵字當畫面上顯示用的簡短版本：
+//   單純原本時間無法安排... -> 原時間無法
+//   年紀超過需要升班...     -> 年紀超過
+//   能力升級要換班...       -> 能力升級
+//   其他...（含自訂文字）   -> 其他
+// 資料本身(RV_RAW/e.change_reason)完全不變，只有顯示的時候套用這個函式，
+// 跟RVfbTag/fbTag把後備方案的值轉成顯示用標籤是同一種做法
+function _rvShortReason(text){
+  text=(text||'').toString();
+  if(text.indexOf('單純原本時間無法安排')===0) return '原時間無法';
+  if(text.indexOf('年紀超過需要升班')===0) return '年紀超過';
+  if(text.indexOf('能力升級要換班')===0) return '能力升級';
+  if(text.indexOf('其他')===0) return '其他';
+  return text; // 不認得的（例如舊資料、手動代填輸入的自訂文字）原樣顯示，不要憑空消失資訊
+}
+
 function attachTrialTooltips(){
   var tip=document.getElementById('rv-trial-tip');
   if(!tip){
@@ -6067,7 +6085,7 @@ function attachTrialTooltips(){
       if(el.dataset.cls) th+=" · "+el.dataset.cls;
       th+=" · 本格 <span style='color:"+pc(sr)+";font-weight:700'>志"+sr+"</span></div>";
       if(el.dataset.curcls) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>原班："+el.dataset.curcls+(el.dataset.curslot?"（"+el.dataset.curslot+"）":"")+"</div>";
-      if(el.dataset.reason) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>換班原因："+el.dataset.reason+"</div>";
+      if(el.dataset.reason) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>換班原因："+_rvShortReason(el.dataset.reason)+"</div>";
       if(el.dataset.special) th+="<div style='font-size:11px;color:var(--rd);margin-bottom:7px'>⚠ 特殊需求："+el.dataset.special+"</div>";
       th+="<div style='font-size:11px;font-weight:600;color:var(--tx3);margin-bottom:3px'>所有志願時段</div>";
       (el.dataset.allslots||"").split("|").forEach(function(s){
@@ -6111,7 +6129,7 @@ function attachTrialFootnoteTooltips(dedupedByName){
       var name=el.dataset.fnName;
       var resolved=dedupedByName[name];
       var th="<div style='font-weight:700;font-size:13px;margin-bottom:6px'>"+name+" <span style='font-size:11px;color:var(--tx3);font-weight:400'>換班志願</span></div>";
-      if(resolved && resolved.change_reason) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>換班原因："+resolved.change_reason+"</div>";
+      if(resolved && resolved.change_reason) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>換班原因："+_rvShortReason(resolved.change_reason)+"</div>";
       if(resolved && resolved.special_note) th+="<div style='font-size:11px;color:var(--rd);margin-bottom:7px'>⚠ 特殊需求："+resolved.special_note+"</div>";
       if(!resolved || !resolved.wls || !resolved.wls.length){
         th+="<div style='font-size:11px;color:var(--tx3)'>無候補志願資料</div>";
@@ -6189,7 +6207,7 @@ function attachTrialSeatTooltips(dedupedByName){
       var resolved=dedupedByName[name];
       var th="<div style='font-weight:700;font-size:13px;margin-bottom:6px'>"+name+" <span style='font-size:11px;color:var(--tx3);font-weight:400'>換班生</span></div>";
       if(resolved && resolved.plan==='change'){
-        if(resolved.change_reason) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>換班原因："+resolved.change_reason+"</div>";
+        if(resolved.change_reason) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>換班原因："+_rvShortReason(resolved.change_reason)+"</div>";
         if(!resolved.wls || !resolved.wls.length){
           th+="<div style='font-size:11px;font-weight:600;color:var(--tx3);margin-bottom:3px'>所有志願時段</div>";
           th+="<div style='font-size:11px;color:var(--tx3)'>無候補志願資料</div>";
@@ -6710,7 +6728,15 @@ function RVhandleUpload(evt){
         // 真實回覆、比對 Excel 實際欄位內容才發現的
         var curClsRaw=((r[2]||"").toString())+((r[3]||"").toString());
         var reasonRaw=((r[6]||"").toString())+((r[7]||"").toString());
-        var fbRaw=(r[24]||"").toString();
+        // Y 欄「若以上時段皆未候補成功」（後備方案：請老師幫忙／回到原時段／
+        // 無法續報）原本只讀 r[24] 一欄，結果跟 C/D、E/F、G/H 欄一樣其實也是
+        // 西屯/北屯分流題（這一題在問卷設計裡也是兩個分支各自獨立、文字完全
+        // 相同的題目——跟surveycake-function/src/lib/mapRecord.js裡webhook
+        // 那邊用findAnsweredBySubject()處理FALLBACK_SUBJECT是同一題，兩邊
+        // 要吃到的資料結構必須一致），只讀一欄會漏掉另一個分支選「請老師幫忙」
+        // 的人，造成Kelvin反映的「後備方案選請老師幫忙的都沒有抓進來」。改成
+        // 跟其他分流題一樣兩欄相加取到有值的那一個（Y 欄西屯、Z 欄北屯）
+        var fbRaw=((r[24]||"").toString())+((r[25]||"").toString());
         // AA 欄「先休息原因或想給老師的話」不分館別、單一欄位，選「不續報」
         // 的人才會有值
         var restReasonRaw=(r[26]||"").toString();
@@ -7346,7 +7372,7 @@ function RVformFillRender(){
     html+="<td><div class='tn'>"+row.dispName+"</div>"+(row.dispName!==row.rawName?"<div style='font-size:10px;color:var(--tx3)'>填表："+row.rawName+"</div>":"")+"</td>";
     html+="<td><span class='tag "+(HCL[row.hallZh]||'t-gy')+"' style='font-size:11px'>"+row.hallZh+"</span></td>";
     html+="<td style='font-size:12px;color:var(--tx2)'>"+row.infoLabel+"</td>";
-    var _reasonH = (e.plan==="change" && e.change_reason) ? "<div style='font-size:10px;color:var(--tx3);margin-top:2px;max-width:140px'>原因："+e.change_reason+"</div>" :
+    var _reasonH = (e.plan==="change" && e.change_reason) ? "<div style='font-size:10px;color:var(--tx3);margin-top:2px;max-width:140px'>原因："+_rvShortReason(e.change_reason)+"</div>" :
       (e.plan==="rest" && e.rest_reason) ? "<div style='font-size:10px;color:var(--tx3);margin-top:2px;max-width:140px'>原因："+e.rest_reason+"</div>" : "";
     html+="<td><span class='tag t-tl' style='font-size:11px'>已填</span> "+planTag(e.plan)+proxyTag+_reasonH+"</td>";
     html+="<td style='line-height:1.8'>"+volH+"</td>";

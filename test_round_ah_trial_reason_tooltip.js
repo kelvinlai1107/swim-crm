@@ -95,11 +95,15 @@ sandbox._people = [personEl];
 var tipEl = { style:{}, innerHTML:'' };
 sandbox._els['rv-trial-tip'] = tipEl;
 
+vmRun(extractFn('_rvShortReason'));
 vmRun(extractFn('attachTrialTooltips'));
 sandbox.attachTrialTooltips();
 personEl._fire('mouseenter');
 assert(tipEl.innerHTML.indexOf('換班原因') >= 0, '候補卡片彈窗應該出現「換班原因」這個標籤');
-assert(tipEl.innerHTML.indexOf("單純原本時間無法安排 It's simply because...") >= 0, '彈窗內容應該包含實際的換班原因文字');
+// 2026-12-29起：換班原因改成只顯示簡短的中文版本（_rvShortReason），
+// 不再顯示完整的中英文對照原文，避免彈窗太佔空間
+assert(tipEl.innerHTML.indexOf('原時間無法') >= 0, '彈窗內容應該顯示簡短版的換班原因（原時間無法），不是完整中英文原文');
+assert(tipEl.innerHTML.indexOf("It's simply because") < 0, '不應該再顯示完整的英文原文');
 
 var personElNoReason = makeFakeEl({ name:'林小美', home:'西屯', cls:'兒童E', slotrank:'1', submit:'2026-12-03 09:00', allslots:'志1.週四 18:00', fallback:'', curcls:'', curslot:'', reason:'' });
 sandbox._people = [personElNoReason];
@@ -119,7 +123,8 @@ sandbox.attachTrialFootnoteTooltips(dedupedByName);
 fnEl._fire('mouseenter');
 var fnTipHtml = sandbox._els['rv-trial-fn-tip'].innerHTML;
 assert(fnTipHtml.indexOf('換班原因') >= 0, '腳註彈窗也應該出現「換班原因」');
-assert(fnTipHtml.indexOf('年紀超過需要升班') >= 0, '腳註彈窗內容應該包含實際的換班原因文字');
+assert(fnTipHtml.indexOf('年紀超過') >= 0 && fnTipHtml.indexOf('年紀超過需要升班') < 0,
+  '腳註彈窗內容應該顯示簡短版的換班原因（年紀超過），不是完整原文（年紀超過需要升班）');
 
 // ---- Round AM：特殊需求跟換班原因走同一套彈窗，也要顯示出來 ----
 var personWithSpecial = sandbox.buildPerson({
