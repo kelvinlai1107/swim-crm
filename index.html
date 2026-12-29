@@ -821,6 +821,10 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
     </div>
     <input type="file" id="rv-file-input" accept=".xlsx" style="display:none" onchange="RVhandleUpload(event)">
     <div id="rv-upload-status" style="margin-top:14px"></div>
+    <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--bd)">
+      <div style="font-size:12px;color:var(--tx3);margin-bottom:8px">以下操作會清空本季所有問卷回覆資料（含代填紀錄、重複填單選擇、刪除紀錄、追蹤紀錄），用於需要整季重新測試或重新開始候補作業時，動作無法復原。</div>
+      <button class="btn bs sm" style="color:var(--rd)" onclick="RVclearAllSurveyData()">🗑️ 一鍵清空本季問卷回覆</button>
+    </div>
   </div>
   <div id="rv-deleted" style="display:none">
     <div class="al al-am" style="margin-bottom:16px">
@@ -6944,6 +6948,22 @@ function RVhandleUpload(evt){
     }catch(err){status.innerHTML="<div class='al al-rd'>❌ 解析失敗："+err.message+"</div>";}
   };
   reader.readAsArrayBuffer(file);
+}
+
+// 2026-12-29新增：Kelvin要整季重新測試候補流程時，想要有一個「一鍵清空」
+// 按鈕，不用靠重新上傳Excel去間接覆蓋——把本季(_curSeason)所有問卷回覆相關
+// 的資料都清掉，包含手動代填紀錄、重複填單選擇、刪除紀錄(tombstone)、比對
+// 基準(baseline)、以及續報表單填寫新增的追蹤紀錄，讓這一季徹底回到「還沒
+// 上傳過問卷」的狀態，可以重新上傳Excel從頭開始
+function RVclearAllSurveyData(){
+  if(!confirm('確定要清空「'+_curSeason+'」本季所有問卷回覆資料嗎？\n\n包含：問卷填寫記錄、代填續報紀錄、重複填單選擇、刪除紀錄、追蹤紀錄。\n此動作無法復原。')) return;
+  try{ localStorage.removeItem('crm_rv_raw_'+_curSeason); }catch(ex){}
+  try{ localStorage.removeItem('crm_rv_choices_'+_curSeason); }catch(ex){}
+  try{ localStorage.removeItem('crm_rv_deleted_'+_curSeason); }catch(ex){}
+  try{ localStorage.removeItem('_rv_baseline_'+_curSeason); }catch(ex){}
+  try{ localStorage.removeItem('crm_rv_followup_'+_curSeason); }catch(ex){}
+  RVinit();
+  alert('已清空「'+_curSeason+'」本季所有問卷回覆資料，可以重新上傳 Excel。');
 }
 
 function RVinit(){
