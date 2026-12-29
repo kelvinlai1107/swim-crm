@@ -5557,7 +5557,10 @@ function RVtrialRender(){
         // 備查資料（原本的班級/時段），滑鼠移上去的彈窗(attachTrialSeatTooltips)
         // 會用來顯示「原班時段」；真正從候補名單拖進來的換班生沒有這個值，
         // 彈窗改顯示他填表的換班志願資料
-        var mfAttr = r.movedFrom ? (' data-movedfrom="'+(r.movedFrom.cls+' 週'+r.movedFrom.day+' '+r.movedFrom.time).replace(/"/g,'&quot;')+'"') : '';
+        // 原班資訊要跟全站其他地方（班級管理/正式生名單等）同一種寫法：
+        // 週X HH:MM Y班 老師代號——之前漏了老師代號，Kelvin反映彈窗裡的
+        // 原班資訊也要看得到是哪個老師的班
+        var mfAttr = r.movedFrom ? (' data-movedfrom="'+('週'+r.movedFrom.day+' '+r.movedFrom.time+' '+r.movedFrom.cls+'班 '+r.movedFrom.teacher).replace(/"/g,'&quot;')+'"') : '';
         // 原班續報的學員被拖去別的時段協調換班，如果繞了一圈又被拖回原本
         // 那個班級/時段（例如試著換到別班結果沒談成，又挪回來），這其實不是
         // 「候補名單換班進來的新生」，繼續用橘底紅字會讓Kelvin誤以為是真的
@@ -5925,7 +5928,10 @@ function RVtrialAssignCandidate(hall, name, slotIdx){
     var srcSeat=srcSlotsArr[already.slotIdx].students[already.seatIdx];
     if(srcSeat._trial==='keep'){
       var srcSl=srcSlotsArr[already.slotIdx];
-      movedFrom={day:srcSl.day, time:srcSl.time, cls:srcSl.cls, teacher:srcSl.teacher};
+      // seatIdx也存起來（不只day/time/cls/teacher）：之後如果這個人又被拖
+      // 回候補名單(RVtrialUnassignCandidate)，才能把原本那個座位準確復原
+      // 回去，而不是隨便找一個空位頂替
+      movedFrom={day:srcSl.day, time:srcSl.time, cls:srcSl.cls, teacher:srcSl.teacher, seatIdx:already.seatIdx};
     } else if(srcSeat._movedFrom){
       movedFrom=srcSeat._movedFrom;
     }
@@ -5957,7 +5963,48 @@ function RVtrialAssignCandidate(hall, name, slotIdx){
 function RVtrialUnassignCandidate(hall, name){
   var seated=_trialIsSeated(hall, name, true); // 同上，取消指定時也要連keep座位一起找
   if(!seated) return;
-  _trialVacateSeat(hall, seated.slotIdx, seated.seatIdx);
+  var slots=hall==='X'?SLOTS_X:SLOTS_B;
+  var destSeat=slots[seated.slotIdx].students[seated.seatIdx];
+  var movedFrom=destSeat._movedFrom; // 要在_trialVacateSeat清掉這個欄位之前先記下來
+  var removed=_trialVacateSeat(hall, seated.slotIdx, seated.seatIdx);
+  // 這個候補生原本是「原班續報」被手動拖來協調換班需求的(movedFrom)，現在
+  // 改成退回候補名單、不是真的安排進某一班了——要把原本那個座位復原回去
+  // （填回名字、改回keep狀態），這樣原班那一格才會重新顯示「XXX（換班）」
+  // 的灰字備查(buildDisplayRows依seat._trial==='keep'+dedupedByName現場
+  // 判斷要不要顯示，不是看_vacated)；正式生名單(SEAT_X/SEAT_B)也要補回
+  // 對應那一筆紀錄，不然這個人會從正式生名單整個消失不見
+  if(movedFrom){
+    var origSl=null;
+    for(var i=0;i<slots.length;i++){
+      var s=slots[i];
+      if(s.day===movedFrom.day && s.time===movedFrom.time && s.cls===movedFrom.cls && s.teacher===movedFrom.teacher){ origSl=s; break; }
+    }
+    if(origSl){
+      var origSeatIdx = (movedFrom.seatIdx!=null && origSl.students[movedFrom.seatIdx] && origSl.students[movedFrom.seatIdx].empty) ? movedFrom.seatIdx : -1;
+      if(origSeatIdx<0){
+        for(var j=0;j<origSl.students.length;j++){ if(origSl.students[j].empty){ origSeatIdx=j; break; } }
+      }
+      if(origSeatIdx>=0){
+        var origSeat=origSl.students[origSeatIdx];
+        origSeat.name=name; origSeat.empty=false; origSeat._trial='keep';
+        origSeat.special=(removed&&removed.special)||false;
+        origSeat.upgrade=(removed&&removed.upgrade)||'';
+        var seatArr=hall==='X'?SEAT_X:SEAT_B;
+        var hallZh=(hall==='X'?'西屯':'北屯');
+        seatArr.push({order:String(origSeat.order),teacher:origSl.teacher,day:origSl.day,time:origSl.time,
+          cls:origSl.cls,
+          parent:(removed&&removed.parent)||'',
+          name:name,
+          dob:(removed&&removed.dob)||'',
+          total_s:(removed&&removed.total_s)||'',
+          seasons:(removed&&removed.seasons)||'',
+          phone:(removed&&removed.phone)||'',
+          special:(removed&&removed.special)||false,
+          upgrade:(removed&&removed.upgrade)||'',
+          hall:hallZh});
+      }
+    }
+  }
   cmSaveLocal();
   RVtrialRender();
   if(typeof formalGridRender==='function') formalGridRender();
@@ -6152,11 +6199,16 @@ function attachTrialSeatTooltips(dedupedByName){
           });
         }
         if(resolved.submit) th+="<div style='margin-top:4px;padding-top:7px;border-top:1px solid var(--bd);font-size:11px;color:var(--tx3)'>填單："+resolved.submit+"</div>";
-      } else if(el.dataset.movedfrom){
-        th+="<div style='font-size:11px;color:var(--tx3)'>原本是原班續報，由門市老師手動安排換班</div>";
-        th+="<div style='font-size:11px;color:var(--tx3);margin-top:4px'>原班："+el.dataset.movedfrom+"</div>";
-      } else {
+      } else if(!el.dataset.movedfrom){
         th+="<div style='font-size:11px;color:var(--tx3)'>無志願填寫資訊</div>";
+      }
+      // 原班資訊：不管這個換班生是不是也有填表候補志願資料，只要有movedfrom
+      // (原本坐在原班續報座位、被手動拖來這裡協調換班)就要顯示原班是哪一班、
+      // 哪個時段、哪個老師——Kelvin反映之前兩段是互斥的if/else，有填表資料
+      // 時反而看不到原班資訊，但這兩個其實不衝突，應該都顯示
+      if(el.dataset.movedfrom){
+        if(!(resolved && resolved.plan==='change')) th+="<div style='font-size:11px;color:var(--tx3)'>原本是原班續報，由門市老師手動安排換班</div>";
+        th+="<div style='font-size:11px;color:var(--tx3);margin-top:4px'>原班："+el.dataset.movedfrom+"</div>";
       }
       if(resolved && resolved.special_note) th+="<div style='font-size:11px;color:var(--rd);margin-top:7px'>⚠ 特殊需求："+resolved.special_note+"</div>";
       tip.innerHTML=th;

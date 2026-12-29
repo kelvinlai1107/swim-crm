@@ -123,5 +123,27 @@ vmRun(extractFn('attachTrialSeatTooltips'));
   assert(out.indexOf('undefined') < 0, 'Case4: 不應該出現undefined字樣');
 })();
 
+// ---- Case 5(2026-12-29新增)：既是真的從候補名單填表過的換班生(plan===
+// 'change'，有候補志願資料)，同時又是從某個原班續報座位被手動拖過來的
+// (有movedFrom)——Kelvin的實際情境(張可柔)：兩種資訊都要顯示，不能像
+// 原本的if/else互斥寫法一樣，有候補志願資料就看不到原班資訊。原班資訊
+// 也要帶老師代號，不是只有班級/星期/時段 ----
+(function(){
+  var tipEl = { style:{}, innerHTML:'' };
+  sandbox._els['rv-trial-tip'] = tipEl;
+  var el = makeFakeEl({ name:'張可柔', movedfrom:'週五 10:30 A班 MA' });
+  sandbox._els['rv-trial-body'] = makeQSAMock([el]);
+  var dedupedByName = { '張可柔': { plan:'change', change_reason:'單純原本時間無法安排', submit:'2026-12-29 07:01:58',
+    wls:[{hall:'西屯', class:'親子A', slots:[{rank:1, slot:'週四 10:30'}]}] } };
+  sandbox.attachTrialSeatTooltips(dedupedByName);
+  el._fire('mouseenter');
+  var out = tipEl.innerHTML;
+  assert(out.indexOf('單純原本時間無法安排') >= 0, 'Case5: 應該照樣顯示換班原因');
+  assert(out.indexOf('週四 10:30') >= 0, 'Case5: 應該照樣顯示候補志願時段');
+  assert(out.indexOf('填單') >= 0, 'Case5: 應該照樣顯示填單時間');
+  assert(out.indexOf('原班') >= 0, 'Case5: 就算有候補志願資料，也要一併顯示原班資訊');
+  assert(out.indexOf('週五 10:30 A班 MA') >= 0, 'Case5: 原班資訊要包含老師代號(MA)，不是只有班級/星期/時段');
+})();
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

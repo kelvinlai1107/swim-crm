@@ -74,5 +74,26 @@ assert(legendSrc.indexOf('RV_TRIAL_COLORS.backHome') >= 0, '底色說明要包�
 assert(legendSrc.indexOf('RV_TRIAL_NEW_STATUS') >= 0, '底色說明也要涵蓋「+新增新生」的新生/待確認新生/聯絡中新生三種顏色');
 assert(html.indexOf('RVtrialLegendRender();') >= 0, 'RVtrialRender()畫面重畫時要連同底色說明一起重畫(呼叫RVtrialLegendRender)');
 
+// ---- (3)(2026-12-29新增)：data-movedfrom屬性(原班資訊)要包含老師代號，
+// 不是只有班級/星期/時段——Kelvin反映彈窗的原班資訊也要看得到是哪個老師 ----
+function extractMfAttrLine() {
+  // 不能用簡單的[^;]*;抓到結尾——這一行裡用到的HTML實體&quot;本身就包含一
+  // 個分號，會在那邊被誤判成語句結尾，所以改成抓到這一行真正的結尾字樣
+  // (': \'\';')為止
+  const start = html.indexOf('var mfAttr = ');
+  if (start < 0) throw new Error('mfAttr line not found');
+  const endMarker = "+'\"') : '';";
+  const end = html.indexOf(endMarker, start);
+  if (end < 0) throw new Error('mfAttr line end marker not found');
+  return html.slice(start, end + endMarker.length);
+}
+(function(){
+  var mfLine = extractMfAttrLine();
+  var fn = new Function('r', mfLine + '\nreturn mfAttr;');
+  var out = fn({ movedFrom: { day:'五', time:'10:30', cls:'A', teacher:'MA' } });
+  assert(out.indexOf('data-movedfrom="週五 10:30 A班 MA"') >= 0,
+    'mfAttr要包含老師代號(MA)，格式跟全站其他地方一致：週X HH:MM Y班 老師代號，實際產生："' + out + '"');
+})();
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
