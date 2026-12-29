@@ -4714,7 +4714,7 @@ function RVbuildWL(){
       var key = wl_item.hall + wl_item.class;
       if(!wl[key]) wl[key]=[];
       wl[key].push({
-        name:e.name, home:e.hall, submit:e.submit, fallback:e.fallback, slots:wl_item.slots, cur_cls:e.cur_cls, cur_cls_matched:_curClsMatched, cur_slot:_curSlot, special:_curSpecial, change_reason:e.change_reason, special_note:e.special_note, rest_reason:e.rest_reason, note:e.note
+        name:e.name, home:e.hall, submit:e.submit, fallback:e.fallback, slots:wl_item.slots, cur_cls:e.cur_cls, cur_cls_matched:_curClsMatched, cur_slot:_curSlot, special:_curSpecial, change_reason:e.change_reason, special_note:e.special_note, rest_reason:e.rest_reason
       });
     });
   });
@@ -5443,7 +5443,7 @@ function RVtrialRender(){
 
   var BG  = {A:'#FFF0F0',B:'#FFF0F0',N:'#FFF0F0',C:'#FFFDF0',D:'#FFFDF0',E:'#F0FAF0',F:'#F0FAF0'};
   var FG  = {A:'#E53935',B:'#E53935',N:'#E53935',C:'#BF8F00',D:'#BF8F00',E:'#388E3C',F:'#388E3C'};
-  var TBG = '#EEF2FF', TW=52, CW=100, WLCW=152, HH=24, SH=20;
+  var TBG = '#EEF2FF', TW=52, CW=100, WLCW=118, HH=24, SH=20;
   var DO  = {'二':0,'三':1,'四':2,'五':3,'六':4};
   var DAY = {'二':'TUE','三':'WED','四':'THU','五':'FRI','六':'SAT'};
   var DAY_SEP = '#3370C4'; // 每天之間的分隔線顏色，跟App主色系一致的藍色，不是生硬的黑色
@@ -5797,7 +5797,7 @@ function _trialCandidatesForSlot(hall, hallZh, day, time, dedupedByName){
         out.push({
           name:item.name, home:item.home, slot_rank:s.rank, submit:item.submit,
           slots_all:item.slots, fallback:item.fallback, cls_label:label, hall_label:hallZh,
-          cur_cls:item.cur_cls, cur_cls_matched:item.cur_cls_matched, cur_slot:item.cur_slot, special:item.special, change_reason:item.change_reason, special_note:item.special_note, rest_reason:item.rest_reason, note:item.note
+          cur_cls:item.cur_cls, cur_cls_matched:item.cur_cls_matched, cur_slot:item.cur_slot, special:item.special, change_reason:item.change_reason, special_note:item.special_note, rest_reason:item.rest_reason
         });
       });
     });
@@ -6149,7 +6149,6 @@ function attachTrialTooltips(){
       var _fbLine = el.dataset.fallback || "";
       if(_fbLine==="請老師幫忙" && el.dataset.restreason) _fbLine += "（"+el.dataset.restreason+"）";
       if(_fbLine) metaLines.push("後備："+_fbLine);
-      if(el.dataset.note) metaLines.push("備註："+el.dataset.note);
       metaLines.push("填單："+el.dataset.submit);
       metaLines.forEach(function(ln, i){
         th+="<div style='"+(i===0?"margin-top:8px;padding-top:7px;border-top:1px solid var(--bd);":"margin-top:2px;")+"font-size:11px;color:var(--tx3)'>"+ln+"</div>";
@@ -6308,7 +6307,6 @@ function attachTrialSeatTooltips(dedupedByName){
         }
       }
       if(resolved && resolved.special_note) th+="<div style='font-size:11px;color:var(--rd);margin-top:7px'>⚠ 特殊需求："+resolved.special_note+"</div>";
-      if(resolved && resolved.note) th+="<div style='font-size:11px;color:var(--tx3);margin-top:7px'>備註："+resolved.note+"</div>";
       tip.innerHTML=th;
       tip.style.display="block";
       var rect=el.getBoundingClientRect();
@@ -7238,13 +7236,6 @@ function RVstuEditRender(){
       '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0;margin-top:4px">特殊需求</span>'+
       '<textarea class="fi2" id="rv-edit-special" rows="2" style="flex:1;min-width:220px;resize:vertical" placeholder="例如：過敏/怕水/需要家長陪同/其他門市老師需要特別留意的事項">'+(e.special_note||'').replace(/</g,'&lt;')+'</textarea>'+
     '</div>'+
-    // 備註：Kelvin要求的通用自由文字欄位，跟方案/後備方案等欄位無關，不管
-    // 選哪個狀態都要一律顯示、一律可編輯（不像不續報原因/給老師的話那樣
-    // 要看plan/fallback才出現），用來記錄協調過程中的溝通備註等雜項資訊
-    '<div style="display:flex;align-items:flex-start;gap:10px;margin-top:10px">'+
-      '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0;margin-top:4px">備註</span>'+
-      '<textarea class="fi2" id="rv-edit-note" rows="2" style="flex:1;min-width:220px;resize:vertical" placeholder="其他備註，例如協調換班過程的溝通紀錄">'+(e.note||'').replace(/</g,'&lt;')+'</textarea>'+
-    '</div>'+
     '<div style="display:flex;align-items:center;gap:10px;margin-top:10px">'+
       '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0">後備方案</span>'+
       '<select class="fs" id="rv-edit-fb" onchange="_rvEditSetFallback(this.value)">'+
@@ -7301,10 +7292,6 @@ function RVstuEditSave(){
   // 之類），跟方案(原班/換班/不續報)無關，不管選哪個方案都要存
   var _specialEl=document.getElementById('rv-edit-special');
   e.special_note = _specialEl ? _specialEl.value.trim() : (e.special_note||'');
-  // 備註：一般自由文字欄位，畫面上一律顯示（見RVstuEditRender），不管選
-  // 哪個方案/後備方案都要存，不會被洗掉
-  var _noteEl=document.getElementById('rv-edit-note');
-  e.note = _noteEl ? _noteEl.value.trim() : (e.note||'');
   var _proxyEl=document.getElementById('rv-edit-proxy');
   e.proxy_teacher = _proxyEl ? !!_proxyEl.checked : !!e.proxy_teacher;
   // 「對應學員」欄位留空代表不異動（維持原本的自動對應或未確認狀態），
@@ -7707,9 +7694,7 @@ function buildPerson(p, idx, showCls, compact){
   // 的話」欄位共用同一個rest_reason），Kelvin要求候補卡片彈窗的「後備：
   // 請老師幫忙」後面也要用括號顯示出來
   html += " data-restreason='"+(p.rest_reason||'').replace(/'/g,"&#39;")+"'";
-  // 備註：一般自由文字欄位，候補卡片彈窗也要能看到（跟編輯填表資料modal
-  // 「備註」欄位共用同一個note欄位）
-  html += " data-note='"+(p.note||'').replace(/'/g,"&#39;")+"'>";
+  html += ">";
 
   // Rank circle
   html += "<div class='rv-rank-badge' style='background:"+rankBg(idx)+"'>"+( idx+1)+"</div>";

@@ -59,10 +59,10 @@ assert(personCompactFullName.indexOf('>歐<') < 0,
   'compact模式不應該再把姓名裁切成只有一個字');
 
 // 候補欄位加寬到能放下完整姓名，不能維持原本只給一個字用的窄欄寬
-// 2026-12-29再次加寬(112->152)：Kelvin反映班別/候補欄位文字還是被裁切、
-// 右側也還有空白可以用
-assert(html.indexOf('WLCW=152') >= 0,
-  '劃位試排候補欄位(WLCW)要加寬到152px，不能維持裁切文字的舊寬度');
+// 2026-12-29再次調整(112->152->118)：152px加寬過頭後，Kelvin反映候補卡片
+// 內容後面留白太多，改收斂到118px，比原本112px寬鬆一些但不像152px那麼空
+assert(html.indexOf('WLCW=118') >= 0,
+  '劃位試排候補欄位(WLCW)要收斂到118px，不能維持過寬留白的152px');
 
 // ---- attachTrialTooltips()：hover 時彈窗要顯示換班原因 ----
 sandbox.document = {
