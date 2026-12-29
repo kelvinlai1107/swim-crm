@@ -34,6 +34,7 @@ sandbox.localStorage = {
   removeItem: (k) => { delete store[k]; }
 };
 sandbox._curSeason = '27S1';
+sandbox._TRIAL_LETTER_LABEL = {A:'親子A',B:'親子B',C:'幼兒C',D:'幼兒D',E:'兒童E',F:'兒童F'};
 
 // 跟test_round_y_stu_edit_match.js同一套簡化作法：直接假造「上一季正式
 // 生名單」，不用真的跑cmPrevSeasonCode那整套學期行事曆邏輯
@@ -73,6 +74,10 @@ assert(item.cur_slot.indexOf('MA') >= 0, 'cur_slot要包含老師代號(MA)，�
 assert(item.cur_slot.indexOf('週五') >= 0 && item.cur_slot.indexOf('10:30') >= 0,
   'cur_slot要保留原本就有的星期/時段資訊，實際值："' + item.cur_slot + '"');
 assert(item.cur_cls === '西屯親子A', 'cur_cls應該維持問卷自己填的原始文字不變（這欄不處理老師資訊）');
+// 2026-12-29起：cur_cls_matched是新加的欄位，裝對照正式生名單比對到的
+// 精準單一班別代號（這裡是'A'對應'親子A'），跟候補名單卡片的目標班別
+// (cls_label)、問卷自填的模糊cur_cls文字都是分開的三件事
+assert(item.cur_cls_matched === '親子A', 'cur_cls_matched要是對照正式生名單比對到的精準班別代號，實際值："' + item.cur_cls_matched + '"');
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

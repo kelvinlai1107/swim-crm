@@ -4727,11 +4727,19 @@ function RVbuildWL(){
     // 不是用問卷自己填的cur_cls文字（那個欄位是家長自己描述的班別，格式
     // 不一定乾淨、也不一定有老師資訊，不能拿來顯示老師代號）
     var _curSlot = _matched ? ('週'+_matched.day+' '+_matched.time+' '+_matched.teacher) : '';
+    // 2026-12-29起：Kelvin反映候補卡片彈窗的「原班」資訊顯示錯誤（例如鄭奕
+    // 原班明明是幼兒C，卻顯示成幼兒D）——問題出在候補卡片的cls_label其實
+    // 是「這張候補候補的目標班別」（他想換到/升到的班），不是原班；能力升級
+    // 換班、年紀超過升班這類候補，目標班別本來就會跟原班不一樣，不能直接
+    // 拿cls_label當原班顯示。改成跟cur_slot一樣用對照正式生名單比對到的
+    // 精準班別代號(matched.letter)，不是用cls_label、也不是用問卷自己填的
+    // cur_cls文字（格式可能是"幼兒C/D"這種不確定寫法）
+    var _curClsMatched = _matched ? (_TRIAL_LETTER_LABEL[_matched.letter] || _matched.letter) : '';
     (e.wls||[]).forEach(function(wl_item){
       var key = wl_item.hall + wl_item.class;
       if(!wl[key]) wl[key]=[];
       wl[key].push({
-        name:e.name, home:e.hall, submit:e.submit, fallback:e.fallback, slots:wl_item.slots, cur_cls:e.cur_cls, cur_slot:_curSlot, change_reason:e.change_reason, special_note:e.special_note
+        name:e.name, home:e.hall, submit:e.submit, fallback:e.fallback, slots:wl_item.slots, cur_cls:e.cur_cls, cur_cls_matched:_curClsMatched, cur_slot:_curSlot, change_reason:e.change_reason, special_note:e.special_note
       });
     });
   });
@@ -5808,7 +5816,7 @@ function _trialCandidatesForSlot(hall, hallZh, day, time, dedupedByName){
         out.push({
           name:item.name, home:item.home, slot_rank:s.rank, submit:item.submit,
           slots_all:item.slots, fallback:item.fallback, cls_label:label, hall_label:hallZh,
-          cur_cls:item.cur_cls, cur_slot:item.cur_slot, change_reason:item.change_reason, special_note:item.special_note
+          cur_cls:item.cur_cls, cur_cls_matched:item.cur_cls_matched, cur_slot:item.cur_slot, change_reason:item.change_reason, special_note:item.special_note
         });
       });
     });
@@ -6099,10 +6107,13 @@ function attachTrialTooltips(){
       var th="<div style='font-weight:700;font-size:13px;margin-bottom:5px'>"+el.dataset.name+"</div>";
       // 第二行只顯示館別+本格志願；班別代號移到第三行跟原班時段合併顯示
       th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>"+el.dataset.home+"館 · 本格 <span style='color:"+pc(sr)+";font-weight:700'>志"+sr+"</span></div>";
-      // 第三行：班別一律用候補名單本身精準的單一代號(cls，例如"親子B")，
-      // 不要用cur_cls那種可能混成"親子A/B"的模糊寫法；括號內接原班實際上課
-      // 時段(含老師)，從正式生名單比對出來的(curslot)
-      if(el.dataset.cls) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>"+el.dataset.cls+(el.dataset.curslot?"（"+el.dataset.curslot+"）":"")+"</div>";
+      // 第三行：原本誤用el.dataset.cls（候補名單這張卡片的目標班別，例如
+      // 升班換班時是「想換到的班」）當作原班顯示，Kelvin反映鄭奕明明原班是
+      // 幼兒C卻顯示成他要候補的幼兒D，才發現這個欄位語意用錯。改成優先用
+      // el.dataset.curclsmatched（對照正式生名單比對出來的精準原班代號），
+      // 真的完全比對不到原班資料時才退回用cls當備援，至少還有東西可以看
+      var _rvTipCls = el.dataset.curclsmatched || el.dataset.cls;
+      if(_rvTipCls) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>"+_rvTipCls+(el.dataset.curslot?"（"+el.dataset.curslot+"）":"")+"</div>";
       if(el.dataset.reason) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>換班原因："+_rvShortReason(el.dataset.reason)+"</div>";
       if(el.dataset.special) th+="<div style='font-size:11px;color:var(--rd);margin-bottom:7px'>⚠ 特殊需求："+el.dataset.special+"</div>";
       th+="<div style='font-size:11px;font-weight:600;color:var(--tx3);margin-bottom:3px'>所有志願時段</div>";
@@ -7608,6 +7619,7 @@ function buildPerson(p, idx, showCls, compact){
   html += " data-home='"+p.home+"'";
   html += " data-cls='"+p.cls_label+"'";
   html += " data-curcls='"+(p.cur_cls||'')+"'";
+  html += " data-curclsmatched='"+(p.cur_cls_matched||'')+"'";
   html += " data-curslot='"+(p.cur_slot||'')+"'";
   // 換班原因是使用者自己填的自由文字，比其他固定選項文字更可能包含單引號
   // （例如英文「It's...」這種說法），屬性值又是用單引號包起來，這裡要跳脫
