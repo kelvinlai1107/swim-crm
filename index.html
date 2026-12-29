@@ -4735,7 +4735,7 @@ function RVbuildWL(){
       var key = wl_item.hall + wl_item.class;
       if(!wl[key]) wl[key]=[];
       wl[key].push({
-        name:e.name, home:e.hall, submit:e.submit, fallback:e.fallback, slots:wl_item.slots, cur_cls:e.cur_cls, cur_cls_matched:_curClsMatched, cur_slot:_curSlot, special:_curSpecial, change_reason:e.change_reason, special_note:e.special_note, rest_reason:e.rest_reason
+        name:e.name, disp_name:(_matched?_matched.name:e.name), home:e.hall, submit:e.submit, fallback:e.fallback, slots:wl_item.slots, cur_cls:e.cur_cls, cur_cls_matched:_curClsMatched, cur_slot:_curSlot, special:_curSpecial, change_reason:e.change_reason, special_note:e.special_note, rest_reason:e.rest_reason
       });
     });
   });
@@ -6081,7 +6081,7 @@ function _trialCandidatesForSlot(hall, hallZh, day, time, dedupedByName){
       (item.slots||[]).forEach(function(s){
         if(s.slot!==slotStr) return;
         out.push({
-          name:item.name, home:item.home, slot_rank:s.rank, submit:item.submit,
+          name:item.name, disp_name:item.disp_name, home:item.home, slot_rank:s.rank, submit:item.submit,
           slots_all:item.slots, fallback:item.fallback, cls_label:label, hall_label:hallZh,
           cur_cls:item.cur_cls, cur_cls_matched:item.cur_cls_matched, cur_slot:item.cur_slot, special:item.special, change_reason:item.change_reason, special_note:item.special_note, rest_reason:item.rest_reason
         });
@@ -7332,7 +7332,7 @@ function RVwlPanel(key){
   lst.forEach(function(item){
     (item.slots||[]).forEach(function(s){
       if(!slotG[s.slot]) slotG[s.slot]=[];
-      slotG[s.slot].push({name:item.name,home:item.home,pref:s.rank,submit:item.submit,fallback:item.fallback});
+      slotG[s.slot].push({name:(item.disp_name||item.name),home:item.home,pref:s.rank,submit:item.submit,fallback:item.fallback});
     });
   });
   Object.keys(slotG).forEach(function(slot){slotG[slot].sort(function(a,b){if(a.pref!==b.pref)return a.pref-b.pref;return a.submit<b.submit?-1:1;});});
@@ -8183,7 +8183,12 @@ function buildPerson(p, idx, showCls, compact){
   // 原本只顯示姓氏一個字，Kelvin要求改成一律顯示完整姓名，就算是候補欄位
   // 較窄的compact模式也一樣（欄寬已經配合加寬過了），不設overflow/ellipsis
   // 避免名字被裁切
-  var nameDisp = p.name;
+  // 2026-12-29修正：Kelvin反映候補卡片核對過26S3正式生名單之後，還是
+  // 一直顯示問卷填的綽號/英文名（例如Ryan/Curry/Ruby），應該改顯示比對到
+  // 的正式生中文姓名——disp_name在RVbuildWL/_trialCandidatesForSlot已經
+  // 算好了，這裡只改「顯示」用的文字，data-name等拖曳/點擊/編輯仍然用
+  // p.name（原始填表姓名），不會影響既有的刪除/編輯/選擇邏輯
+  var nameDisp = p.disp_name || p.name;
   // 候補卡片也要跟劃位試排格子裡的原班生一樣顯示「特」標籤（Kelvin排學員
   // 時不會讓一班超過兩個特殊生，候補生換進來也要算進去，之前只有原班生
   // 有標籤、候補生沒有，容易漏算）
