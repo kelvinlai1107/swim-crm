@@ -860,10 +860,9 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
   </div>
   <div id="rv-trial" style="display:none">
   <div class="tb" style="margin-bottom:12px;flex-wrap:wrap;gap:8px">
-    <select class="fs" id="rv-trial-hall" onchange="RVtrialRender()">
-      <option value="X">西屯館</option>
-      <option value="B">北屯館</option>
-    </select>
+    <input type="hidden" id="rv-trial-hall" value="X">
+    <button class="formal-hall-btn active" data-rvhall="X" onclick="RVtrialSetHall(this,'X')">西屯館</button>
+    <button class="formal-hall-btn" data-rvhall="B" onclick="RVtrialSetHall(this,'B')">北屯館</button>
     <button class="btn bp sm" onclick="RVtrialImportAll()">⚡ 一鍵帶入原班學員</button>
     <span style="font-size:13px;color:var(--tx3)">或在單一班級格子上右鍵選擇「帶入原班學員」手動指定</span>
     <div id="rv-trial-legend" style="margin-left:auto;display:flex;flex-wrap:wrap;gap:12px;align-items:center"></div>
@@ -5358,6 +5357,17 @@ function _trialAttachAutoScroll(body){
 // 劃位試排畫面右上角的底色對照說明：把格子裡會用到的每一種底色/特殊文字
 // 顏色都列出來，跟實際渲染共用RV_TRIAL_COLORS/RV_TRIAL_NEW_STATUS這兩組
 // 常數，不用擔心以後改色改到兩邊不一致
+// 原本是下拉選單切換西屯/北屯館，Kelvin反映切館要先點開下拉選單再選，
+// 改成直接放兩顆按鈕各館各一顆，點哪顆就切到哪一館，跟班級管理(cmSetHall)
+// /正式生名單(formalSetHall)既有的切館按鈕是同一種用法
+function RVtrialSetHall(btn, hall){
+  var el = document.getElementById('rv-trial-hall');
+  if(el) el.value = hall;
+  document.querySelectorAll('[data-rvhall]').forEach(function(b){ b.classList.remove('active'); });
+  if(btn) btn.classList.add('active');
+  RVtrialRender();
+}
+
 function RVtrialLegendRender(){
   var el=document.getElementById('rv-trial-legend');
   if(!el) return;
@@ -5754,7 +5764,7 @@ function _trialCandidatesForSlot(hall, hallZh, day, time, dedupedByName){
     var key=hallZh+label;
     var lst=RV_WL[key]||[];
     lst.forEach(function(item){
-      if(_trialIsSeated(hall, item.name)) return;
+      if(_trialIsSeated(hall, item.name)) return; // 候補名單排除：只看是否已經'switchin'被安排過，見_trialIsSeated註解
       var resolved=dedupedByName[item.name];
       if(!resolved || resolved.plan!=='change') return;
       (item.slots||[]).forEach(function(s){
@@ -5773,12 +5783,29 @@ function _trialCandidatesForSlot(hall, hallZh, day, time, dedupedByName){
 // 這個候補生這一館是不是已經被拖進某一班的真正座位了（2026-12-28起：拖
 // 候補生進班不再是只有畫面暫存，會立刻寫進 sl.students 變成真正的座位，
 // 所以這裡直接掃 SLOTS_X/SLOTS_B 的真實資料，不再需要額外的 placements 表）
-function _trialIsSeated(hall, name){
+//
+// includeKeep這個參數是2026-12-29修的：這個函式原本只認'switchin'（代表
+// 「已經被手動安排/換班過」），後來因為要支援拖曳原班續報(keep)學員本身
+// 去協調換班，改成連'keep'也一起算「已經坐在某個座位」，結果副作用是候補
+// 名單(_trialCandidatesForSlot)拿同一個函式判斷「這個候補生是不是已經
+// 處理過了」時，幾乎每個候補生本來就都還坐在自己原班的keep座位上（這正是
+// 他們會出現在候補名單、plan==='change'的原因），於是全部被誤判成「已經
+// 坐好了」而被濾掉，候補名單變成幾乎是空的。
+// 正確語意要分兩種：
+//   - 候補名單要濾掉的，是「已經透過這次劃位試排被實際安排/換班過」的人，
+//     這種人移動後的新座位一定是'switchin'（_trialOccupySeat每次佔用座位
+//     都會設成'switchin'，原本的keep座位會被清空/還原），所以只要看
+//     'switchin'就夠了，不能連自己原本沒動過的keep座位都算進去。
+//   - 但RVtrialAssignCandidate/RVtrialUnassignCandidate在「拖曳某個人」
+//     時，需要找到這個人『目前不管是keep還是switchin』真正坐在哪裡，才能
+//     正確把原本的座位讓出來——這裡才需要includeKeep=true。
+function _trialIsSeated(hall, name, includeKeep){
   var slots=hall==='X'?SLOTS_X:SLOTS_B;
   for(var i=0;i<slots.length;i++){
     var st=slots[i].students;
     for(var j=0;j<st.length;j++){
-      if(st[j].name===name && !st[j].empty && (st[j]._trial==='switchin'||st[j]._trial==='keep')) return {slotIdx:i, seatIdx:j};
+      var isMatch = st[j].name===name && !st[j].empty && (st[j]._trial==='switchin'||(includeKeep && st[j]._trial==='keep'));
+      if(isMatch) return {slotIdx:i, seatIdx:j};
     }
   }
   return null;
@@ -5871,7 +5898,7 @@ function RVtrialAssignCandidate(hall, name, slotIdx){
   var slots=hall==='X'?SLOTS_X:SLOTS_B;
   if(!slots[slotIdx]) return;
   var dedupedByName=_trialDedupedByName();
-  var already=_trialIsSeated(hall, name);
+  var already=_trialIsSeated(hall, name, true); // 拖曳這個人時要連keep座位也找出來，才能正確讓位
   if(already && already.slotIdx===slotIdx) return; // 已經在這一班了，不用重複處理
   if(_trialAvailableSeats(hall, slotIdx, dedupedByName)<=0){
     alert('此班已無空位');
@@ -5919,7 +5946,7 @@ function RVtrialAssignCandidate(hall, name, slotIdx){
 }
 
 function RVtrialUnassignCandidate(hall, name){
-  var seated=_trialIsSeated(hall, name);
+  var seated=_trialIsSeated(hall, name, true); // 同上，取消指定時也要連keep座位一起找
   if(!seated) return;
   _trialVacateSeat(hall, seated.slotIdx, seated.seatIdx);
   cmSaveLocal();

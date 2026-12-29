@@ -317,5 +317,45 @@ function makeSlot(day, time, cls, teacher, seatCount){
     'Case12: 開編輯視窗要帶上填單時間(submit)，RVstuEditOpen靠name+submit兩個條件才找得到正確那一筆');
 })();
 
+// ---- Case 13(2026-12-29修的bug)：候補名單幾乎都沒有進來——候補名單裡的
+// 人，幾乎都是「還續報但想換時段(plan==='change')」的既有學員，所以他們
+// 本來就還坐在自己原班的keep座位上，這是天經地義的事，不代表Kelvin已經
+// 幫他處理過了。_trialIsSeated如果把'keep'也算進「已經坐好了」，候補名單
+// 就會把幾乎所有人都濾掉，變成空的。還沒被手動拖曳過的候補生，一定要
+// 繼續出現在候補名單裡 ----
+(function(){
+  var slotOriginal = makeSlot('二', '09:30', 'A', 'CP', 1);
+  slotOriginal.students[0] = {order:1, name:'陳小美', special:false, upgrade:'', empty:false, _trial:'keep'};
+  var slotTarget = makeSlot('三', '10:40', 'C', 'MA', 2);
+  global.SLOTS_X = [slotOriginal, slotTarget]; global.SLOTS_B = [];
+  global.SEAT_X = [{order:'1', teacher:'CP', day:'二', time:'09:30', cls:'A', parent:'陳爸爸', name:'陳小美', dob:'', total_s:'', seasons:'', phone:'0911222333', special:false, upgrade:'', hall:'西屯'}];
+  global.SEAT_B = [];
+  global.RV_RAW = [{name:'陳小美', plan:'change', submit:'2026-12-01 00:00:00'}];
+  global.RV_CHOICES = {};
+  global.RV_WL = {
+    '西屯幼兒C': [{
+      name:'陳小美', home:'西屯', submit:'2026-12-01 00:00:00', fallback:null,
+      cur_cls:'A', cur_slot:'週二 09:30', change_reason:'', special_note:'',
+      slots:[{slot:'週三 10:40', rank:1}]
+    }]
+  };
+  var dedupedByName = _trialDedupedByName();
+
+  var before = _trialCandidatesForSlot('X', '西屯', '三', '10:40', dedupedByName);
+  assertTrue(before.some(function(c){ return c.name === '陳小美'; }),
+    'Case13: 還沒被手動拖曳過的候補生(陳小美)，還坐在自己原班keep座位上是正常的，不應該被濾掉、要繼續出現在候補名單');
+
+  // Kelvin真的把陳小美拖進這個班之後，才應該從候補名單消失（這時她的座位
+  // 會變成'switchin'，原本的keep座位會被還原成空位，_trialIsSeated要能
+  // 正確偵測到）
+  calls = [];
+  RVtrialAssignCandidate('X', '陳小美', 1);
+  assertEq(slotTarget.students[0].name, '陳小美', 'Case13: 拖曳後要真的坐進目標班級');
+  assertEq(slotOriginal.students[0].empty, true, 'Case13: 拖曳後原本的keep座位要讓出來');
+  var after = _trialCandidatesForSlot('X', '西屯', '三', '10:40', dedupedByName);
+  assertTrue(!after.some(function(c){ return c.name === '陳小美'; }),
+    'Case13: 已經被手動安排(switchin)過的候補生，才應該從候補名單消失');
+})();
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
