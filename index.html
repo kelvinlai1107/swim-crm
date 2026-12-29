@@ -6097,10 +6097,12 @@ function attachTrialTooltips(){
     el.addEventListener("mouseenter", function(){
       var sr=parseInt(el.dataset.slotrank)||1;
       var th="<div style='font-weight:700;font-size:13px;margin-bottom:5px'>"+el.dataset.name+"</div>";
-      th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>"+el.dataset.home+"館";
-      if(el.dataset.cls) th+=" · "+el.dataset.cls;
-      th+=" · 本格 <span style='color:"+pc(sr)+";font-weight:700'>志"+sr+"</span></div>";
-      if(el.dataset.curcls) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>原班："+el.dataset.curcls+(el.dataset.curslot?"（"+el.dataset.curslot+"）":"")+"</div>";
+      // 第二行只顯示館別+本格志願；班別代號移到第三行跟原班時段合併顯示
+      th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>"+el.dataset.home+"館 · 本格 <span style='color:"+pc(sr)+";font-weight:700'>志"+sr+"</span></div>";
+      // 第三行：班別一律用候補名單本身精準的單一代號(cls，例如"親子B")，
+      // 不要用cur_cls那種可能混成"親子A/B"的模糊寫法；括號內接原班實際上課
+      // 時段(含老師)，從正式生名單比對出來的(curslot)
+      if(el.dataset.cls) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>"+el.dataset.cls+(el.dataset.curslot?"（"+el.dataset.curslot+"）":"")+"</div>";
       if(el.dataset.reason) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>換班原因："+_rvShortReason(el.dataset.reason)+"</div>";
       if(el.dataset.special) th+="<div style='font-size:11px;color:var(--rd);margin-bottom:7px'>⚠ 特殊需求："+el.dataset.special+"</div>";
       th+="<div style='font-size:11px;font-weight:600;color:var(--tx3);margin-bottom:3px'>所有志願時段</div>";
@@ -6113,8 +6115,14 @@ function attachTrialTooltips(){
         th+="<span style='color:"+pc(rankNum)+";font-weight:700;margin-right:5px'>"+label+"</span>";
         th+="<span style='color:var(--tx2)'>"+slotTxt+"</span></div>";
       });
-      th+="<div style='margin-top:8px;padding-top:7px;border-top:1px solid var(--bd);font-size:11px;color:var(--tx3)'>填單："+el.dataset.submit+"</div>";
-      if(el.dataset.fallback) th+="<div style='font-size:11px;color:var(--tx3)'>後備："+el.dataset.fallback+"</div>";
+      // 填單時間改放最下面一行（Kelvin指定）；分隔線一律放在這段金屬資訊
+      // 的第一行上面，不論該行是後備還是填單
+      var metaLines=[];
+      if(el.dataset.fallback) metaLines.push("後備："+el.dataset.fallback);
+      metaLines.push("填單："+el.dataset.submit);
+      metaLines.forEach(function(ln, i){
+        th+="<div style='"+(i===0?"margin-top:8px;padding-top:7px;border-top:1px solid var(--bd);":"margin-top:2px;")+"font-size:11px;color:var(--tx3)'>"+ln+"</div>";
+      });
       tip.innerHTML=th;
       tip.style.display="block";
       var rect=el.getBoundingClientRect();
