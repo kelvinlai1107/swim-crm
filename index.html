@@ -5177,7 +5177,7 @@ var RV_TRIAL_NEW_STATUS = {
 // 共用同一組顏色，不會各自硬寫一份、之後改色改到漏掉
 var RV_TRIAL_COLORS = {
   switchin: {label:'換班生（候補遞補進來）', bg:'#FFE0B2', fg:'#C62828'},
-  backHome: {label:'原班續報，移動後又回原班', bg:'#EDE7F6', fg:'#6A1B9A'},
+  backHome: {label:'換班生，候補沒談成回原班', bg:'#EDE7F6', fg:'#6A1B9A'},
   keepName: {label:'原班續報（紅字）', bg:'#fff', fg:'#C62828'}
 };
 
@@ -5889,7 +5889,7 @@ function _trialAvailableSeats(hall, slotIdx, dedupedByName){
 // 新增一筆正式生名單(SEAT_X/SEAT_B)紀錄。如果這個座位本來是續報學員因為
 // 不續報/換班讓出來的，要先把他的原始資料存進 s._vacated 備查（班級格子
 // 下面才看得到「原本是誰、為什麼離開」），不然會被候補生的資料整個蓋掉
-function _trialOccupySeat(hall, slotIdx, seatIdx, name, movedFrom, carryFields){
+function _trialOccupySeat(hall, slotIdx, seatIdx, name, movedFrom, carryFields, forceKeep){
   var slots=hall==='X'?SLOTS_X:SLOTS_B;
   var sl=slots[slotIdx];
   var seat=sl.students[seatIdx];
@@ -5901,12 +5901,19 @@ function _trialOccupySeat(hall, slotIdx, seatIdx, name, movedFrom, carryFields){
   seat.name=name; seat.empty=false;
   seat.special=(carryFields&&carryFields.special)||false;
   seat.upgrade=(carryFields&&carryFields.upgrade)||'';
-  seat._trial='switchin'; seat._newStatus=undefined;
-  // movedFrom：這個人是不是原本坐在「原班續報」座位、被手動拖來這裡的，
-  // 有的話記下原本的班級/時段，候補卡片彈窗(attachTrialSeatTooltips)才能
-  // 顯示「原班時段」給 Kelvin 看；每次佔用座位都要覆寫這個值（就算是undefined
-  // 也要覆寫），不然前一個坐這個座位的人留下的舊資料會殘留
-  seat._movedFrom = movedFrom || undefined;
+  if(forceKeep){
+    // 純原班續報學員(plan不是change)被Kelvin暫時搬去別班騰位置、後來又搬
+    // 回自己原本這一班——不是候補換班生「候補沒談成回原班」，不需要橘底/
+    // 淺紫底特別標記，直接恢復成普通原班續報(keep)即可
+    seat._trial='keep'; seat._newStatus=undefined; seat._movedFrom=undefined;
+  } else {
+    seat._trial='switchin'; seat._newStatus=undefined;
+    // movedFrom：這個人是不是原本坐在「原班續報」座位、被手動拖來這裡的，
+    // 有的話記下原本的班級/時段，候補卡片彈窗(attachTrialSeatTooltips)才能
+    // 顯示「原班時段」給 Kelvin 看；每次佔用座位都要覆寫這個值（就算是undefined
+    // 也要覆寫），不然前一個坐這個座位的人留下的舊資料會殘留
+    seat._movedFrom = movedFrom || undefined;
+  }
   var seatArr=hall==='X'?SEAT_X:SEAT_B;
   var hallZh=(hall==='X'?'西屯':'北屯');
   seatArr.push({order:String(seat.order),teacher:sl.teacher,day:sl.day,time:sl.time,
@@ -5954,7 +5961,27 @@ function RVtrialAssignCandidate(hall, name, slotIdx){
   if(!slots[slotIdx]) return;
   var dedupedByName=_trialDedupedByName();
   var already=_trialIsSeated(hall, name, true); // 拖曳這個人時要連keep座位也找出來，才能正確讓位
-  if(already && already.slotIdx===slotIdx) return; // 已經在這一班了，不用重複處理
+  if(already && already.slotIdx===slotIdx){
+    // Kelvin反映候補換班生要能直接從候補名單拖回自己原本的原班格子，之前
+    // 這裡不管三七二十一直接return，整個拖曳沒有任何反應（因為這個人本來
+    // 就還坐在自己原班的keep座位上，已經算「這一班」了）。改成：如果這個
+    // 人是真的候補換班生(plan==='change')，代表Kelvin要確認「候補沒談成、
+    // 留在原班」，轉成淺紫色backHome標記；純原班續報或沒有填表資料的人拖
+    // 到自己原本的座位沒有實際意義，維持原樣不處理
+    var selfSl=slots[slotIdx];
+    var selfSeat=selfSl.students[already.seatIdx];
+    if(selfSeat._trial==='keep'){
+      var selfResolved=dedupedByName[name];
+      if(selfResolved && selfResolved.plan==='change'){
+        selfSeat._trial='switchin';
+        selfSeat._movedFrom={day:selfSl.day, time:selfSl.time, cls:selfSl.cls, teacher:selfSl.teacher, seatIdx:already.seatIdx};
+        cmSaveLocal();
+        RVtrialRender();
+        if(typeof formalGridRender==='function') formalGridRender();
+      }
+    }
+    return;
+  }
   if(_trialAvailableSeats(hall, slotIdx, dedupedByName)<=0){
     alert('此班已無空位');
     return;
@@ -5997,7 +6024,14 @@ function RVtrialAssignCandidate(hall, name, slotIdx){
     }
   }
   if(seatIdx<0){ alert('此班已無空位'); return; }
-  _trialOccupySeat(hall, slotIdx, seatIdx, name, movedFrom, carryFields);
+  // 原班續報學員(plan不是change)被暫時搬去別班、現在又搬回自己原本這一
+  // 班——這跟候補換班生「候補沒談成回原班」不一樣，不需要橘底/淺紫底特別
+  // 標記，恢復成普通原班續報(keep)即可；movedFrom記的班級/時段要跟目前
+  // 要佔用的這個座位(sl)完全一樣，才算「搬回原本這一班」
+  var isMovingBackHome = movedFrom && movedFrom.day===sl.day && movedFrom.time===sl.time && movedFrom.cls===sl.cls && movedFrom.teacher===sl.teacher;
+  var resolvedForTarget = dedupedByName[name];
+  var forceKeep = isMovingBackHome && (!resolvedForTarget || resolvedForTarget.plan!=='change');
+  _trialOccupySeat(hall, slotIdx, seatIdx, name, movedFrom, carryFields, forceKeep);
   cmSaveLocal();
   RVtrialRender();
   if(typeof formalGridRender==='function') formalGridRender();
