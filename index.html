@@ -7459,7 +7459,16 @@ function RVformFillRender(){
     html+="<td style='line-height:1.8'>"+volH+"</td>";
     html+="<td>"+fbTag(e.fallback)+"</td>";
     html+="<td style='font-size:11px;font-family:monospace;color:var(--tx3)'>"+(e.submit?e.submit.slice(5,16):"--")+"</td>";
-    var delBtn=(e.source==='manual')?("<button class='btn bs sm' style='color:var(--rd)' onclick=\"event.stopPropagation();RVstuDeleteEntry('"+row.rawName.replace(/'/g,"\\'")+"','"+e.submit+"')\">刪除代填</button>"):"";
+    // 2026-12-29修正：「續報表單填寫」是2026-12-28把原本兩個獨立分頁
+    // （「續報表單填寫」只有manual代填紀錄才有刪除按鈕；「學員志願總覽」
+    // 不分來源、每一列都有不限定manual的「刪除」按鈕）合併成一個分頁時，
+    // 誤把「學員志願總覽」原本每一列都有的刪除按鈕弄丟了，變成只剩
+    // source==='manual'的代填紀錄才看得到刪除按鈕——Kelvin反映「每一筆
+    // 資訊的刪除鍵不見了」就是這個。改回不限定來源，每一列都顯示刪除
+    // 按鈕；manual代填紀錄沿用原本「刪除代填」的字樣方便辨識，一般問卷
+    // 回覆就顯示「刪除」，按下去都是呼叫同一個RVstuDeleteEntry（本來就
+    // 不限定來源，刪除前也都會先跳出確認視窗）
+    var delBtn="<button class='btn bs sm' style='color:var(--rd)' onclick=\"event.stopPropagation();RVstuDeleteEntry('"+row.rawName.replace(/'/g,"\\'")+"','"+e.submit+"')\">"+(e.source==='manual'?'刪除代填':'刪除')+"</button>";
     html+="<td>"+delBtn+"</td>";
     html+="</tr>";
   });

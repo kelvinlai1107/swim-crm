@@ -196,7 +196,11 @@ assert(savedLi.change_reason === '', '不續報的人換班原因應該是空字
 assert(savedLi.wls.length === 0, '不續報的人不應該有候補志願');
 
 // ---- 續報表單填寫列表：手動代填(張小華)的已填列要有「刪除代填」按鈕，
-// 一般填寫(陳小美)的已填列不應該有，避免誤導 Kelvin 去刪真正的問卷回覆 ----
+// 一般問卷回覆(陳小美)的已填列也要有刪除按鈕（字樣是單純的「刪除」）——
+// 2026-12-29修正：這兩個分頁本來是「續報表單填寫」(只有manual代填才有
+// 刪除按鈕)跟「學員志願總覽」(不分來源、每一列都有刪除按鈕)合併而來，
+// 合併時誤把「學員志願總覽」原本每一列都有的刪除按鈕弄丟了，Kelvin反映
+// 「每一筆資訊的刪除鍵不見了」就是這個，改回不限定來源都要有刪除按鈕 ----
 elements['rv-form-hall'] = { value: '' };
 elements['rv-form-status'] = { value: '' };
 sandbox.RVformFillRender();
@@ -205,7 +209,9 @@ assert(bodyWithDel.indexOf('刪除代填') >= 0, '張小華是手動代填(sourc
 var chenRowStart = bodyWithDel.indexOf('陳小美');
 var chenRowEnd = bodyWithDel.indexOf('</tr>', chenRowStart);
 var chenRow = bodyWithDel.slice(chenRowStart, chenRowEnd);
-assert(chenRow.indexOf('刪除代填') < 0, '陳小美是正常問卷回覆(沒有 source==="manual")，不應該出現「刪除代填」按鈕');
+assert(chenRow.indexOf('刪除代填') < 0, '陳小美是正常問卷回覆(沒有 source==="manual")，按鈕字樣不應該是「刪除代填」');
+assert(chenRow.indexOf('>刪除<') >= 0, '陳小美是正常問卷回覆，也應該要有單純字樣「刪除」的按鈕，不能完全沒有刪除按鈕：' + chenRow);
+assert(chenRow.indexOf("RVstuDeleteEntry('陳小美'") >= 0, '陳小美那一列的刪除按鈕也要呼叫同一個RVstuDeleteEntry：' + chenRow);
 
 // ---- 按下「刪除代填」：RVstuDeleteEntry 要真的從 RV_RAW 移除，且續報表單填寫
 // 要重新整理，張小華變回「未填」 ----

@@ -128,8 +128,16 @@ var renderedClickable = elements['rv-form-body'].innerHTML;
 assert(renderedClickable.indexOf("<tr onclick=\"RVstuEditOpen('陳小美','2026-12-20 10:00:00')\" style=\"cursor:pointer\">") >= 0,
   '陳小美那一列應該整列可點擊，點擊會呼叫 RVstuEditOpen 帶正確的 name/submit');
 assert(renderedClickable.indexOf('>編輯<') < 0, '原本獨立的「編輯」按鈕應該拿掉，改成點整列');
+// 2026-12-29修正：陳小美不是手動代填(source不是manual)，但現在不分來源
+// 每一列都要有刪除按鈕（之前「續報表單填寫」跟「學員志願總覽」合併時誤
+// 把這個弄丟了，Kelvin反映「每一筆資訊的刪除鍵不見了」），只是按鈕字樣
+// 跟manual代填的「刪除代填」不同，是單純的「刪除」
 var delIdx = renderedClickable.indexOf("RVstuDeleteEntry('陳小美'");
-assert(delIdx < 0, '這個測試裡陳小美不是手動代填(source不是manual)，不應該出現刪除按鈕');
+assert(delIdx >= 0, '陳小美雖然不是手動代填，現在也應該要有刪除按鈕');
+var chenRowStart3 = renderedClickable.indexOf('陳小美');
+var chenRowEnd3 = renderedClickable.indexOf('</tr>', chenRowStart3);
+var chenRow3 = renderedClickable.slice(chenRowStart3, chenRowEnd3);
+assert(chenRow3.indexOf('>刪除<') >= 0, '陳小美的刪除按鈕字樣應該是單純的「刪除」，不是「刪除代填」：' + chenRow3);
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
