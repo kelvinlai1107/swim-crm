@@ -780,7 +780,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--tx3)">問卷開始填寫：<input type="datetime-local" id="rv-start-dt" style="font-size:12px;padding:3px 6px;border:1px solid var(--bd2);border-radius:6px" onchange="RVstuSetStartDt(this.value)"></div>
       <label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;color:var(--tx3)"><input type="checkbox" id="rv-before-start" onchange="RVformFillRender()">僅顯示開始前</label>
     </div>
-    <div class="tw"><table><thead><tr><th>#</th><th>學員</th><th>館別</th><th>原班資訊</th><th>填表狀態</th><th>候補班別與時段志願</th><th>後備方案</th><th>填單時間</th><th>操作</th></tr></thead><tbody id="rv-form-body"></tbody></table></div>
+    <div class="tw"><table><thead><tr><th>#</th><th>學員</th><th>館別</th><th>原班資訊</th><th>填表狀態</th><th id="rv-form-th-wl">候補班別與時段志願</th><th id="rv-form-th-fb">後備方案</th><th id="rv-form-th-submit">填單時間</th><th>操作</th></tr></thead><tbody id="rv-form-body"></tbody></table></div>
   </div>
   <div id="rv-wl" style="display:none">
     <div class="tb">
@@ -7548,6 +7548,23 @@ function RVformFillRender(){
   var q=((document.getElementById('rv-form-q')||{}).value||'').toLowerCase();
   var fp=(document.getElementById('rv-plan')||{}).value||'';
   var ffu=(document.getElementById('rv-followup-status')||{}).value||'';
+  // 2026-12-29新增：篩選狀態切到「未填」時，整張表只會有未填表的人，這三欄
+  // 的內容本來就已經改放追蹤時間/追蹤內容/追蹤人（見下面unfilledRows那段），
+  // 標題也要跟著換，不然會像Kelvin反映的「標題沒有改」一樣內容跟標題對不上；
+  // 篩選狀態是「全部」或「已填」時，這三欄對已填的列來說還是原本的意思，標題
+  // 改回原本的候補班別與時段志願/後備方案/填單時間
+  var _rvFormThWL=document.getElementById('rv-form-th-wl');
+  var _rvFormThFb=document.getElementById('rv-form-th-fb');
+  var _rvFormThSubmit=document.getElementById('rv-form-th-submit');
+  if(fst==='unfilled'){
+    if(_rvFormThWL) _rvFormThWL.textContent='最近追蹤時間';
+    if(_rvFormThFb) _rvFormThFb.textContent='追蹤內容';
+    if(_rvFormThSubmit) _rvFormThSubmit.textContent='追蹤人';
+  } else {
+    if(_rvFormThWL) _rvFormThWL.textContent='候補班別與時段志願';
+    if(_rvFormThFb) _rvFormThFb.textContent='後備方案';
+    if(_rvFormThSubmit) _rvFormThSubmit.textContent='填單時間';
+  }
   // 跟原本「學員志願總覽」一樣可以設定本季開始填寫時間、篩選只看開始前的
   // 回覆（通常是測試/誤觸資料），這兩個篩選只對「已填」的列有意義
   var _rvStartDt=(typeof RVstuGetStartDt==='function')?RVstuGetStartDt():'';

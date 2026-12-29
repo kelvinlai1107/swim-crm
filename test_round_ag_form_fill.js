@@ -68,7 +68,10 @@ const elements = {
   'rv-form-status': { value: '' },
   'rv-form-q': { value: '' },
   'rv-form-stats': { innerHTML: '' },
-  'rv-form-body': { innerHTML: '' }
+  'rv-form-body': { innerHTML: '' },
+  'rv-form-th-wl': { textContent: '' },
+  'rv-form-th-fb': { textContent: '' },
+  'rv-form-th-submit': { textContent: '' }
 };
 sandbox.document = {
   getElementById: (id) => elements[id],
@@ -139,7 +142,16 @@ sandbox.RVformFillRender();
 var unfilledOnly = elements['rv-form-body'].innerHTML;
 assert(unfilledOnly.indexOf('陳小美') < 0, '篩未填時不應該出現已填的陳小美');
 assert(unfilledOnly.indexOf('王小明') >= 0 && unfilledOnly.indexOf('李昊澤') >= 0, '篩未填時王小明、李昊澤都要在');
+// 2026-12-29新增：Kelvin反映篩「未填」時，表格標題還是舊的「候補班別與時段
+// 志願/後備方案/填單時間」，跟內容（追蹤時間/追蹤內容/追蹤人）對不上
+assert(elements['rv-form-th-wl'].textContent === '最近追蹤時間', '篩未填時，候補班別與時段志願那欄標題要換成「最近追蹤時間」');
+assert(elements['rv-form-th-fb'].textContent === '追蹤內容', '篩未填時，後備方案那欄標題要換成「追蹤內容」');
+assert(elements['rv-form-th-submit'].textContent === '追蹤人', '篩未填時，填單時間那欄標題要換成「追蹤人」');
 elements['rv-form-status'] = { value: '' };
+sandbox.RVformFillRender();
+assert(elements['rv-form-th-wl'].textContent === '候補班別與時段志願', '篩回「全部」時，標題要換回「候補班別與時段志願」');
+assert(elements['rv-form-th-fb'].textContent === '後備方案', '篩回「全部」時，標題要換回「後備方案」');
+assert(elements['rv-form-th-submit'].textContent === '填單時間', '篩回「全部」時，標題要換回「填單時間」');
 
 // ---- RVformFillOpen()：未填學員代填，開啟當下不應該馬上寫進 RV_RAW ----
 var roster = sandbox._rvBuildFormalRoster();
