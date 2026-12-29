@@ -7135,11 +7135,20 @@ function RVstuEditRender(){
       '<textarea class="fi2" id="rv-edit-reason" rows="2" style="flex:1;min-width:220px;resize:vertical" placeholder="例如：能力升級要換班 / 年紀超過需要升班 / 單純原本時間無法安排 / 其他原因">'+(e.change_reason||'').replace(/</g,'&lt;')+'</textarea>'+
     '</div>';
   }
+  // 不續報原因／給老師的話：欄位名稱叫「不續報原因」是舊有情境（plan==='rest'），
+  // 但 Excel 問卷裡這其實是同一個自由文字欄位(rest_reason)，候補換班生選
+  // 後備方案「請老師幫忙」時也會填寫這一欄（想跟老師說的補充需求，例如
+  // Kelvin反映「看看還有剩下什麼時段再通知」這類內容），過去UI只在plan
+  // ==='rest'才顯示＋存檔時非rest一律清空，導致候補生這欄資料在編輯過
+  // 一次後就被洗掉，所以fallback==='請老師幫忙'時也要顯示＋保留這個欄位
+  var _rvEditShowNote = (e.plan==='rest') || (e.fallback==='請老師幫忙');
   var restReasonHTML='';
-  if(e.plan==='rest'){
+  if(_rvEditShowNote){
+    var _rvEditNoteLabel = (e.plan==='rest') ? '不續報原因' : '給老師的話';
+    var _rvEditNotePh = (e.plan==='rest') ? '先休息原因或想給老師的話' : '候補不到理想時段時，想請老師幫忙的補充說明';
     restReasonHTML='<div style="display:flex;align-items:flex-start;gap:10px">'+
-      '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0;margin-top:4px">不續報原因</span>'+
-      '<textarea class="fi2" id="rv-edit-rest-reason" rows="2" style="flex:1;min-width:220px;resize:vertical" placeholder="先休息原因或想給老師的話">'+(e.rest_reason||'').replace(/</g,'&lt;')+'</textarea>'+
+      '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0;margin-top:4px">'+_rvEditNoteLabel+'</span>'+
+      '<textarea class="fi2" id="rv-edit-rest-reason" rows="2" style="flex:1;min-width:220px;resize:vertical" placeholder="'+_rvEditNotePh+'">'+(e.rest_reason||'').replace(/</g,'&lt;')+'</textarea>'+
     '</div>';
   }
   modal.innerHTML='<div class="mgmt-pn" style="width:580px">'+
@@ -7157,14 +7166,14 @@ function RVstuEditRender(){
       '<input type="text" class="fi2" style="flex:1;min-width:220px" autocomplete="off" placeholder="輸入姓名搜尋上一季正式生名單，或選查無此人；留空則不異動" list="rv-edit-match-dl" id="rv-edit-match-inp" value="'+(window._rvEditMatchCurLabel||'').replace(/"/g,'&quot;')+'">'+
       '<datalist id="rv-edit-match-dl">'+(window._rvEditMatchDlOpts||'')+'</datalist>'+
     '</div>'+
-    '<div id="rv-edit-rows">'+(e.plan==='change'?rowsHTML:(e.plan==='rest'?restReasonHTML:''))+'</div>'+
+    '<div id="rv-edit-rows">'+(e.plan==='change'?rowsHTML:'')+(_rvEditShowNote?restReasonHTML:'')+'</div>'+
     '<div style="display:flex;align-items:flex-start;gap:10px;margin-top:10px">'+
       '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0;margin-top:4px">特殊需求</span>'+
       '<textarea class="fi2" id="rv-edit-special" rows="2" style="flex:1;min-width:220px;resize:vertical" placeholder="例如：過敏/怕水/需要家長陪同/其他門市老師需要特別留意的事項">'+(e.special_note||'').replace(/</g,'&lt;')+'</textarea>'+
     '</div>'+
     '<div style="display:flex;align-items:center;gap:10px;margin-top:10px">'+
       '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0">後備方案</span>'+
-      '<select class="fs" id="rv-edit-fb">'+
+      '<select class="fs" id="rv-edit-fb" onchange="_rvEditSetFallback(this.value)">'+
         fbOpt('','--')+fbOpt('請老師幫忙','請老師幫忙')+fbOpt('回到原時段','回到原時段')+fbOpt('無法續報','無法續報')+
       '</select>'+
     '</div>'+
@@ -7181,6 +7190,13 @@ function _rvEditSetPlan(v){
   if(v==='change' && !window._rvEditRows.length){
     window._rvEditRows.push({hall:window._rvEditEntry.hall||'西屯', cls:RV_EDIT_CLASS_OPTS[0], day:'二', time:'', rank:1});
   }
+  RVstuEditRender();
+}
+
+// 後備方案改選「請老師幫忙」時要即時重繪，讓「給老師的話」欄位馬上出現
+// （反過來切掉「請老師幫忙」時也要讓它消失，除非plan本身是不續報）
+function _rvEditSetFallback(v){
+  window._rvEditEntry.fallback=v;
   RVstuEditRender();
 }
 
@@ -7230,6 +7246,13 @@ function RVstuEditSave(){
       }
     }
   }
+  // rv-edit-rest-reason這個欄位只在plan==='rest'或fallback==='請老師幫忙'
+  // 時才會畫出來（見RVstuEditRender），只要畫面上有這個欄位就一律存它的值；
+  // 沒畫出來（代表這次編輯既不是不續報、後備方案也不是請老師幫忙）才維持
+  // 原值不動——不能像過去那樣看plan不是change/rest以外的分支就整個清空，
+  // 不然候補換班生從Excel匯入時已經有的「給老師的話」內容，只要編輯過一次
+  // 存檔就會被默默洗掉
+  var _restReasonEl=document.getElementById('rv-edit-rest-reason');
   if(e.plan==='change'){
     // 把攤平的列表依 館別+班別 分組，組回原本 wls:[{hall,class,slots:[{rank,slot}]}] 的結構
     var groups={}, order=[];
@@ -7242,16 +7265,15 @@ function RVstuEditSave(){
     e.wls = order.map(function(k){ return groups[k]; });
     var _reasonEl=document.getElementById('rv-edit-reason');
     e.change_reason = _reasonEl ? _reasonEl.value.trim() : (e.change_reason||'');
-    e.rest_reason = '';
+    e.rest_reason = _restReasonEl ? _restReasonEl.value.trim() : (e.rest_reason||'');
   } else if(e.plan==='rest'){
     e.wls = [];
     e.change_reason = '';
-    var _restReasonEl=document.getElementById('rv-edit-rest-reason');
     e.rest_reason = _restReasonEl ? _restReasonEl.value.trim() : (e.rest_reason||'');
   } else {
     e.wls = [];
     e.change_reason = '';
-    e.rest_reason = '';
+    e.rest_reason = _restReasonEl ? _restReasonEl.value.trim() : (e.rest_reason||'');
   }
   // 代填模式：這筆草稿一直到現在才真的寫進 RV_RAW（按「取消」的話就不會走到
   // 這裡，不會留下半成品紀錄）
