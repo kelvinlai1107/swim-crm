@@ -101,7 +101,14 @@ const code =
   extractFn('_rvMarkDeleted') + '\n' +
   extractFn('_rvSaveChoices') + '\n' +
   extractFn('RVdupsDeleteEntry') + '\n' +
-  extractFn('RVstuDeleteEntry') + '\n';
+  extractFn('RVstuDeleteEntry') + '\n' +
+  extractFn('_rvFmtDeletedAt') + '\n' +
+  extractFn('_rvFollowupKey') + '\n' +
+  extractFn('_rvGetFollowups') + '\n' +
+  extractFn('_rvSetFollowups') + '\n' +
+  extractFn('_rvGetFollowupList') + '\n' +
+  extractFn('_rvLatestFollowup') + '\n' +
+  extractFn('_rvAddFollowup') + '\n';
 
 vm.createContext(sandbox);
 vm.runInContext(code, sandbox);
@@ -234,8 +241,7 @@ var liangRowStart = bodyAfterDel.indexOf('>張小華<');
 // 張小華對應的北屯班級（四 16:20 C）那一列應該變回「未填」+「代填續報」
 assert(bodyAfterDel.indexOf('未填') >= 0, '刪除代填之後，張小華原本的名額應該變回「未填」，可以重新代填或等家長自己填');
 
-// ---- Round AM：續報表單填寫，已填的列整列可點擊開編輯視窗；未填的列維持原樣
-// （點「代填續報」才開代填流程，不是編輯既有資料，所以未填的列不綁整列點擊）----
+// ---- Round AM：續報表單填寫，已填的列整列可點擊開編輯視窗 ----
 elements['rv-form-hall'] = { value: '' };
 elements['rv-form-status'] = { value: '' };
 sandbox.RVformFillRender();
@@ -246,17 +252,61 @@ var chenTrOpenTag = bodyClickable.slice(chenTrStart, bodyClickable.indexOf('>', 
 assert(chenTrOpenTag.indexOf("onclick=\"RVstuEditOpen('陳小美','2026-12-20 10:00:00')\"") >= 0,
   '已填的陳小美那一列要整列可點擊開編輯視窗：' + chenTrOpenTag);
 assert(chenTrOpenTag.indexOf('cursor:pointer') >= 0, '已填的列要有 cursor:pointer 的提示');
-// 王小明在這個測試檔前面已經被代填存檔過，這裡改用張小華（前面才剛被刪除代填、
-// 變回未填）來驗證「未填」的列不綁整列點擊
-var zhangRowStart = bodyClickable.indexOf('張小華');
-var zhangTrStart = bodyClickable.lastIndexOf('<tr', zhangRowStart);
-var zhangTrOpenTag = bodyClickable.slice(zhangTrStart, bodyClickable.indexOf('>', zhangTrStart) + 1);
-assert(zhangTrOpenTag === '<tr>', '未填的張小華那一列不應該綁整列點擊（代填是另一個流程，要點「代填續報」按鈕）：' + zhangTrOpenTag);
 assert(bodyClickable.indexOf('>編輯<') < 0, '已填列原本獨立的「編輯」按鈕要拿掉，改成點整列');
 var delIdx2 = bodyClickable.indexOf("刪除代填");
 var delBtnStart = bodyClickable.lastIndexOf('<button', delIdx2);
 assert(bodyClickable.slice(delBtnStart, delIdx2).indexOf('stopPropagation') >= 0,
   '「刪除代填」按鈕的 onclick 要先 stopPropagation，避免點刪除同時誤觸發整列的編輯視窗');
+
+// ---- Round BF：2026-12-29 Kelvin反映未填表的人也要能追蹤（電訪/傳訊催填的
+// 歷程），未填的列改成整列可點擊開「追蹤紀錄」視窗（不是編輯視窗），點「代填
+// 續報」按鈕要stopPropagation避免誤觸發追蹤視窗 ----
+// 王小明在這個測試檔前面已經被代填存檔過，這裡改用張小華（前面才剛被刪除代填、
+// 變回未填）來驗證「未填」的列現在綁的是RVfollowupOpen，不是RVstuEditOpen
+var zhangRowStart = bodyClickable.indexOf('張小華');
+var zhangTrStart = bodyClickable.lastIndexOf('<tr', zhangRowStart);
+var zhangTrOpenTag = bodyClickable.slice(zhangTrStart, bodyClickable.indexOf('>', zhangTrStart) + 1);
+var zhangKeyForFollowup = roster.find(function(r){ return r.name === '張小華'; }).key;
+assert(zhangTrOpenTag.indexOf("onclick=\"RVfollowupOpen('" + zhangKeyForFollowup + "')\"") >= 0,
+  '未填的張小華那一列要整列可點擊開追蹤紀錄視窗：' + zhangTrOpenTag);
+assert(zhangTrOpenTag.indexOf('cursor:pointer') >= 0, '未填的列也要有 cursor:pointer 的提示');
+var zhangRowEnd = bodyClickable.indexOf('</tr>', zhangTrStart);
+var zhangRowHtml = bodyClickable.slice(zhangTrStart, zhangRowEnd);
+var proxyBtnIdx = zhangRowHtml.indexOf('代填續報');
+var proxyBtnStart = zhangRowHtml.lastIndexOf('<button', proxyBtnIdx);
+assert(zhangRowHtml.slice(proxyBtnStart, proxyBtnIdx).indexOf('stopPropagation') >= 0,
+  '「代填續報」按鈕的 onclick 要先 stopPropagation，避免點按鈕時又誤觸發整列的追蹤視窗');
+assert(zhangRowHtml.indexOf('尚無追蹤') >= 0,
+  '張小華還沒有任何追蹤紀錄，未填列的追蹤三欄應該顯示「尚無追蹤」：' + zhangRowHtml);
+
+// ---- Round BF：追蹤紀錄資料層——送出一筆追蹤之後要能查到最新一筆、而且
+// 列表會顯示在未填那一列（取代原本一定是空白的候補班別/後備方案/填單時間
+// 三欄） ----
+sandbox._rvAddFollowup('27S1', zhangKeyForFollowup, '已傳Line訊息提醒，等待回覆');
+var fuList = sandbox._rvGetFollowupList('27S1', zhangKeyForFollowup);
+assert(fuList.length === 1, '送出一筆追蹤紀錄後應該查得到1筆');
+assert(fuList[0].note === '已傳Line訊息提醒，等待回覆', '追蹤紀錄要存到填寫的內容');
+assert(!!fuList[0].at, '追蹤紀錄要記錄時間');
+sandbox.RVformFillRender();
+var bodyAfterFu = elements['rv-form-body'].innerHTML;
+var zhangTrStart2 = bodyAfterFu.lastIndexOf('<tr', bodyAfterFu.indexOf('張小華'));
+var zhangRowEnd2 = bodyAfterFu.indexOf('</tr>', zhangTrStart2);
+var zhangRowHtml2 = bodyAfterFu.slice(zhangTrStart2, zhangRowEnd2);
+assert(zhangRowHtml2.indexOf('已傳Line訊息提醒，等待回覆') >= 0,
+  '送出追蹤紀錄之後，未填列應該顯示最近一次追蹤內容：' + zhangRowHtml2);
+assert(zhangRowHtml2.indexOf('尚無追蹤') < 0, '已經有追蹤紀錄了，不應該再顯示「尚無追蹤」');
+
+// ---- Round BF：篩選列新增「尚未追蹤/已追蹤」篩選，只影響未填表的列 ----
+elements['rv-followup-status'] = { value: 'tracked' };
+sandbox.RVformFillRender();
+var bodyTrackedOnly = elements['rv-form-body'].innerHTML;
+assert(bodyTrackedOnly.indexOf('張小華') >= 0, '篩選「已追蹤」時，已經被追蹤過的張小華應該出現');
+assert(bodyTrackedOnly.indexOf('陳小美') < 0, '篩選「已追蹤」時，已填表的陳小美不應該出現（已填表的人跟追蹤無關）');
+elements['rv-followup-status'] = { value: 'untracked' };
+sandbox.RVformFillRender();
+var bodyUntrackedOnly = elements['rv-form-body'].innerHTML;
+assert(bodyUntrackedOnly.indexOf('張小華') < 0, '篩選「尚未追蹤」時，已經被追蹤過的張小華不應該出現');
+elements['rv-followup-status'] = { value: '' };
 
 // ---- Round AM：編輯資料新增「特殊需求」欄位，門市老師可以自行填寫，跟方案
 // (原班/換班/不續報)無關，存檔後要留在這筆資料上 ----

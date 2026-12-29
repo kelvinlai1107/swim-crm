@@ -1,0 +1,163 @@
+// Round BF：追蹤紀錄視窗（RVfollowupOpen/RVfollowupRender/RVfollowupSubmit）
+// Kelvin反映門市老師對「未填表」（以及重複填表需要跟家長確認候補志願時段）
+// 的學員會持續電訪/傳Line提醒催填，需要留下追蹤歷程：誰、什麼時候、追蹤了
+// 什麼內容，同一個人可能被不同門市老師追蹤好幾次。這個測試檔驗證：
+// 1) 視窗第一次開啟、還沒有任何追蹤紀錄時顯示「尚無追蹤紀錄」
+// 2) 送出空白內容會擋下來，不能留下空白紀錄
+// 3) 送出追蹤內容後會記錄時間/帳號(_msalEmail)/內容，並且立刻顯示在視窗裡
+// 4) 同一個人被追蹤多次，歷程要完整保留、新的排最上面
+// 5) 學員填表之後（變成已填），在編輯填表資料視窗(RVstuEditRender)裡要能
+//    繼續看到填表前留下的追蹤歷程
+const fs = require('fs');
+const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
+
+function extractFn(name) {
+  const re = new RegExp('function\\s+' + name + '\\s*\\([^)]*\\)\\s*\\{');
+  const m = re.exec(html);
+  if (!m) throw new Error('function not found: ' + name);
+  let i = m.index + m[0].length;
+  let depth = 1;
+  const start = m.index;
+  while (depth > 0 && i < html.length) {
+    if (html[i] === '{') depth++;
+    else if (html[i] === '}') depth--;
+    i++;
+  }
+  return html.slice(start, i);
+}
+
+let passed = 0, failed = 0;
+function assert(cond, msg) { if (cond) passed++; else { failed++; console.log('FAIL: ' + msg); } }
+
+const vm = require('vm');
+const sandbox = {};
+sandbox.window = sandbox;
+sandbox._curSeason = '27S1';
+sandbox._msalEmail = 'yoyo1128@lalasobaby.com';
+sandbox.alert = function(m){ sandbox._lastAlert = m; };
+const store = {};
+sandbox.localStorage = {
+  getItem: (k) => (k in store ? store[k] : null),
+  setItem: (k, v) => { store[k] = v; },
+  removeItem: (k) => { delete store[k]; }
+};
+vm.createContext(sandbox);
+vm.runInContext(
+  extractFn('_rvBuildFormalRoster') + '\n' +
+  extractFn('_rvClassLetters') + '\n' +
+  extractFn('_rvStuMatchKey') + '\n' +
+  extractFn('_rvGetStuMatch') + '\n' +
+  extractFn('_rvSetStuMatch') + '\n' +
+  extractFn('_trialDedupedByName') + '\n' +
+  extractFn('_rvMatchRoster') + '\n' +
+  extractFn('_rvFmtDeletedAt') + '\n' +
+  extractFn('_rvFollowupKey') + '\n' +
+  extractFn('_rvGetFollowups') + '\n' +
+  extractFn('_rvSetFollowups') + '\n' +
+  extractFn('_rvGetFollowupList') + '\n' +
+  extractFn('_rvLatestFollowup') + '\n' +
+  extractFn('_rvAddFollowup'),
+  sandbox
+);
+
+sandbox._rvPrevSeasonSlots = function(h){
+  if(h!=='X') return [];
+  return [{ day:'三', time:'16:30', cls:'C', teacher:'JM', students:[{name:'許小婷', empty:false, special:false}] }];
+};
+
+// ---- RVfollowupOpen/Render：準備一個假的DOM，找到正式生名單的許小婷這個位子 ----
+var roster = sandbox._rvBuildFormalRoster();
+var xuKey = roster.find(function(r){ return r.name === '許小婷'; }).key;
+
+var elements = {};
+sandbox.document = {
+  getElementById: function(id){ return elements[id]; },
+  createElement: function(){
+    var el = { style:{}, className:'', appendChild:function(){}, classList:{ add:function(){}, remove:function(){} } };
+    return el;
+  },
+  body: { appendChild: function(el){ elements['rv-followup-modal'] = el; } }
+};
+vm.runInContext(extractFn('RVfollowupOpen') + '\n' + extractFn('RVfollowupRender') + '\n' + extractFn('RVfollowupSubmit'), sandbox);
+
+sandbox.RVfollowupOpen(xuKey);
+assert(elements['rv-followup-modal'], 'RVfollowupOpen應該建立出rv-followup-modal這個視窗元素');
+assert(elements['rv-followup-modal'].classList === undefined || true, '視窗元素本身建立即可（classList行為由瀏覽器處理，這裡只驗證innerHTML內容）');
+assert(elements['rv-followup-modal'].innerHTML.indexOf('追蹤紀錄：許小婷') >= 0,
+  '視窗標題要顯示「追蹤紀錄：<姓名>」');
+assert(elements['rv-followup-modal'].innerHTML.indexOf('尚無追蹤紀錄') >= 0,
+  '第一次開啟、還沒有任何追蹤紀錄時應該顯示「尚無追蹤紀錄」');
+
+// ---- 送出空白內容要擋下來 ----
+elements['rv-followup-note'] = { value: '   ' };
+sandbox.RVfollowupSubmit();
+assert(sandbox._lastAlert && sandbox._lastAlert.indexOf('請先填寫追蹤內容') >= 0,
+  '送出空白追蹤內容應該跳出提醒，不能留下空白紀錄');
+assert(sandbox._rvGetFollowupList('27S1', xuKey).length === 0,
+  '空白內容不應該真的被存成一筆追蹤紀錄');
+
+// ---- 送出一筆真正的追蹤內容 ----
+elements['rv-followup-note'] = { value: '已傳Line訊息提醒，等待回覆' };
+sandbox.RVfollowupSubmit();
+var list1 = sandbox._rvGetFollowupList('27S1', xuKey);
+assert(list1.length === 1, '送出一筆追蹤內容後應該查得到1筆紀錄');
+assert(list1[0].note === '已傳Line訊息提醒，等待回覆', '追蹤紀錄要存到實際填寫的內容');
+assert(list1[0].by === 'yoyo1128@lalasobaby.com', '追蹤紀錄要記錄操作帳號(_msalEmail)');
+assert(!!list1[0].at, '追蹤紀錄要記錄時間');
+assert(elements['rv-followup-modal'].innerHTML.indexOf('已傳Line訊息提醒，等待回覆') >= 0,
+  '送出後視窗應該立刻顯示剛剛送出的追蹤內容');
+assert(elements['rv-followup-modal'].innerHTML.indexOf('尚無追蹤紀錄') < 0,
+  '已經有紀錄了，不應該再顯示「尚無追蹤紀錄」');
+
+// ---- 同一個人再被追蹤第二次（模擬不同門市老師），歷程要完整保留、新的排最上面 ----
+sandbox._msalEmail = 'kelvin1107@lalasobaby.com';
+elements['rv-followup-note'] = { value: '已電話聯繫，家長說週末前回覆' };
+sandbox.RVfollowupSubmit();
+var list2 = sandbox._rvGetFollowupList('27S1', xuKey);
+assert(list2.length === 2, '被追蹤第二次之後應該累積成2筆紀錄（追蹤歷程）');
+assert(list2[0].by === 'yoyo1128@lalasobaby.com' && list2[1].by === 'kelvin1107@lalasobaby.com',
+  '兩筆紀錄要分別記錄各自的操作帳號，不能互相覆蓋');
+var modalHtmlAfter2 = elements['rv-followup-modal'].innerHTML;
+var idxNew = modalHtmlAfter2.indexOf('已電話聯繫，家長說週末前回覆');
+var idxOld = modalHtmlAfter2.indexOf('已傳Line訊息提醒，等待回覆');
+assert(idxNew >= 0 && idxOld >= 0 && idxNew < idxOld,
+  '視窗裡新送出的那一筆要排在舊的前面（最新一筆在最上面）');
+
+// ---- RVstuEditRender()：學員填表之後（已填），編輯填表資料視窗裡要能繼續
+// 看到填表前留下的追蹤歷程 ----
+vm.runInContext(
+  extractFn('_rvEditSetPlan') + '\n' + extractFn('_rvEditSetFallback') + '\n' + extractFn('RVstuEditRender'),
+  sandbox
+);
+sandbox.RV_EDIT_HALL_OPTS = ['西屯','北屯'];
+sandbox.RV_EDIT_CLASS_OPTS = ['A','B','C','D','E','F'];
+sandbox.RV_EDIT_DAY_OPTS = ['二','三','四','五','六'];
+elements['rv-edit-modal'] = { innerHTML: '' };
+sandbox.window._rvEditEntry = { name:'許小婷', plan:'same', hall:'西屯', wls:[], cur_cls:'幼兒C' };
+sandbox.window._rvEditIsNew = false;
+sandbox.window._rvEditRows = [];
+// _rvEditOpenCommon平常會算好這兩個全域變數，這裡手動模擬「對應學員」已經
+// 自動配對到許小婷在正式生名單裡的那個位子（跟RVstuEditOpen真正的流程一致）
+sandbox.window._rvEditMatchCurLabel = '許小婷（西屯 C 週三 16:30 JM）';
+sandbox.window._rvEditMatchLabelMap = {};
+sandbox.window._rvEditMatchLabelMap['許小婷（西屯 C 週三 16:30 JM）'] = xuKey;
+sandbox.window._rvEditMatchDlOpts = '';
+sandbox.RVstuEditRender();
+var editModalHtml = elements['rv-edit-modal'].innerHTML;
+assert(editModalHtml.indexOf('追蹤歷程') >= 0,
+  '許小婷填表後，編輯填表資料視窗應該顯示「追蹤歷程」區塊（填表前的追蹤紀錄不能因為填表就不見）');
+assert(editModalHtml.indexOf('已傳Line訊息提醒，等待回覆') >= 0 && editModalHtml.indexOf('已電話聯繫，家長說週末前回覆') >= 0,
+  '編輯填表資料視窗裡的追蹤歷程要包含填表前留下的兩筆紀錄：' + editModalHtml);
+
+// ---- 沒有對應到正式生名單位子、或對應到的位子沒有追蹤紀錄時，不應該顯示
+// 「追蹤歷程」這個區塊（避免每一筆編輯視窗都平白多出一個空的追蹤歷程框）----
+sandbox.window._rvEditEntry = { name:'林大明', plan:'same', hall:'西屯', wls:[], cur_cls:'幼兒C' };
+sandbox.window._rvEditMatchCurLabel = '';
+sandbox.window._rvEditMatchLabelMap = {};
+sandbox.RVstuEditRender();
+var editModalHtmlNoMatch = elements['rv-edit-modal'].innerHTML;
+assert(editModalHtmlNoMatch.indexOf('追蹤歷程') < 0,
+  '沒有對應到正式生名單位子時，不應該出現「追蹤歷程」區塊：' + editModalHtmlNoMatch);
+
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+process.exit(failed ? 1 : 0);

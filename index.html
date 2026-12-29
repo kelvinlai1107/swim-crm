@@ -775,6 +775,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       <select class="fs" id="rv-form-hall" onchange="RVformFillRender()"><option value="">兩館</option><option value="西屯">西屯館</option><option value="北屯">北屯館</option></select>
       <select class="fs" id="rv-form-status" onchange="RVformFillRender()"><option value="filled" selected>已填</option><option value="">全部</option><option value="unfilled">未填</option></select>
       <select class="fs" id="rv-plan" onchange="RVformFillRender()"><option value="">所有方案</option><option value="change">換班續報</option><option value="same">原班續報</option><option value="rest">不續報</option></select>
+      <select class="fs" id="rv-followup-status" onchange="RVformFillRender()"><option value="">追蹤狀態不拘</option><option value="untracked">尚未追蹤</option><option value="tracked">已追蹤</option></select>
       <div class="sw"><svg width="14" height="14" fill="none" viewBox="0 0 16 16"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.5"/><path d="M11 11l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input class="si" id="rv-form-q" placeholder="搜尋學員姓名..." oninput="RVformFillRender()"></div>
       <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--tx3)">問卷開始填寫：<input type="datetime-local" id="rv-start-dt" style="font-size:12px;padding:3px 6px;border:1px solid var(--bd2);border-radius:6px" onchange="RVstuSetStartDt(this.value)"></div>
       <label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;color:var(--tx3)"><input type="checkbox" id="rv-before-start" onchange="RVformFillRender()">僅顯示開始前</label>
@@ -4855,6 +4856,40 @@ function RVdeletedRender(){
   body.innerHTML=html||'<tr><td colspan=\'4\' style=\'text-align:center;padding:20px;color:var(--tx3)\'>目前這一季沒有刪除紀錄</td></tr>';
 }
 
+// 「追蹤紀錄」：門市老師對未填表（或重複填表需要跟家長確認候補志願時段）
+// 的學員持續電訪/傳Line提醒，需要記錄每一次追蹤的時間、帳號、內容，累積
+// 成一串追蹤歷程（同一個人可能被不同門市老師追蹤好幾次）。key用跟代填
+// 續報同一套「正式生名單位子」識別碼(day|time|cls|teacher|name)，因為未
+// 填表的學員在RV_RAW裡根本還沒有任何紀錄可以掛，只能掛在正式生名單的
+// 位子上；跟_rvMarkDeleted一樣用_msalEmail記錄操作帳號
+function _rvFollowupKey(season){ return 'crm_rv_followup_' + season; }
+function _rvGetFollowups(season){
+  try{ var raw = localStorage.getItem(_rvFollowupKey(season)); if(raw) return JSON.parse(raw) || {}; }catch(e){}
+  return {};
+}
+function _rvSetFollowups(season, obj){
+  try{ localStorage.setItem(_rvFollowupKey(season), JSON.stringify(obj||{})); }catch(e){}
+}
+function _rvGetFollowupList(season, rosterKey){
+  var all = _rvGetFollowups(season);
+  return (rosterKey && all[rosterKey]) ? all[rosterKey] : [];
+}
+function _rvLatestFollowup(season, rosterKey){
+  var list = _rvGetFollowupList(season, rosterKey);
+  return list.length ? list[list.length-1] : null;
+}
+function _rvAddFollowup(season, rosterKey, note){
+  var all = _rvGetFollowups(season);
+  if(!all[rosterKey]) all[rosterKey] = [];
+  all[rosterKey].push({
+    at: Date.now(),
+    by: (typeof _msalEmail !== 'undefined' && _msalEmail) ? _msalEmail : '(未登入/未知帳號)',
+    note: note
+  });
+  _rvSetFollowups(season, all);
+  return all[rosterKey];
+}
+
 // 純函式，方便單獨測試：回傳 {merged, addedFromRemote}
 function _rvMergeRaw(baseline, localCur, remoteCur, tombstones){
   tombstones = tombstones || {};
@@ -7195,6 +7230,69 @@ function RVformFillOpen(rosterKey){
   _rvEditOpenCommon(draft, true);
 }
 
+// 「追蹤紀錄」視窗：點未填表那一列任一處跳出，列出這個人過去所有的追蹤
+// 歷程（可能是不同門市老師、不同時間留下的），下面有文字輸入框可以送出
+// 新一筆追蹤內容；每一筆送出都會記錄時間跟帳號(_rvAddFollowup)，已經送
+// 出的歷史紀錄不能編輯/刪除，確保追蹤歷程完整、不可竄改
+function RVfollowupOpen(rosterKey){
+  var roster=(typeof _rvBuildFormalRoster==='function')?_rvBuildFormalRoster():[];
+  var r=null;
+  for(var i=0;i<roster.length;i++){ if(roster[i].key===rosterKey){ r=roster[i]; break; } }
+  if(!r){ alert('找不到這筆正式生名單資料，請重新整理後再試'); return; }
+  window._rvFollowupCur=r;
+  var modal=document.getElementById('rv-followup-modal');
+  if(!modal){
+    modal=document.createElement('div');
+    modal.id='rv-followup-modal';
+    modal.className='mgmt-ov';
+    document.body.appendChild(modal);
+  }
+  modal.classList.add('open');
+  RVfollowupRender();
+}
+
+function RVfollowupRender(){
+  var modal=document.getElementById('rv-followup-modal');
+  var r=window._rvFollowupCur;
+  if(!modal || !r) return;
+  var list=_rvGetFollowupList(_curSeason, r.key).slice().reverse();
+  var histHTML=list.length
+    ? list.map(function(it){
+        return '<div style="padding:7px 0;border-bottom:1px solid var(--bd)">'+
+          '<div style="font-size:11px;color:var(--tx3);margin-bottom:3px"><span style="font-family:monospace">'+_rvFmtDeletedAt(it.at)+'</span> · '+(it.by||'(未登入/未知帳號)')+'</div>'+
+          '<div style="font-size:13px;color:var(--tx);white-space:pre-wrap">'+(it.note||'').replace(/</g,'&lt;')+'</div>'+
+        '</div>';
+      }).join('')
+    : '<div style="font-size:12px;color:var(--tx3);padding:6px 0">尚無追蹤紀錄</div>';
+  modal.innerHTML='<div class="mgmt-pn" style="width:480px">'+
+    '<div class="mgmt-hd"><div>'+
+      '<div style="font-size:15px;font-weight:700">追蹤紀錄：'+r.name+'</div>'+
+      '<div style="font-size:12px;color:var(--tx3);margin-top:2px">'+r.hallZh+' '+r.letter+' 週'+r.day+' '+r.time+' '+r.teacher+'</div>'+
+    '</div>'+
+    '<button style="margin-left:auto;background:none;border:none;cursor:pointer;color:var(--tx3);font-size:20px" onclick="document.getElementById(\'rv-followup-modal\').classList.remove(\'open\')">×</button></div>'+
+    '<div class="mgmt-bd">'+
+      '<div style="margin-bottom:12px;max-height:240px;overflow-y:auto">'+histHTML+'</div>'+
+      '<div style="display:flex;flex-direction:column;gap:8px">'+
+        '<span style="font-size:12px;color:var(--tx3)">新增追蹤內容</span>'+
+        '<textarea class="fi2" id="rv-followup-note" rows="3" placeholder="例如：已傳Line訊息提醒，等待回覆 / 已電話聯繫，家長說週末前回覆"></textarea>'+
+        '<button class="btn bp sm" style="align-self:flex-end" onclick="RVfollowupSubmit()">送出追蹤紀錄</button>'+
+      '</div>'+
+    '</div>'+
+    '<div class="mgmt-ft"><button class="btn bs sm" onclick="document.getElementById(\'rv-followup-modal\').classList.remove(\'open\')">關閉</button></div>'+
+  '</div>';
+}
+
+function RVfollowupSubmit(){
+  var r=window._rvFollowupCur;
+  if(!r) return;
+  var ta=document.getElementById('rv-followup-note');
+  var note=ta?ta.value.trim():'';
+  if(!note){ alert('請先填寫追蹤內容再送出'); return; }
+  _rvAddFollowup(_curSeason, r.key, note);
+  RVfollowupRender();
+  if(typeof RVformFillRender==='function') RVformFillRender();
+}
+
 function RVstuEditRender(){
   var modal=document.getElementById('rv-edit-modal');
   var e=window._rvEditEntry;
@@ -7244,6 +7342,26 @@ function RVstuEditRender(){
       '<textarea class="fi2" id="rv-edit-rest-reason" rows="2" style="flex:1;min-width:220px;resize:vertical" placeholder="'+_rvEditNotePh+'">'+(e.rest_reason||'').replace(/</g,'&lt;')+'</textarea>'+
     '</div>';
   }
+  // 2026-12-29新增：如果這筆填表資料對應得到正式生名單裡的某個位子，而那
+  // 個位子在填表之前曾經被門市老師追蹤過（未填表時期的追蹤紀錄），這裡要
+  // 能繼續看到完整的追蹤歷程，不能因為學員填表、這一列從「未填」變成
+  // 「已填」就看不到追蹤留下的溝通紀錄
+  var _rvEditFollowupKey = (window._rvEditMatchLabelMap && window._rvEditMatchCurLabel)
+    ? window._rvEditMatchLabelMap[window._rvEditMatchCurLabel] : null;
+  var _rvEditFollowupList = (_rvEditFollowupKey && _rvEditFollowupKey!=='NONE')
+    ? _rvGetFollowupList(_curSeason, _rvEditFollowupKey) : [];
+  var followupHTML='';
+  if(_rvEditFollowupList.length){
+    followupHTML='<div style="margin-bottom:10px;padding:8px 10px;background:var(--gy);border-radius:6px">'+
+      '<div style="font-size:12px;font-weight:600;color:var(--tx3);margin-bottom:5px">追蹤歷程（填表前）</div>'+
+      _rvEditFollowupList.slice().reverse().map(function(it){
+        return '<div style="font-size:11px;color:var(--tx3);padding:3px 0;border-top:1px dashed var(--bd)">'+
+          '<span style="font-family:monospace">'+_rvFmtDeletedAt(it.at)+'</span> · '+(it.by||'')+
+          '<div style="font-size:12px;color:var(--tx2);margin-top:1px">'+(it.note||'').replace(/</g,'&lt;')+'</div>'+
+        '</div>';
+      }).join('')+
+    '</div>';
+  }
   modal.innerHTML='<div class="mgmt-pn" style="width:580px">'+
     '<div class="mgmt-hd"><span style="font-size:15px;font-weight:700">'+(window._rvEditIsNew?'代填續報需求：':'編輯填表資料：')+e.name+'</span>'+
     '<button style="margin-left:auto;background:none;border:none;cursor:pointer;color:var(--tx3);font-size:20px" onclick="document.getElementById(\'rv-edit-modal\').classList.remove(\'open\')">×</button></div>'+
@@ -7259,6 +7377,7 @@ function RVstuEditRender(){
       '<input type="text" class="fi2" style="flex:1;min-width:220px" autocomplete="off" placeholder="輸入姓名搜尋上一季正式生名單，或選查無此人；留空則不異動" list="rv-edit-match-dl" id="rv-edit-match-inp" value="'+(window._rvEditMatchCurLabel||'').replace(/"/g,'&quot;')+'">'+
       '<datalist id="rv-edit-match-dl">'+(window._rvEditMatchDlOpts||'')+'</datalist>'+
     '</div>'+
+    followupHTML+
     '<div id="rv-edit-rows">'+(e.plan==='change'?rowsHTML:'')+(_rvEditShowNote?restReasonHTML:'')+'</div>'+
     '<div style="display:flex;align-items:flex-start;gap:10px;margin-top:10px">'+
       '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0;margin-top:4px">特殊需求</span>'+
@@ -7401,6 +7520,7 @@ function RVformFillRender(){
   var fst=(document.getElementById('rv-form-status')||{}).value||'';
   var q=((document.getElementById('rv-form-q')||{}).value||'').toLowerCase();
   var fp=(document.getElementById('rv-plan')||{}).value||'';
+  var ffu=(document.getElementById('rv-followup-status')||{}).value||'';
   // 跟原本「學員志願總覽」一樣可以設定本季開始填寫時間、篩選只看開始前的
   // 回覆（通常是測試/誤觸資料），這兩個篩選只對「已填」的列有意義
   var _rvStartDt=(typeof RVstuGetStartDt==='function')?RVstuGetStartDt():'';
@@ -7449,7 +7569,7 @@ function RVformFillRender(){
   // 字；對不到任何正式生名單位子的填表資料（查無此人、對應還沒確認等），
   // 也要用原始填寫的名字補列出來，不能因為合併成以正式生名單為主幹就不見了
   var filledRows=[];
-  if(fst!=='unfilled'){
+  if(fst!=='unfilled' && !ffu){
     stats.match.roster.forEach(function(r){
       var rawName=matchedKeyToName[r.key];
       if(!rawName) return;
@@ -7484,7 +7604,15 @@ function RVformFillRender(){
     unfilledRows=stats.match.roster.filter(function(r){
       if(fh && r.hallZh!==fh) return false;
       if(q && r.name.toLowerCase().indexOf(q)<0) return false;
-      return !matchedKeyToName[r.key];
+      if(matchedKeyToName[r.key]) return false;
+      // 2026-12-29新增：「尚未追蹤/已追蹤」篩選只對未填表的人有意義（已填
+      // 表的人不需要追蹤了），所以這個篩選只放在這裡、不影響上面filledRows
+      if(ffu){
+        var _fuHas=_rvGetFollowupList(_curSeason, r.key).length>0;
+        if(ffu==='tracked' && !_fuHas) return false;
+        if(ffu==='untracked' && _fuHas) return false;
+      }
+      return true;
     }).sort(function(a,b){
       if(a.hallZh!==b.hallZh) return a.hallZh<b.hallZh?-1:1;
       return a.name<b.name?-1:(a.name>b.name?1:0);
@@ -7532,14 +7660,29 @@ function RVformFillRender(){
   });
   unfilledRows.forEach(function(r){
     rowNo++;
-    html+="<tr>";
+    // 2026-12-29：未填表的人這一列點擊任一處要能直接開「追蹤紀錄」視窗
+    // （門市老師持續電訪/傳Line提醒催填，需要留下追蹤歷程），跟已填表那
+    // 幾列點擊會開編輯填表資料視窗是兩種不同互動，這裡另外走RVfollowupOpen；
+    // 「代填續報」按鈕維持原本功能，要加stopPropagation避免點按鈕時又把
+    // 整列的追蹤視窗一起彈出來
+    var _fuLatest=_rvLatestFollowup(_curSeason, r.key);
+    html+="<tr onclick=\"RVfollowupOpen('"+r.key.replace(/'/g,"\\'")+"')\" style=\"cursor:pointer\">";
     html+="<td style='font-family:monospace;font-size:11px;color:var(--tx3)'>"+rowNo+"</td>";
     html+="<td><div class='tn'>"+r.name+"</div></td>";
     html+="<td><span class='tag "+(HCL[r.hallZh]||'t-gy')+"' style='font-size:11px'>"+r.hallZh+"</span></td>";
     html+="<td style='font-size:12px;color:var(--tx2)'>"+r.letter+' 週'+r.day+' '+r.time+' '+r.teacher+"</td>";
     html+="<td><span class='tag t-gy' style='font-size:11px'>未填</span></td>";
-    html+="<td>--</td><td>--</td><td>--</td>";
-    html+="<td><button class='btn bp sm' onclick=\"RVformFillOpen('"+r.key.replace(/'/g,"\\'")+"')\">代填續報</button></td>";
+    // 候補班別與時段志願/後備方案/填單時間這三欄，未填表的人一定是空白、
+    // 沒有意義（真的填表之後這一列就會變成已填表那邊的列），改放最近一次
+    // 追蹤時間/追蹤內容/追蹤人，讓門市老師一眼看到目前追蹤到哪裡
+    if(_fuLatest){
+      html+="<td style='font-size:11px;font-family:monospace;color:var(--tx3)'>"+_rvFmtDeletedAt(_fuLatest.at)+"</td>";
+      html+="<td style='font-size:12px;color:var(--tx2);max-width:160px'>"+(_fuLatest.note||'').replace(/</g,'&lt;')+"</td>";
+      html+="<td style='font-size:12px;color:var(--tx3)'>"+(_fuLatest.by||'')+"</td>";
+    } else {
+      html+="<td style='font-size:11px;color:var(--tx3)'>尚無追蹤</td><td>--</td><td>--</td>";
+    }
+    html+="<td><button class='btn bp sm' onclick=\"event.stopPropagation();RVformFillOpen('"+r.key.replace(/'/g,"\\'")+"')\">代填續報</button></td>";
     html+="</tr>";
   });
   body.innerHTML=html||"<tr><td colspan='9' style='text-align:center;padding:20px;color:var(--tx3)'>無符合條件的資料</td></tr>";
