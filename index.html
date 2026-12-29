@@ -4744,7 +4744,7 @@ function RVbuildWL(){
       var key = wl_item.hall + wl_item.class;
       if(!wl[key]) wl[key]=[];
       wl[key].push({
-        name:e.name, home:e.hall, submit:e.submit, fallback:e.fallback, slots:wl_item.slots, cur_cls:e.cur_cls, cur_cls_matched:_curClsMatched, cur_slot:_curSlot, special:_curSpecial, change_reason:e.change_reason, special_note:e.special_note
+        name:e.name, home:e.hall, submit:e.submit, fallback:e.fallback, slots:wl_item.slots, cur_cls:e.cur_cls, cur_cls_matched:_curClsMatched, cur_slot:_curSlot, special:_curSpecial, change_reason:e.change_reason, special_note:e.special_note, rest_reason:e.rest_reason
       });
     });
   });
@@ -5821,7 +5821,7 @@ function _trialCandidatesForSlot(hall, hallZh, day, time, dedupedByName){
         out.push({
           name:item.name, home:item.home, slot_rank:s.rank, submit:item.submit,
           slots_all:item.slots, fallback:item.fallback, cls_label:label, hall_label:hallZh,
-          cur_cls:item.cur_cls, cur_cls_matched:item.cur_cls_matched, cur_slot:item.cur_slot, special:item.special, change_reason:item.change_reason, special_note:item.special_note
+          cur_cls:item.cur_cls, cur_cls_matched:item.cur_cls_matched, cur_slot:item.cur_slot, special:item.special, change_reason:item.change_reason, special_note:item.special_note, rest_reason:item.rest_reason
         });
       });
     });
@@ -6134,7 +6134,11 @@ function attachTrialTooltips(){
       // 填單時間改放最下面一行（Kelvin指定）；分隔線一律放在這段金屬資訊
       // 的第一行上面，不論該行是後備還是填單
       var metaLines=[];
-      if(el.dataset.fallback) metaLines.push("後備："+el.dataset.fallback);
+      // 後備方案選「請老師幫忙」時，後面用括號接補充說明一起顯示（給老師
+      // 的話，跟編輯填表資料modal共用同一個rest_reason欄位）
+      var _fbLine = el.dataset.fallback || "";
+      if(_fbLine==="請老師幫忙" && el.dataset.restreason) _fbLine += "（"+el.dataset.restreason+"）";
+      if(_fbLine) metaLines.push("後備："+_fbLine);
       metaLines.push("填單："+el.dataset.submit);
       metaLines.forEach(function(ln, i){
         th+="<div style='"+(i===0?"margin-top:8px;padding-top:7px;border-top:1px solid var(--bd);":"margin-top:2px;")+"font-size:11px;color:var(--tx3)'>"+ln+"</div>";
@@ -7659,7 +7663,11 @@ function buildPerson(p, idx, showCls, compact){
   // 避免把 HTML 屬性截斷
   html += " data-reason='"+(p.change_reason||'').replace(/'/g,"&#39;")+"'";
   // 特殊需求跟換班原因一樣是自由文字，同樣要跳脫單引號避免把屬性截斷
-  html += " data-special='"+(p.special_note||'').replace(/'/g,"&#39;")+"'>";
+  html += " data-special='"+(p.special_note||'').replace(/'/g,"&#39;")+"'";
+  // 後備方案選「請老師幫忙」時附加的補充說明（跟編輯填表資料modal「給老師
+  // 的話」欄位共用同一個rest_reason），Kelvin要求候補卡片彈窗的「後備：
+  // 請老師幫忙」後面也要用括號顯示出來
+  html += " data-restreason='"+(p.rest_reason||'').replace(/'/g,"&#39;")+"'>";
 
   // Rank circle
   html += "<div class='rv-rank-badge' style='background:"+rankBg(idx)+"'>"+( idx+1)+"</div>";
