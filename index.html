@@ -4715,7 +4715,11 @@ function RVbuildWL(){
   var wl = {}, sc = {};
   deduped.forEach(function(e){
     var _matched = _rvMatch.matchedByName[e.name];
-    var _curSlot = _matched ? ('週'+_matched.day+' '+_matched.time) : '';
+    // 原本只有星期跟時段，Kelvin反映候補卡片彈窗裡的原班資訊也要看得到是
+    // 哪個老師的班，這裡用的是對照正式生名單比對到的實際資料(matched.teacher)，
+    // 不是用問卷自己填的cur_cls文字（那個欄位是家長自己描述的班別，格式
+    // 不一定乾淨、也不一定有老師資訊，不能拿來顯示老師代號）
+    var _curSlot = _matched ? ('週'+_matched.day+' '+_matched.time+' '+_matched.teacher) : '';
     (e.wls||[]).forEach(function(wl_item){
       var key = wl_item.hall + wl_item.class;
       if(!wl[key]) wl[key]=[];
