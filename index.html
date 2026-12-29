@@ -3899,6 +3899,13 @@ function formalGridRender(){
     h+='<div style="background:'+bg+';height:'+HH+'px;display:flex;align-items:center;justify-content:center;gap:3px;border-bottom:1px solid #ccc">';
     h+='<span style="width:17px;height:17px;border-radius:50%;background:'+fg+';color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">'+sl.cls+'</span>';
     h+='<span style="font-size:10px;color:#555;font-weight:600">'+sl.teacher+'</span></div>';
+    // 新開班標記：跟劃位試排(RVtrialRender的slotCell)同一個欄位
+    // (sl._trialNewClass，透過「一鍵帶入原班學員」手動確認是新開班時設
+    // 定)，Kelvin反映劃位試排看得到「🆕 新開班」，正式生「劃位表」這邊
+    // 也要能看到，不然門市老師只看劃位表會看不出這班是新開的
+    if(sl._trialNewClass){
+      h+='<div title="新開班：上一學期沒有這個班次，不用帶入原班學員" style="background:#FFF3E0;color:#E65100;font-size:9px;font-weight:700;text-align:center;padding:1px 0;border-bottom:1px solid #FFD699;cursor:help">🆕 新開班</div>';
+    }
     sl.students.forEach(function(s){
       if(s.empty){
         // Empty seat within capacity → show + button
@@ -5161,6 +5168,15 @@ var RV_TRIAL_COLORS = {
   keepName: {label:'原班續報（紅字）', bg:'#fff', fg:'#C62828'}
 };
 
+// 特殊生圓形「特」小標籤——跟正式生名單/劃位表(formalGridRender的
+// cellHTML)既有的標籤同一套樣式，劃位試排的格子(RVtrialRender)原本沒有
+// 顯示這個標籤，Kelvin反映排學員時要看得到原班生、候補生裡誰是特殊生，
+// 因為他排班時不會讓一班超過兩個特殊生
+function _rvSpecialBadge(special){
+  if(!special) return '';
+  return ' <span style="display:inline-flex;width:12px;height:12px;border-radius:50%;background:#FDEBD0;color:#C05E00;font-size:7px;font-weight:700;border:1px solid #F0A060;align-items:center;justify-content:center;vertical-align:middle;flex-shrink:0">特</span>';
+}
+
 function RVtrialAddNewOpen(hall, slotIdx, seatIdx){
   var slots = hall==='X'?SLOTS_X:SLOTS_B;
   var sl = slots[slotIdx];
@@ -5522,7 +5538,7 @@ function RVtrialRender(){
         }
       }
       if(s.empty){ rows.push({type:'empty', seatIdx:si}); return; }
-      rows.push({type:'student', name:s.name, trial:s._trial, seatIdx:si, newStatus:s._newStatus, movedFrom:s._movedFrom});
+      rows.push({type:'student', name:s.name, trial:s._trial, seatIdx:si, newStatus:s._newStatus, movedFrom:s._movedFrom, special:s.special});
     });
     return {rows:rows, footnotes:footnotes};
   }
@@ -5572,7 +5588,7 @@ function RVtrialRender(){
         var isBackHome = r.movedFrom && r.movedFrom.day===sl.day && r.movedFrom.time===sl.time && r.movedFrom.cls===sl.cls && r.movedFrom.teacher===sl.teacher;
         var switchinBg = isBackHome ? RV_TRIAL_COLORS.backHome.bg : RV_TRIAL_COLORS.switchin.bg;
         var switchinFg = isBackHome ? RV_TRIAL_COLORS.backHome.fg : RV_TRIAL_COLORS.switchin.fg;
-        h+='<div class="trial-seat-switchin" data-name="'+r.name.replace(/"/g,'&quot;')+'"'+mfAttr+' draggable="true" ondragstart="RVtrialDragStart(event,\''+r.name.replace(/'/g,"\\'")+'\')" style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;background:'+switchinBg+';color:'+switchinFg+';font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:grab">'+r.name+'</div>';
+        h+='<div class="trial-seat-switchin" data-name="'+r.name.replace(/"/g,'&quot;')+'"'+mfAttr+' draggable="true" ondragstart="RVtrialDragStart(event,\''+r.name.replace(/'/g,"\\'")+'\')" style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;background:'+switchinBg+';color:'+switchinFg+';font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:grab">'+r.name+_rvSpecialBadge(r.special)+'</div>';
         return;
       }
       if(r.trial==='new'){
@@ -5586,7 +5602,7 @@ function RVtrialRender(){
       // 換班生（跟候補拖進來的是同一套樣式／同一套RVtrialAssignCandidate
       // 處理邏輯，差別只在拖曳起點不是候補名單而是已經坐著的原班生）
       var cursorStyle = r.trial==='keep' ? ';cursor:grab' : '';
-      h+='<div'+(r.trial==='keep'?' draggable="true" ondragstart="RVtrialDragStart(event,\''+r.name.replace(/'/g,"\\'")+'\')"':'')+' style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;'+nameColor+cursorStyle+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+r.name+'</div>';
+      h+='<div'+(r.trial==='keep'?' draggable="true" ondragstart="RVtrialDragStart(event,\''+r.name.replace(/'/g,"\\'")+'\')"':'')+' style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;'+nameColor+cursorStyle+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+r.name+_rvSpecialBadge(r.special)+'</div>';
     });
     // 不續報／換班的原班學員，小灰字列在下面備查——換班的字體稍大一點、顏色
     // 深一點並加粗，跟不續報做出區隔；換班的姓名滑鼠移上去還會顯示他換班的
