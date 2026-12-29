@@ -4593,7 +4593,7 @@ function _rvBuildFormalRoster(){
         if(s.empty || !s.name) return;
         out.push({
           key: sl.day+'|'+sl.time+'|'+sl.cls+'|'+sl.teacher+'|'+s.name,
-          name:s.name, hallZh:hallZh, letter:sl.cls, day:sl.day, time:sl.time, teacher:sl.teacher
+          name:s.name, hallZh:hallZh, letter:sl.cls, day:sl.day, time:sl.time, teacher:sl.teacher, special:!!s.special
         });
       });
     });
@@ -4735,11 +4735,16 @@ function RVbuildWL(){
     // 精準班別代號(matched.letter)，不是用cls_label、也不是用問卷自己填的
     // cur_cls文字（格式可能是"幼兒C/D"這種不確定寫法）
     var _curClsMatched = _matched ? (_TRIAL_LETTER_LABEL[_matched.letter] || _matched.letter) : '';
+    // Kelvin反映劃位試排的候補生也要跟原班生一樣顯示「特」標籤（排學員時
+    // 候補生換進來也要算進特殊生人數上限），這裡的special是對照正式生
+    // 名單比對到的旗標，跟special_note（CRM自己填的自由文字備註）是兩件
+    // 不一樣的事——special是上一季座位資料裡的boolean欄位
+    var _curSpecial = _matched ? !!_matched.special : false;
     (e.wls||[]).forEach(function(wl_item){
       var key = wl_item.hall + wl_item.class;
       if(!wl[key]) wl[key]=[];
       wl[key].push({
-        name:e.name, home:e.hall, submit:e.submit, fallback:e.fallback, slots:wl_item.slots, cur_cls:e.cur_cls, cur_cls_matched:_curClsMatched, cur_slot:_curSlot, change_reason:e.change_reason, special_note:e.special_note
+        name:e.name, home:e.hall, submit:e.submit, fallback:e.fallback, slots:wl_item.slots, cur_cls:e.cur_cls, cur_cls_matched:_curClsMatched, cur_slot:_curSlot, special:_curSpecial, change_reason:e.change_reason, special_note:e.special_note
       });
     });
   });
@@ -5816,7 +5821,7 @@ function _trialCandidatesForSlot(hall, hallZh, day, time, dedupedByName){
         out.push({
           name:item.name, home:item.home, slot_rank:s.rank, submit:item.submit,
           slots_all:item.slots, fallback:item.fallback, cls_label:label, hall_label:hallZh,
-          cur_cls:item.cur_cls, cur_cls_matched:item.cur_cls_matched, cur_slot:item.cur_slot, change_reason:item.change_reason, special_note:item.special_note
+          cur_cls:item.cur_cls, cur_cls_matched:item.cur_cls_matched, cur_slot:item.cur_slot, special:item.special, change_reason:item.change_reason, special_note:item.special_note
         });
       });
     });
@@ -7636,11 +7641,15 @@ function buildPerson(p, idx, showCls, compact){
   // 較窄的compact模式也一樣（欄寬已經配合加寬過了），不設overflow/ellipsis
   // 避免名字被裁切
   var nameDisp = p.name;
+  // 候補卡片也要跟劃位試排格子裡的原班生一樣顯示「特」標籤（Kelvin排學員
+  // 時不會讓一班超過兩個特殊生，候補生換進來也要算進去，之前只有原班生
+  // 有標籤、候補生沒有，容易漏算）
+  var _personSpecialBadge = (typeof _rvSpecialBadge==='function') ? _rvSpecialBadge(p.special) : '';
   html += "<div style='display:flex;align-items:center;gap:3px;flex:1;min-width:0;overflow:hidden'>";
   if(compact){
-    html += "<span style='flex-shrink:0;font-size:12px;font-weight:700;color:var(--tx)'>"+nameDisp+"</span>";
+    html += "<span style='flex-shrink:0;font-size:12px;font-weight:700;color:var(--tx)'>"+nameDisp+"</span>"+_personSpecialBadge;
   } else {
-    html += "<span style='font-size:11px;font-weight:600;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>"+nameDisp+"</span>";
+    html += "<span style='font-size:11px;font-weight:600;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>"+nameDisp+"</span>"+_personSpecialBadge;
   }
   // 志X chip (only show THIS slot's preference rank)
   html += "<span style='flex-shrink:0;font-size:9px;font-weight:700;padding:1px 4px;border-radius:3px;background:"+chipBg(p.slot_rank)+";color:"+chipColor(p.slot_rank)+"'>志"+p.slot_rank+"</span>";
