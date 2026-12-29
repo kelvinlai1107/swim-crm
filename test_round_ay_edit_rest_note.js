@@ -62,6 +62,7 @@ sandbox.document = {
   body: { appendChild: function(){} }
 };
 
+vmRun(extractFn('_rvShortReason'));
 vmRun(extractFn('RVstuEditRender'));
 vmRun(extractFn('_rvEditSetPlan'));
 vmRun(extractFn('_rvEditSetFallback'));

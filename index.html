@@ -776,6 +776,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       <select class="fs" id="rv-form-hall" onchange="RVformFillRender()"><option value="">兩館</option><option value="西屯">西屯館</option><option value="北屯">北屯館</option></select>
       <select class="fs" id="rv-form-status" onchange="RVformFillRender()"><option value="filled" selected>已填</option><option value="">全部</option><option value="unfilled">未填</option></select>
       <select class="fs" id="rv-plan" onchange="RVformFillRender()"><option value="">所有方案</option><option value="change">換班續報</option><option value="same">原班續報</option><option value="rest">不續報</option></select>
+      <select class="fs" id="rv-plan-reason" onchange="RVformFillRender()" style="display:none"><option value="">換班原因不拘</option><option value="能力升級">能力升級</option><option value="年紀超過">年紀超過</option><option value="原時間無法">原時間無法</option><option value="其他">其他</option></select>
       <select class="fs" id="rv-followup-status" onchange="RVformFillRender()"><option value="">追蹤狀態不拘</option><option value="untracked">尚未追蹤</option><option value="tracked">已追蹤</option></select>
       <div class="sw"><svg width="14" height="14" fill="none" viewBox="0 0 16 16"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.5"/><path d="M11 11l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input class="si" id="rv-form-q" placeholder="搜尋學員姓名..." oninput="RVformFillRender()"></div>
       <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--tx3)">問卷開始填寫：<input type="datetime-local" id="rv-start-dt" style="font-size:12px;padding:3px 6px;border:1px solid var(--bd2);border-radius:6px" onchange="RVstuSetStartDt(this.value)"></div>
@@ -7611,9 +7612,17 @@ function RVstuEditRender(){
       '</div>';
     });
     rowsHTML+='<button class="btn bs sm" style="margin-top:6px" onclick="_rvEditAddRow()">＋ 新增候補志願</button>';
+    // 2026-12-29新增：換班原因分類為「其他」時，很可能是想換館（西屯↔北屯），
+    // 目前還沒有完整的換館作業流程，先用這個鈕讓門市老師直接幫這個學員在
+    // 對方館別新增一筆候補志願（時段由門市老師自己填），這筆候補志願會
+    // 自動出現在對方館別的劃位試排候補欄位、姓名下面標註「(換館)」
+    // （見buildPerson的crossHall判斷，不需要額外的資料欄位）
+    if(_rvShortReason(e.change_reason)==='其他'){
+      rowsHTML+='<button class="btn bs sm" style="margin-top:6px;margin-left:6px;color:var(--pu)" onclick="_rvEditAddTransferRow()" title="新增一筆候補志願到另一館別，時段請自行填寫；這筆候補志願會出現在對方館別的劃位試排，姓名下面會標註(換館)">＋ 換館候補志願</button>';
+    }
     rowsHTML+='<div style="display:flex;align-items:flex-start;gap:10px;margin-top:10px">'+
       '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0;margin-top:4px">換班原因</span>'+
-      '<textarea class="fi2" id="rv-edit-reason" rows="2" style="flex:1;min-width:220px;resize:vertical" placeholder="例如：能力升級要換班 / 年紀超過需要升班 / 單純原本時間無法安排 / 其他原因">'+(e.change_reason||'').replace(/</g,'&lt;')+'</textarea>'+
+      '<textarea class="fi2" id="rv-edit-reason" onchange="_rvEditSetReason(this.value)" rows="2" style="flex:1;min-width:220px;resize:vertical" placeholder="例如：能力升級要換班 / 年紀超過需要升班 / 單純原本時間無法安排 / 其他原因">'+(e.change_reason||'').replace(/</g,'&lt;')+'</textarea>'+
     '</div>';
   }
   // 不續報原因／給老師的話：欄位名稱叫「不續報原因」是舊有情境（plan==='rest'），
@@ -7715,6 +7724,29 @@ function _rvEditAddRow(){
   RVstuEditRender();
 }
 
+// 換班原因文字框onchange：即時更新window._rvEditEntry.change_reason並重繪，
+// 這樣換班原因一輸入/改成符合「其他」分類的文字，「＋ 換館候補志願」鈕
+// 就能馬上跳出來，不用等存檔後才看得到
+function _rvEditSetReason(v){
+  window._rvEditEntry.change_reason=v;
+  RVstuEditRender();
+}
+
+// 「換館」：西屯館學員換館就新增一筆北屯的候補志願，北屯館學員換館就新增
+// 一筆西屯的候補志願；時段留空讓門市老師自己填，志願序接在最後面。這筆
+// 候補志願存檔後，hall跟e.hall（學員原本館別）不同，RVbuildWL/_trial
+// CandidatesForSlot/buildPerson不用額外改資料結構就會自動把它算進對方
+// 館別的劃位試排候補名單（crossHall比對p.home!==p.hall_label本來就是
+// 這樣判斷，不限定是不是這個鈕新增的候補志願），填表時間(e.submit)完全
+// 不動，維持原本問卷填表時間
+function _rvEditAddTransferRow(){
+  var home=window._rvEditEntry.hall||'西屯';
+  var otherHall=(home==='西屯')?'北屯':'西屯';
+  var rows=window._rvEditRows;
+  rows.push({hall:otherHall, cls:RV_EDIT_CLASS_OPTS[0], day:'二', time:'', rank:rows.length+1});
+  RVstuEditRender();
+}
+
 function _rvEditRemoveRow(ri){
   window._rvEditRows.splice(ri,1);
   RVstuEditRender();
@@ -7810,6 +7842,11 @@ function RVformFillRender(){
   var fst=(document.getElementById('rv-form-status')||{}).value||'';
   var q=((document.getElementById('rv-form-q')||{}).value||'').toLowerCase();
   var fp=(document.getElementById('rv-plan')||{}).value||'';
+  // 2026-12-29新增：換班原因篩選器，只有選「換班續報」時才顯示/生效，
+  // 用_rvShortReason統一分類跟change_reason欄位的自由文字比對
+  var fpr=(document.getElementById('rv-plan-reason')||{}).value||'';
+  var _rvPlanReasonEl=document.getElementById('rv-plan-reason');
+  if(_rvPlanReasonEl) _rvPlanReasonEl.style.display=(fp==='change')?'':'none';
   var ffu=(document.getElementById('rv-followup-status')||{}).value||'';
   // 2026-12-29新增：篩選狀態切到「未填」時，整張表只會有未填表的人，這三欄
   // 的內容本來就已經改放追蹤時間/追蹤內容/追蹤人（見下面unfilledRows那段），
@@ -7895,6 +7932,7 @@ function RVformFillRender(){
     var e=row.entry;
     if(q && row.rawName.toLowerCase().indexOf(q)<0 && row.dispName.toLowerCase().indexOf(q)<0) return false;
     if(fp && e.plan!==fp) return false;
+    if(fp==='change' && fpr && _rvShortReason(e.change_reason)!==fpr) return false;
     if(fh && row.hallZh!==fh) return false;
     return true;
   }).sort(function(a,b){
@@ -8213,7 +8251,14 @@ function buildPerson(p, idx, showCls, compact){
   } else if(showCls){
     html += "<span style='flex-shrink:0;font-size:9px;background:var(--am-bg);color:var(--am);padding:0 3px;border-radius:3px'>"+p.hall_label+p.cls_label+"</span>";
   }
-  html += "</div></div>";
+  html += "</div>";
+  // 2026-12-29新增：Kelvin要求候補志願館別跟原本館別不同時（換館），姓名
+  // 下面要明確標註「(換館)」，不能只靠旁邊那個小小的原館別色塊（crossHall
+  // 色塊保留，這裡額外加一行更明顯的文字）
+  if(crossHall){
+    html += "<div style='font-size:9px;color:var(--pu);line-height:1.3;margin-top:1px'>(換館)</div>";
+  }
+  html += "</div>";
   return html;
 }
 
