@@ -416,5 +416,16 @@ function makeSlot(day, time, cls, teacher, seatCount){
   assertEq(slotOriginal.students[0].name, '林小弟', 'Case15: 原本座位已經被別人佔走，退回候補名單時不應該覆蓋掉別人的座位');
 })();
 
+// ---- Case 16(2026-12-29新增)：候補卡片不應該再有title屬性——原本的
+// title會讓瀏覽器自己跳出一個黑底原生提示框，跟attachTrialTooltips掛的
+// 自訂彈窗互搶著跳出來、擋畫面，Kelvin反映不需要再顯示這個原生提示框 ----
+(function(){
+  var waitlistCellSrc = html.slice(html.indexOf('function waitlistCell'), html.indexOf('function waitlistCell') + 1500);
+  assertTrue(waitlistCellSrc.indexOf('title="點擊可編輯') < 0,
+    'Case16: 候補卡片不應該再有title屬性，不然會多跑一個搶著跳出來的瀏覽器原生提示框');
+  assertTrue(waitlistCellSrc.indexOf('RVstuEditOpen') >= 0,
+    'Case16: 拿掉title之後，點擊開編輯視窗的功能(onclick="RVstuEditOpen(...)")還是要繼續正常運作');
+})();
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

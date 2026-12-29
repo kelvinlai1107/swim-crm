@@ -5621,7 +5621,11 @@ function RVtrialRender(){
       candidates.forEach(function(p,i){
         // 點擊候補卡片（不是拖曳）要能直接開編輯填表資料的視窗，跟續報表單
         // 填寫/學員志願總覽共用同一個RVstuEditOpen，不用特地切頁籤去改
-        w+='<div draggable="true" ondragstart="RVtrialDragStart(event,\''+p.name.replace(/'/g,"\\'")+'\')" onclick="RVstuEditOpen(\''+p.name.replace(/'/g,"\\'")+'\',\''+p.submit+'\')" title="點擊可編輯填表資料，或拖曳到班級空位進行候補" style="cursor:grab;margin-bottom:2px">'+buildPerson(p,i,true,true)+'</div>';
+        // 原本有title屬性，滑鼠移上去會多跑一個瀏覽器原生黑底提示框，跟
+        // attachTrialTooltips掛的自訂彈窗(顯示候補志願等完整資訊)互相搶
+        // 著跳出來、擋畫面，Kelvin反映不需要再顯示這個——拿掉title，點擊/
+        // 拖曳功能本身不受影響
+        w+='<div draggable="true" ondragstart="RVtrialDragStart(event,\''+p.name.replace(/'/g,"\\'")+'\')" onclick="RVstuEditOpen(\''+p.name.replace(/'/g,"\\'")+'\',\''+p.submit+'\')" style="cursor:grab;margin-bottom:2px">'+buildPerson(p,i,true,true)+'</div>';
       });
     }
     w+='</div></td>';
