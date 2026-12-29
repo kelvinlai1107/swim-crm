@@ -42,5 +42,18 @@ assert(fnSrc.indexOf('RVtrialRender()') >= 0, 'RVtrialSetHall切館後要重新�
 const hallReadCount = (html.match(/\(document\.getElementById\('rv-trial-hall'\)\|\|\{\}\)\.value \|\| 'X'/g) || []).length;
 assert(hallReadCount === 3, '既有讀取rv-trial-hall的3個地方(RVtrialRender/_trialSyncAssignment/其他)都應該維持不變，實際找到' + hallReadCount + '處');
 
+// ---- 6(2026-12-29新增)：班級管理(cmSetHall)/正式生名單(formalSetHall)
+// 切館時，用的是querySelectorAll('.formal-hall-btn')整批清掉active，沒有
+// 排除劃位試排這兩顆按鈕（共用同一個CSS class），導致Kelvin切了別的分頁
+// 的館別、或剛進劃位試排分頁時，西屯/北屯這兩顆按鈕會變成都沒有反藍。
+// RVtrialRender()每次重畫畫面時都要自己把active樣式對齊回目前真正的hall
+// 值，不依賴其他地方有沒有正確維護這個class ----
+const rvStart = html.indexOf('function RVtrialRender()');
+const rvSrc = html.slice(rvStart, rvStart + 800);
+assert(rvSrc.indexOf("querySelectorAll('[data-rvhall]')") >= 0,
+  'RVtrialRender()要自己重新同步兩顆切館按鈕的active樣式，不要依賴別處(cmSetHall/formalSetHall)有沒有正確維護');
+assert(rvSrc.indexOf("classList.toggle('active'") >= 0,
+  '要用classList.toggle依照目前的hall值決定active，不管畫面被誰清過');
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

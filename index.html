@@ -5393,6 +5393,15 @@ function RVtrialRender(){
   var hall = (document.getElementById('rv-trial-hall')||{}).value || 'X';
   var body = document.getElementById('rv-trial-body');
   if(!body) return;
+  // 西屯/北屯切館按鈕跟班級管理/正式生名單共用.formal-hall-btn樣式，但那
+  // 兩邊切館時是用querySelectorAll('.formal-hall-btn')整批清掉active、沒
+  // 特別排除data-rvhall這兩顆，所以切了那邊的館別，這裡的active樣式也會
+  // 被一起清掉。與其去改那邊既有的程式碼（風險較高），這裡每次重畫劃位
+  // 試排畫面時都重新把active樣式對齊到目前真正的hall值，才不會一進
+  // 劃位試排分頁、或切完別處的館別後，兩顆按鈕都沒有反藍的情況
+  document.querySelectorAll('[data-rvhall]').forEach(function(b){
+    b.classList.toggle('active', b.getAttribute('data-rvhall')===hall);
+  });
   RVtrialLegendRender();
   _trialAttachAutoScroll(body);
   // 畫面要整個重畫，先收起候補提示卡，避免卡住不消失（同 RVrenderDups 的作法）
