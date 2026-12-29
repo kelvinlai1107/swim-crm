@@ -7169,13 +7169,29 @@ function RVhandleUpload(evt){
 // 上傳過問卷」的狀態，可以重新上傳Excel從頭開始
 function RVclearAllSurveyData(){
   if(!confirm('確定要清空「'+_curSeason+'」本季所有問卷回覆資料嗎？\n\n包含：問卷填寫記錄、代填續報紀錄、重複填單選擇、刪除紀錄、追蹤紀錄。\n此動作無法復原。')) return;
-  try{ localStorage.removeItem('crm_rv_raw_'+_curSeason); }catch(ex){}
-  try{ localStorage.removeItem('crm_rv_choices_'+_curSeason); }catch(ex){}
-  try{ localStorage.removeItem('crm_rv_deleted_'+_curSeason); }catch(ex){}
-  try{ localStorage.removeItem('_rv_baseline_'+_curSeason); }catch(ex){}
-  try{ localStorage.removeItem('crm_rv_followup_'+_curSeason); }catch(ex){}
+  var season=_curSeason;
+  try{ localStorage.removeItem('crm_rv_raw_'+season); }catch(ex){}
+  try{ localStorage.removeItem('crm_rv_choices_'+season); }catch(ex){}
+  try{ localStorage.removeItem('crm_rv_deleted_'+season); }catch(ex){}
+  try{ localStorage.removeItem('_rv_baseline_'+season); }catch(ex){}
+  try{ localStorage.removeItem('crm_rv_followup_'+season); }catch(ex){}
   RVinit();
-  alert('已清空「'+_curSeason+'」本季所有問卷回覆資料，可以重新上傳 Excel。');
+  // 2026-12-29修正：Kelvin反映「點一鍵清空、重新整理後資料又回來了」——原因
+  // 是這裡原本只清本機localStorage，但頁面一重新整理，seasonInit()會先從
+  // SharePoint把雲端那份資料整包拉回來蓋掉本機(_spPull/_spApplyRemoteData，
+  // 沒有任何tombstone判斷、整包覆蓋)，雲端那份其實從來沒有被清掉，所以又
+  // 被拉回來、看起來像沒清乾淨。這裡清完本機後，多強制推送一次，把「已清
+  // 空」的本機狀態同步回SharePoint，下次重新整理雲端拉回來的才會是清空
+  // 後的版本。
+  if(typeof window._spForceSync === 'function'){
+    window._spForceSync().then(function(){
+      alert('已清空「'+season+'」本季所有問卷回覆資料（本機與雲端皆已同步），可以重新上傳 Excel。');
+    }).catch(function(){
+      alert('已清空「'+season+'」本季本機資料，但同步到雲端時發生問題。建議重新整理頁面確認是否清空成功；若資料又跑回來，請確認網路連線正常後再清空一次。');
+    });
+  } else {
+    alert('已清空「'+season+'」本季所有問卷回覆資料，可以重新上傳 Excel。');
+  }
 }
 
 function RVinit(){
