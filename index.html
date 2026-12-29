@@ -6768,27 +6768,46 @@ function RVhandleUpload(evt){
         // 真實回覆、比對 Excel 實際欄位內容才發現的
         var curClsRaw=((r[2]||"").toString())+((r[3]||"").toString());
         var reasonRaw=((r[6]||"").toString())+((r[7]||"").toString());
-        // Y 欄「若以上時段皆未候補成功」（後備方案：請老師幫忙／回到原時段／
-        // 無法續報）原本只讀 r[24] 一欄，結果跟 C/D、E/F、G/H 欄一樣其實也是
-        // 西屯/北屯分流題（這一題在問卷設計裡也是兩個分支各自獨立、文字完全
-        // 相同的題目——跟surveycake-function/src/lib/mapRecord.js裡webhook
-        // 那邊用findAnsweredBySubject()處理FALLBACK_SUBJECT是同一題，兩邊
-        // 要吃到的資料結構必須一致），只讀一欄會漏掉另一個分支選「請老師幫忙」
-        // 的人，造成Kelvin反映的「後備方案選請老師幫忙的都沒有抓進來」。改成
-        // 跟其他分流題一樣兩欄相加取到有值的那一個（Y 欄西屯、Z 欄北屯）
-        var fbRaw=((r[24]||"").toString())+((r[25]||"").toString());
+        // 2026-12-29更正：拿到Kelvin實際上傳的27S1 Excel核對後發現，上一次
+        // 的修法（把 Y 欄、Z 欄相加）其實是誤判——Z 欄的表頭根本不是「若以上
+        // 時段皆未候補成功」的分流題，是另一題完全不相干的「重要須知」確認
+        // 勾選（幾乎每個人都會有固定罐頭文字"...原時段或更換時段/班級，老師
+        // 都有可能會異動..."）。這一題（Y欄）本身從頭到尾就只有一欄、不分
+        // 西屯/北屯，是C/D、E/F、G/H那幾題分流題的例外。之前把Z欄的罐頭文字
+        // 併進來，結果每一筆的fbRaw都會因為Z欄固定含有「原時段」三個字被
+        // 誤判成「回到原時段」，這才是Kelvin反映「選請老師協助幫忙的都被
+        // 讀成回到原班時段」的真正原因。改回只讀 Y 欄（r[24]）一欄就好
+        var fbRaw=(r[24]||"").toString();
+        // 選項文字核對Excel實際內容：選「請老師協助幫忙」時，問卷允許在
+        // 選項後面直接接自己想說的話（用"-"分隔，例如"...I'd like some
+        // help from the staff.-再麻煩告訴我，我再喬時間，謝謝"），這段話
+        // 不是另外存在AA欄，是直接黏在Y欄這一格裡面，之前完全沒解析出來，
+        // 造成Kelvin反映「選老師幫忙後，文字編輯的內容都沒有進來」。固定
+        // 選項文字到「the staff.」就結束，後面如果還有內容、開頭通常是
+        // "-"，到此為止的英文是問卷模板固定的，不會因為填答者而不同，可以
+        // 當作穩定的分界點
+        var fbTeacherNote="";
+        if(fbRaw.indexOf("老師協助幫忙")>=0){
+          var _fbAnchor=fbRaw.indexOf("the staff.");
+          if(_fbAnchor>=0) fbTeacherNote=fbRaw.slice(_fbAnchor+"the staff.".length).replace(/^-/,"").trim();
+        }
         // AA 欄「先休息原因或想給老師的話」不分館別、單一欄位，選「不續報」
-        // 的人才會有值
-        var restReasonRaw=(r[26]||"").toString();
+        // 的人才會有值；跟上面從Y欄解析出來的「請老師幫忙」補充說明是兩個
+        // 不同來源、但都要放進同一個rest_reason欄位（編輯填表資料那邊本來
+        // 就是用這個欄位、依plan/fallback切換標籤顯示「不續報原因」或「給
+        // 老師的話」），正常情況兩者不會同時有值，但保險起見都保留、用頓號
+        // 接起來
+        var restReasonRaw=(r[26]||"").toString().trim();
+        var restReasonCombined=[restReasonRaw, fbTeacherNote].filter(function(s){return !!s;}).join("；");
         newRaw.push({
           name:(r[0]||"").toString().trim(),
           hall:hallRaw.indexOf("西屯")>=0?"西屯":hallRaw.indexOf("北屯")>=0?"北屯":"",
           plan:planRaw.indexOf("換班")>=0?"change":planRaw.indexOf("原班")>=0?"same":planRaw.indexOf("休息")>=0?"rest":"unknown",
           submit:(r[27]||"").toString(),
-          fallback:fbRaw.indexOf("老師幫忙")>=0?"請老師幫忙":fbRaw.indexOf("原時段")>=0?"回到原時段":fbRaw.indexOf("沒辦法")>=0?"無法續報":"",
+          fallback:fbRaw.indexOf("老師協助幫忙")>=0?"請老師幫忙":fbRaw.indexOf("沒辦法")>=0?"無法續報":fbRaw.indexOf("原時段")>=0?"回到原時段":"",
           cur_cls:curClsRaw.replace("游泳","").replace("．","/").trim(),
           change_reason:reasonRaw.trim(),
-          rest_reason:restReasonRaw.trim(),
+          rest_reason:restReasonCombined,
           wls:wls
         });
       });
