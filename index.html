@@ -7816,6 +7816,13 @@ function RVstuEditSave(){
     window._rvEditIsNew=false;
   }
   _rvSaveRaw();
+  // 2026-12-29新增：Kelvin反映填寫換館候補志願存檔後，如果很快重新整理
+  // 頁面，剛存的候補志願會不見——根本原因是localStorage寫入後，同步到
+  // SharePoint雲端是debounce 2.5秒才真的送出，如果存檔後2.5秒內就重新
+  // 整理頁面，頁面載入時會先去抓雲端（還沒收到這次存檔）的舊資料蓋掉
+  // 本機，看起來就像剛填的志願消失了。這裡存檔後立刻強制同步（不等
+  // debounce），不限換館候補志願，透過這個編輯視窗存檔的內容都適用
+  if(typeof window._spForceSync === 'function') window._spForceSync();
   RVrebuildDups();
   RVbuildWL();
   var modal=document.getElementById('rv-edit-modal');
@@ -7977,6 +7984,11 @@ function RVformFillRender(){
       volH=parts2.join("<br>");
     }
     var proxyTag=e.proxy_teacher?'<span class="tag t-am" style="font-size:10px;margin-left:4px">門市老師代填</span>':'';
+    // 2026-12-29新增：Kelvin要求填表狀態欄位看得出這個人有沒有填換館候補
+    // 志願——候補志願裡只要有一組hall跟這個人原本的館別(e.hall)不同，就是
+    // 換館候補志願（跟buildPerson判斷候補卡片是否要標註「(換館)」用同一個
+    // 比對邏輯：home館別跟候補志願的館別不同）
+    var transferTag=(e.wls||[]).some(function(wl){ return wl.hall && wl.hall!==e.hall; })?'<span class="tag t-pu" style="font-size:10px;margin-left:4px">換館</span>':'';
     html+="<tr onclick=\"RVstuEditOpen('"+row.rawName.replace(/'/g,"\\'")+"','"+e.submit+"')\" style=\"cursor:pointer\">";
     html+="<td style='font-family:monospace;font-size:11px;color:var(--tx3)'>"+rowNo+"</td>";
     html+="<td><div class='tn'>"+row.dispName+"</div>"+(row.dispName!==row.rawName?"<div style='font-size:10px;color:var(--tx3)'>填表："+row.rawName+"</div>":"")+"</td>";
@@ -7984,7 +7996,7 @@ function RVformFillRender(){
     html+="<td style='font-size:12px;color:var(--tx2)'>"+row.infoLabel+"</td>";
     var _reasonH = (e.plan==="change" && e.change_reason) ? "<div style='font-size:10px;color:var(--tx3);margin-top:2px;max-width:140px'>原因："+_rvShortReason(e.change_reason)+"</div>" :
       (e.plan==="rest" && e.rest_reason) ? "<div style='font-size:10px;color:var(--tx3);margin-top:2px;max-width:140px'>原因："+e.rest_reason+"</div>" : "";
-    html+="<td><span class='tag t-tl' style='font-size:11px'>已填</span> "+planTag(e.plan)+proxyTag+_reasonH+"</td>";
+    html+="<td><span class='tag t-tl' style='font-size:11px'>已填</span> "+planTag(e.plan)+proxyTag+transferTag+_reasonH+"</td>";
     html+="<td style='line-height:1.8'>"+volH+"</td>";
     html+="<td>"+fbTag(e.fallback)+"</td>";
     html+="<td style='font-size:11px;font-family:monospace;color:var(--tx3)'>"+(e.submit?e.submit.slice(5,16):"--")+"</td>";
