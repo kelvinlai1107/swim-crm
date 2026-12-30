@@ -67,7 +67,7 @@ const elements = {
   'rv-form-q': { value: '' },
   'rv-plan': { value: '' },
   'rv-plan-reason': { value: '', style: {} },
-  'rv-followup-status': { value: '' },
+  'rv-followup-status': { value: '', style: {} },
   'rv-form-stats': { innerHTML: '' },
   'rv-form-body': { innerHTML: '' },
   'rv-form-th-wl': { textContent: '' },

@@ -44,6 +44,7 @@ function makeSandbox(formStatusValue, followupStatusValue) {
   els['rv-form-status'] = { value: formStatusValue || '' };
   els['rv-followup-status'] = {
     value: followupStatusValue || '',
+    style: {},
     options: [{ textContent: '追蹤狀態不拘' }, { textContent: '尚未追蹤' }, { textContent: '已追蹤' }]
   };
   sandbox.document = {
@@ -98,6 +99,9 @@ function makeSandbox(formStatusValue, followupStatusValue) {
     extractFn('_rvGetFollowupList') + '\n' +
     extractFn('_rvLatestFollowup') + '\n' +
     extractFn('_rvAddFollowup') + '\n' +
+    extractFn('_rvFollowupIsPostFill') + '\n' +
+    extractFn('_rvFollowupHasPostFill') + '\n' +
+    extractFn('_rvNormDt') + '\n' +
     extractFn('RVformFillRender') + '\n';
   vm.runInContext(code, sandbox);
   return sandbox;
@@ -172,6 +176,69 @@ function makeSandbox(formStatusValue, followupStatusValue) {
   sandbox.RVformFillRender();
   bodyHtml = sandbox.document.getElementById('rv-form-body').innerHTML;
   assert(bodyHtml.indexOf('查無人') >= 0, '篩選「未確認」時，對不到座位(key為null)的列應該被當作未確認、正常出現');
+})();
+
+// ---- Part 4：填表前留下的追蹤紀錄不算「已確認」，只有填表後新增的追蹤
+// 紀錄才算（Kelvin反映：已確認單純是看填表後有沒有實際做過追蹤這個動作）
+(function () {
+  const sandbox = makeSandbox('filled', 'tracked');
+  const roster = sandbox._rvBuildFormalRoster();
+  const chenKey = roster.find(r => r.name === '陳小美').key;
+
+  // 陳小美12/15填表，但追蹤紀錄是12/1留的（填表前門市老師催填的紀錄），
+  // 這種不算「已確認」
+  sandbox.RV_RAW.push({ name: '陳小美', hall: '西屯', plan: 'same', cur_cls: '親子B', submit: '2026-12-15 10:00', wls: [] });
+  const preFillAt = new Date('2026-12-01T09:00:00').getTime();
+  sandbox._rvSetFollowups('27S1', { [chenKey]: [{ at: preFillAt, by: 'a@b.com', note: '催填提醒' }] });
+
+  sandbox.RVformFillRender();
+  let bodyHtml = sandbox.document.getElementById('rv-form-body').innerHTML;
+  assert(bodyHtml.indexOf('陳小美') < 0,
+    '篩選「已確認」時，只有填表前追蹤紀錄(沒有填表後的追蹤)的陳小美不應該算已確認、不應該出現');
+
+  sandbox._els['rv-followup-status'].value = 'untracked';
+  sandbox.RVformFillRender();
+  bodyHtml = sandbox.document.getElementById('rv-form-body').innerHTML;
+  assert(bodyHtml.indexOf('陳小美') >= 0,
+    '篩選「未確認」時，只有填表前追蹤紀錄的陳小美應該算未確認、正常出現');
+
+  // 現在補一筆填表後(12/20)的追蹤紀錄，這時候才真的算「已確認」
+  sandbox._rvAddFollowup('27S1', chenKey, '已電話確認續報方案（填表後）');
+  // 手動把剛新增那筆的at改成填表後的時間點，避免測試跑太久之後失真
+  const all = sandbox._rvGetFollowups('27S1');
+  all[chenKey][all[chenKey].length - 1].at = new Date('2026-12-20T09:00:00').getTime();
+  sandbox._rvSetFollowups('27S1', all);
+
+  sandbox._els['rv-followup-status'].value = 'tracked';
+  sandbox.RVformFillRender();
+  bodyHtml = sandbox.document.getElementById('rv-form-body').innerHTML;
+  assert(bodyHtml.indexOf('陳小美') >= 0,
+    '補上填表後的追蹤紀錄之後，篩選「已確認」應該要能看到陳小美了');
+})();
+
+// ---- Part 5：篩選狀態是「全部」時，追蹤狀態篩選器要整個隱藏、並清空殘留
+// 的選擇，不能讓已經選好的「已確認/未確認」在篩選器消失之後還偷偷生效 ----
+(function () {
+  const sandbox = makeSandbox('filled', 'tracked');
+  const roster = sandbox._rvBuildFormalRoster();
+  const chenKey = roster.find(r => r.name === '陳小美').key;
+  sandbox.RV_RAW.push({ name: '陳小美', hall: '西屯', plan: 'same', cur_cls: '親子B', submit: '2026-12-01 10:00', wls: [] });
+  sandbox.RV_RAW.push({ name: '王小明', hall: '西屯', plan: 'same', cur_cls: '親子A', submit: '2026-12-01 11:00', wls: [] });
+  // 先在「已填」狀態選「已確認」，確認篩選器有正常顯示
+  sandbox.RVformFillRender();
+  assert(sandbox._els['rv-followup-status'].style.display === '',
+    '篩選狀態是「已填」時，追蹤狀態篩選器應該要顯示');
+
+  // 切到「全部」：篩選器應該整個隱藏，而且選擇要被重置成空字串
+  sandbox._els['rv-form-status'].value = '';
+  sandbox.RVformFillRender();
+  assert(sandbox._els['rv-followup-status'].style.display === 'none',
+    '篩選狀態切到「全部」時，追蹤狀態篩選器應該要隱藏');
+  assert(sandbox._els['rv-followup-status'].value === '',
+    '篩選狀態切到「全部」時，追蹤狀態篩選器殘留的選擇應該要被重置清空');
+  let bodyHtml = sandbox.document.getElementById('rv-form-body').innerHTML;
+  assert(bodyHtml.indexOf('陳小美') >= 0 && bodyHtml.indexOf('王小明') >= 0,
+    '篩選狀態是「全部」時，不應該因為篩選器裡殘留的「已確認」選擇而把人篩掉，兩個人都應該正常顯示');
 })();
 
 console.log(passed + ' passed, ' + failed + ' failed');

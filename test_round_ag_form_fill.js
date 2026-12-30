@@ -311,16 +311,21 @@ assert(zhangRowHtml2.indexOf('已傳Line訊息提醒，等待回覆') >= 0,
 assert(zhangRowHtml2.indexOf('尚無追蹤') < 0, '已經有追蹤紀錄了，不應該再顯示「尚無追蹤」');
 
 // ---- Round BF：篩選列新增「尚未追蹤/已追蹤」篩選，只影響未填表的列 ----
-elements['rv-followup-status'] = { value: 'tracked' };
+// 2026-12-30更新：Kelvin反映篩選狀態是「全部」時追蹤狀態篩選器要整個隱藏
+// 並重置殘留的選擇（見Round BY），所以這裡要先把篩選狀態切到「未填」，
+// 篩選器才會真的生效、不會被RVformFillRender重置成空字串
+elements['rv-form-status'] = { value: 'unfilled' };
+elements['rv-followup-status'] = { value: 'tracked', style: {} };
 sandbox.RVformFillRender();
 var bodyTrackedOnly = elements['rv-form-body'].innerHTML;
 assert(bodyTrackedOnly.indexOf('張小華') >= 0, '篩選「已追蹤」時，已經被追蹤過的張小華應該出現');
-assert(bodyTrackedOnly.indexOf('陳小美') < 0, '篩選「已追蹤」時，已填表的陳小美不應該出現（已填表的人跟追蹤無關）');
-elements['rv-followup-status'] = { value: 'untracked' };
+assert(bodyTrackedOnly.indexOf('陳小美') < 0, '篩選「已追蹤」時，已填表的陳小美不應該出現（篩選狀態是「未填」，已填表的人本來就不在列表裡）');
+elements['rv-followup-status'] = { value: 'untracked', style: {} };
 sandbox.RVformFillRender();
 var bodyUntrackedOnly = elements['rv-form-body'].innerHTML;
 assert(bodyUntrackedOnly.indexOf('張小華') < 0, '篩選「尚未追蹤」時，已經被追蹤過的張小華不應該出現');
-elements['rv-followup-status'] = { value: '' };
+elements['rv-followup-status'] = { value: '', style: {} };
+elements['rv-form-status'] = { value: '' };
 
 // ---- Round AM：編輯資料新增「特殊需求」欄位，門市老師可以自行填寫，跟方案
 // (原班/換班/不續報)無關，存檔後要留在這筆資料上 ----

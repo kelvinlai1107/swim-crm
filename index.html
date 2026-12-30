@@ -4962,6 +4962,26 @@ function _rvAddFollowup(season, rosterKey, note){
   _rvSetFollowups(season, all);
   return all[rosterKey];
 }
+// 2026-12-30新增：已填表的人也能留追蹤紀錄之後，同一個roster key底下的
+// 追蹤歷程可能同時包含「填表前」(門市老師催填時留下的)跟「填表後」(確認
+// 續報方案時留下的)兩種紀錄。判斷「已填的這個人是否已確認」只應該看填表
+// 之後有沒有新增過追蹤紀錄，不能把填表前的催填紀錄也算進去
+function _rvFollowupIsPostFill(followupAt, submit){
+  if(!followupAt || !submit) return false;
+  var subNorm = (typeof _rvNormDt==='function') ? _rvNormDt(submit) : submit;
+  if(!subNorm) return false;
+  var subTs = new Date(subNorm).getTime();
+  if(isNaN(subTs)) return false;
+  return followupAt > subTs;
+}
+function _rvFollowupHasPostFill(season, rosterKey, submit){
+  if(!rosterKey) return false;
+  var list = _rvGetFollowupList(season, rosterKey);
+  for(var i=0;i<list.length;i++){
+    if(_rvFollowupIsPostFill(list[i].at, submit)) return true;
+  }
+  return false;
+}
 
 // Kelvin反映追蹤紀錄大部分都是打「已訊息通知」「已訊息確認」這幾句固定
 // 用詞，每次都要重打太麻煩——這裡加一組「常用文字」讓使用者自己編輯維護
@@ -8080,6 +8100,19 @@ function RVformFillRender(){
   var fpr=(document.getElementById('rv-plan-reason')||{}).value||'';
   var _rvPlanReasonEl=document.getElementById('rv-plan-reason');
   if(_rvPlanReasonEl) _rvPlanReasonEl.style.display=(fp==='change')?'':'none';
+  // 2026-12-30新增：篩選狀態是「全部」時，「追蹤狀態」篩選器混雜「已填的
+  // 已確認/未確認」跟「未填的已追蹤/尚未追蹤」兩種不同意思，不顯示這個篩選
+  // 器；切回「已填」或「未填」單一狀態時才顯示，並重置殘留的選擇，避免篩選
+  // 器消失後還偷偷套用著之前選的條件
+  var _rvFollowupStatusElPre=document.getElementById('rv-followup-status');
+  if(_rvFollowupStatusElPre){
+    if(fst===''){
+      _rvFollowupStatusElPre.style.display='none';
+      _rvFollowupStatusElPre.value='';
+    } else {
+      _rvFollowupStatusElPre.style.display='';
+    }
+  }
   var ffu=(document.getElementById('rv-followup-status')||{}).value||'';
   // 2026-12-29新增：篩選狀態切到「未填」時，整張表只會有未填表的人，這三欄
   // 的內容本來就已經改放追蹤時間/追蹤內容/追蹤人（見下面unfilledRows那段），
@@ -8197,7 +8230,7 @@ function RVformFillRender(){
     // 「已確認/未確認」時一律當作「未確認」處理（沒有key、也就沒辦法留
     // 下追蹤紀錄，自然算不上已確認）
     if(ffu){
-      var _fuHas = row.key ? _rvGetFollowupList(_curSeason, row.key).length>0 : false;
+      var _fuHas = row.key ? _rvFollowupHasPostFill(_curSeason, row.key, e.submit) : false;
       if(ffu==='tracked' && !_fuHas) return false;
       if(ffu==='untracked' && _fuHas) return false;
     }
