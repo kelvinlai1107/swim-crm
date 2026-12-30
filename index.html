@@ -7361,6 +7361,40 @@ function RVtab(name,el){
 }
 
 
+// 2026-12-30新增：Kelvin反映畫面開著很久、沒有切換分頁也沒做任何操作的話，
+// 資料會停在剛載入當下的樣子，不會自己變新——上面的_rvTabAutoSync只有在
+// 切換「續報表單填寫/劃位試排/...」分頁的當下才會悄悄同步，如果使用者就
+// 停在同一個分頁不動，完全不會觸發。這裡加一個全站共用的背景計時器，固定
+// 每1分鐘（只要這個分頁還在前景顯示、沒有切到別的瀏覽器分頁/視窗最小化）
+// 悄悄拉一次雲端最新資料，不強制整頁重新整理，避免打斷使用者手上的操作；
+// 固定寫死1分鐘，不開放使用者自己調整（Kelvin確認過不需要做成設定）
+var SP_IDLE_AUTO_SYNC_MS = 60000;
+function _spIdleAutoSyncTick(){
+  if(typeof window._spQuietPull !== 'function') return; // 同步模組還沒載入（例如還沒登入/功能未啟用）
+  if(typeof document === 'undefined' || document.hidden) return; // 分頁切到背景/視窗最小化時不浪費API呼叫
+  window._spQuietPull().then(function(){
+    var active = '';
+    document.querySelectorAll('[id^="pg-"]').forEach(function(el){
+      if(el.style.display !== 'none') active = el.id.replace('pg-','');
+    });
+    if(active==='renewal'){
+      if(typeof _rvReloadRawFromStorage==='function') _rvReloadRawFromStorage();
+      // 劃位試排那個分頁常常是使用者正在用滑鼠把候補生拖進班級格子，這時候
+      // 如果背景同步剛好跑完、把整個表格innerHTML重畫一次，拖到一半的瀏覽器
+      // 原生拖放動作可能會被打斷（拖曳來源/目標的DOM元素被整個換掉）——所以
+      // 停在這個分頁時，資料照樣悄悄更新進localStorage，但先不重畫畫面，等
+      // 之後切換分頁或手動同步時自然就會顯示最新內容；其他分頁沒有「使用者
+      // 正在拖曳中」這個疑慮，背景同步到資料後可以正常直接重畫
+      if(_rvTab!=='trial' && typeof _rvRenderCurrentTab==='function') _rvRenderCurrentTab();
+    } else if(active==='formal' && typeof formalViewRender==='function'){
+      formalViewRender();
+    }
+  });
+}
+if(typeof setInterval==='function'){
+  setInterval(_spIdleAutoSyncTick, SP_IDLE_AUTO_SYNC_MS);
+}
+
 function RVgetKeys(){
   var hall=document.getElementById("rv-hall").value;
   var cls=document.getElementById("rv-cls").value;
