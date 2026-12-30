@@ -7887,7 +7887,7 @@ function RVstuEditRender(){
     '<div id="rv-edit-rows">'+(e.plan==='change'?rowsHTML:'')+(_rvEditShowNote?restReasonHTML:'')+'</div>'+
     '<div style="display:flex;align-items:flex-start;gap:10px;margin-top:10px">'+
       '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0;margin-top:4px">特殊需求</span>'+
-      '<textarea class="fi2" id="rv-edit-special" rows="2" style="flex:1;min-width:220px;resize:vertical" placeholder="例如：過敏/怕水/需要家長陪同/其他門市老師需要特別留意的事項">'+(e.special_note||'').replace(/</g,'&lt;')+'</textarea>'+
+      '<textarea class="fi2" id="rv-edit-special" rows="2" style="flex:1;min-width:220px;resize:vertical" placeholder="例如：指定某個老師、只要女老師">'+(e.special_note||'').replace(/</g,'&lt;')+'</textarea>'+
     '</div>'+
     '<div style="display:flex;align-items:center;gap:10px;margin-top:10px">'+
       '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0">後備方案</span>'+
@@ -8098,6 +8098,23 @@ function RVformFillRender(){
     if(_rvFormThFb) _rvFormThFb.textContent='後備方案';
     if(_rvFormThSubmit) _rvFormThSubmit.textContent='填單時間';
   }
+  // 2026-12-30新增：已填表的人現在也能留追蹤紀錄了，篩選狀態切到「已填」
+  // 時，這個篩選器的文字要換成「已填」情境看得懂的「確認狀態不拘/未確認/
+  // 已確認」（追蹤紀錄裡只要有留過東西，就算「已確認」）；「未填」或「全部」
+  // 狀態底下維持原本「追蹤狀態不拘/尚未追蹤/已追蹤」的字樣，底層value
+  // (''/'untracked'/'tracked')完全不變，只是換個情境看得懂的說法
+  var _rvFollowupStatusEl=document.getElementById('rv-followup-status');
+  if(_rvFollowupStatusEl && _rvFollowupStatusEl.options && _rvFollowupStatusEl.options.length>=3){
+    if(fst==='filled'){
+      _rvFollowupStatusEl.options[0].textContent='確認狀態不拘';
+      _rvFollowupStatusEl.options[1].textContent='未確認';
+      _rvFollowupStatusEl.options[2].textContent='已確認';
+    } else {
+      _rvFollowupStatusEl.options[0].textContent='追蹤狀態不拘';
+      _rvFollowupStatusEl.options[1].textContent='尚未追蹤';
+      _rvFollowupStatusEl.options[2].textContent='已追蹤';
+    }
+  }
   // 跟原本「學員志願總覽」一樣可以設定本季開始填寫時間、篩選只看開始前的
   // 回覆（通常是測試/誤觸資料），這兩個篩選只對「已填」的列有意義
   var _rvStartDt=(typeof RVstuGetStartDt==='function')?RVstuGetStartDt():'';
@@ -8145,7 +8162,7 @@ function RVformFillRender(){
   // 字；對不到任何正式生名單位子的填表資料（查無此人、對應還沒確認等），
   // 也要用原始填寫的名字補列出來，不能因為合併成以正式生名單為主幹就不見了
   var filledRows=[];
-  if(fst!=='unfilled' && !ffu){
+  if(fst!=='unfilled'){
     stats.match.roster.forEach(function(r){
       var rawName=matchedKeyToName[r.key];
       if(!rawName) return;
@@ -8176,6 +8193,14 @@ function RVformFillRender(){
     if(fp && e.plan!==fp) return false;
     if(fp==='change' && fpr && _rvShortReason(e.change_reason)!==fpr) return false;
     if(fh && row.hallZh!==fh) return false;
+    // 對不到正式生名單座位的那種(row.key是null)沒辦法查追蹤紀錄，篩選
+    // 「已確認/未確認」時一律當作「未確認」處理（沒有key、也就沒辦法留
+    // 下追蹤紀錄，自然算不上已確認）
+    if(ffu){
+      var _fuHas = row.key ? _rvGetFollowupList(_curSeason, row.key).length>0 : false;
+      if(ffu==='tracked' && !_fuHas) return false;
+      if(ffu==='untracked' && _fuHas) return false;
+    }
     return true;
   }).sort(function(a,b){
     return (b.entry.submit||"")<(a.entry.submit||"")?-1:(b.entry.submit||"")>(a.entry.submit||"")?1:0;
