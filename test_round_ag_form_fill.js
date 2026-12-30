@@ -34,6 +34,8 @@ sandbox.localStorage = {
 };
 sandbox._curSeason = '27S1';
 sandbox.CLS_TC = {};
+sandbox.SEAT_X = [];
+sandbox.SEAT_B = [];
 sandbox.HCL = { '西屯': 't-bl', '北屯': 't-pu' };
 sandbox.RV_MATCH_NONE_LABEL = '（查無此人）';
 sandbox.RV_EDIT_HALL_OPTS = ['西屯', '北屯'];
@@ -82,6 +84,7 @@ sandbox.document = {
 const code =
   extractFn('_rvClassLetters') + '\n' +
   extractFn('_rvBuildFormalRoster') + '\n' +
+  extractFn('_rvHistTagsHtml') + '\n' +
   extractFn('_trialDedupedByName') + '\n' +
   extractFn('_rvStuMatchKey') + '\n' +
   extractFn('_rvGetStuMatch') + '\n' +

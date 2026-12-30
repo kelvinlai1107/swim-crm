@@ -4593,6 +4593,34 @@ function _rvBuildFormalRoster(){
   return out;
 }
 
+// Kelvin反映續報表單填寫列表裡的「學員」欄位，也想跟「正式生」頁籤一樣
+// 在姓名下面看到這個人過去每季的班級歷程（例如 2A1B3C2D，表示親子A班讀過
+// 2季、親子B班1季...依此類推），不用另外切去正式生頁籤查。這裡直接比對
+// SEAT_X/SEAT_B（正式生名單，裡面每筆都有total_s這個欄位存著這段歷程文字），
+// 用姓名＋館別找同一位學員；如果同名同館別有多筆（少見但有可能），再用
+// 星期/時段/班別/老師進一步縮小範圍。渲染邏輯跟formalRender()裡「歷史」欄
+// 用的是同一套（拆解total_s、過濾掉0堂的、組成<span class="tag">標籤），
+// 兩個地方看到的歷史標籤才會長得一樣、不會對不起來
+function _rvHistTagsHtml(hallZh, name, day, time, letter, teacher){
+  var seatArr = hallZh==='西屯' ? (SEAT_X||[]) : (SEAT_B||[]);
+  var cands = seatArr.filter(function(r){ return r.name===name; });
+  var rec = null;
+  if(cands.length===1) rec = cands[0];
+  else if(cands.length>1){
+    rec = cands.filter(function(r){
+      return r.day===day && r.time===time && r.cls===letter && r.teacher===teacher;
+    })[0] || cands[0];
+  }
+  if(!rec || !rec.total_s) return '';
+  var CC = {A:'#FFF0F0',B:'#FFF0F0',N:'#FFF0F0',C:'#FFFDF0',D:'#FFFDF0',E:'#F0FAF0',F:'#F0FAF0'};
+  var out = '';
+  rec.total_s.replace(/\d+G/,'').split('.').forEach(function(seg){
+    var m = seg.match(/(\d+)([A-FN])/);
+    if(m && parseInt(m[1])>0) out += '<span class="tag '+(CC[m[2]]||'t-gy')+'" style="font-size:9px">'+m[1]+m[2]+'</span> ';
+  });
+  return out;
+}
+
 // 問卷欄位C(目前班別)的文字有時不只一個乾淨的班別代號，可能像"幼兒C/D"
 // 這種合併寫法（家長不確定小朋友被分到C還是D班），所以這裡把字串裡出現
 // 過的所有 A-F 代號都抓出來，比對時只要對到其中一個就算數，不要求剛好是
@@ -7994,13 +8022,19 @@ function RVformFillRender(){
       var entry=dedup[rawName];
       if(!entry) return;
       filledRows.push({dispName:r.name, rawName:rawName, hallZh:r.hallZh,
-        infoLabel:r.letter+' 週'+r.day+' '+r.time+' '+r.teacher, entry:entry});
+        infoLabel:r.letter+' 週'+r.day+' '+r.time+' '+r.teacher, entry:entry,
+        histHtml:_rvHistTagsHtml(r.hallZh, r.name, r.day, r.time, r.letter, r.teacher)});
     });
     Object.keys(dedup).forEach(function(name){
       if(matchedNames[name]) return;
       var entry=dedup[name];
+      // 對不到正式生名單座位的這種（查無此人/對應待確認），不知道是哪個
+      // 星期/時段/班別/老師的座位，沒辦法精準比對total_s，寧可不顯示也
+      // 不要猜錯顯示成別人的歷史——只用姓名＋館別試著比對（同名同館別只有
+      // 一筆的話通常就是本人）
       filledRows.push({dispName:name, rawName:name, hallZh:entry.hall,
-        infoLabel:(entry.cur_cls||'--')+'（對應待確認）', entry:entry});
+        infoLabel:(entry.cur_cls||'--')+'（對應待確認）', entry:entry,
+        histHtml:_rvHistTagsHtml(entry.hall, name)});
     });
   }
   filledRows=filledRows.filter(function(row){
@@ -8059,7 +8093,7 @@ function RVformFillRender(){
     var transferTag=(e.wls||[]).some(function(wl){ return wl.hall && wl.hall!==e.hall; })?'<span class="tag t-pu" style="font-size:10px;margin-left:4px">換館</span>':'';
     html+="<tr onclick=\"RVstuEditOpen('"+row.rawName.replace(/'/g,"\\'")+"','"+e.submit+"')\" style=\"cursor:pointer\">";
     html+="<td style='font-family:monospace;font-size:11px;color:var(--tx3)'>"+rowNo+"</td>";
-    html+="<td><div class='tn'>"+row.dispName+"</div>"+(row.dispName!==row.rawName?"<div style='font-size:10px;color:var(--tx3)'>填表："+row.rawName+"</div>":"")+"</td>";
+    html+="<td><div class='tn'>"+row.dispName+"</div>"+(row.dispName!==row.rawName?"<div style='font-size:10px;color:var(--tx3)'>填表："+row.rawName+"</div>":"")+(row.histHtml?"<div style='margin-top:2px'>"+row.histHtml+"</div>":"")+"</td>";
     html+="<td><span class='tag "+(HCL[row.hallZh]||'t-gy')+"' style='font-size:11px'>"+row.hallZh+"</span></td>";
     html+="<td style='font-size:12px;color:var(--tx2)'>"+row.infoLabel+"</td>";
     var _reasonH = (e.plan==="change" && e.change_reason) ? "<div style='font-size:10px;color:var(--tx3);margin-top:2px;max-width:140px'>原因："+_rvShortReason(e.change_reason)+"</div>" :
@@ -8093,9 +8127,10 @@ function RVformFillRender(){
     // 偷跑填寫的回覆，這裡多顯示一個「提早填」標籤提醒門市老師（追蹤紀錄
     // 視窗點進去可以查閱被刪除的原始內容）
     var _earlyRej=(typeof _rvGetEarlyRejected==='function')?_rvGetEarlyRejected(_curSeason, r.name):[];
+    var _rvUnfilledHist=_rvHistTagsHtml(r.hallZh, r.name, r.day, r.time, r.letter, r.teacher);
     html+="<tr onclick=\"RVfollowupOpen('"+r.key.replace(/'/g,"\\'")+"')\" style=\"cursor:pointer\">";
     html+="<td style='font-family:monospace;font-size:11px;color:var(--tx3)'>"+rowNo+"</td>";
-    html+="<td><div class='tn'>"+r.name+"</div></td>";
+    html+="<td><div class='tn'>"+r.name+"</div>"+(_rvUnfilledHist?"<div style='margin-top:2px'>"+_rvUnfilledHist+"</div>":"")+"</td>";
     html+="<td><span class='tag "+(HCL[r.hallZh]||'t-gy')+"' style='font-size:11px'>"+r.hallZh+"</span></td>";
     html+="<td style='font-size:12px;color:var(--tx2)'>"+r.letter+' 週'+r.day+' '+r.time+' '+r.teacher+"</td>";
     html+="<td><span class='tag t-gy' style='font-size:11px'>未填</span>"+(_earlyRej.length?" <span class='tag t-am' style='font-size:10px'>提早填</span>":"")+"</td>";

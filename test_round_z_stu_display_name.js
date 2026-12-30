@@ -35,6 +35,8 @@ sandbox.localStorage = {
 };
 sandbox._curSeason = '27S1';
 sandbox.CLS_TC = {};
+sandbox.SEAT_X = [];
+sandbox.SEAT_B = [];
 sandbox.HCL = {};
 
 sandbox._rvPrevSeasonSlots = function (h) {
@@ -77,6 +79,7 @@ sandbox.RV_RAW = [
 const code =
   extractFn('_rvClassLetters') + '\n' +
   extractFn('_rvBuildFormalRoster') + '\n' +
+  extractFn('_rvHistTagsHtml') + '\n' +
   extractFn('_trialDedupedByName') + '\n' +
   extractFn('_rvStuMatchKey') + '\n' +
   extractFn('_rvGetStuMatch') + '\n' +
