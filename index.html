@@ -7711,10 +7711,29 @@ function _rvEditSetFallback(v){
   RVstuEditRender();
 }
 
+// 候補志願時段輸入框是自由文字(placeholder="HH:MM")，沒有下拉選單限制
+// 格式，手動輸入很容易漏打冒號（例如打"0930"而不是"09:30"），存進
+// wl.slots後會跟劃位試排班表本身的時段字串做精準字串比對，只要少一個
+// 冒號就永遠配對不到、候補名單也就看不到這個人，而且不會有任何錯誤訊息
+// 提示，非常不容易發現。這裡盡量把常見的手動輸入方式轉成標準"HH:MM"：
+// "9:30"/"09:30"補齊小時前導0；"930"/"0930"這種純數字也補上冒號；其他
+// 無法辨識的格式（例如打錯字）就維持原樣，不強行處理避免資料被改壞
+function _rvNormTimeHHMM(t){
+  t=(t||'').trim();
+  var m=/^(\d{1,2}):(\d{2})$/.exec(t);
+  if(m) return (m[1].length===1?'0'+m[1]:m[1])+':'+m[2];
+  m=/^(\d{3,4})$/.exec(t);
+  if(m){
+    var digits=m[1].length===3?'0'+m[1]:m[1];
+    return digits.slice(0,2)+':'+digits.slice(2);
+  }
+  return t;
+}
+
 function _rvEditRowSet(ri,field,val){
   var r=window._rvEditRows[ri];
   if(!r) return;
-  r[field]= (field==='rank') ? (parseInt(val,10)||1) : val;
+  r[field]= (field==='rank') ? (parseInt(val,10)||1) : (field==='time') ? _rvNormTimeHHMM(val) : val;
 }
 
 function _rvEditAddRow(){
@@ -7794,7 +7813,7 @@ function RVstuEditSave(){
       if(!r.time) return; // 時段留空的列忽略，不算入志願
       var key=r.hall+'|'+r.cls;
       if(!groups[key]){ groups[key]={hall:r.hall, class:r.cls, slots:[]}; order.push(key); }
-      groups[key].slots.push({rank:r.rank||1, slot:'週'+r.day+' '+r.time});
+      groups[key].slots.push({rank:r.rank||1, slot:'週'+r.day+' '+_rvNormTimeHHMM(r.time)});
     });
     e.wls = order.map(function(k){ return groups[k]; });
     var _reasonEl=document.getElementById('rv-edit-reason');
