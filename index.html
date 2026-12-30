@@ -5472,7 +5472,8 @@ var RV_TRIAL_NEW_STATUS = {
 // 共用同一組顏色，不會各自硬寫一份、之後改色改到漏掉
 var RV_TRIAL_COLORS = {
   switchin: {label:'換班生（候補遞補進來）', bg:'#FFE0B2', fg:'#C62828'},
-  backHome: {label:'換班生，候補沒談成回原班', bg:'#EDE7F6', fg:'#6A1B9A'},
+  transferIn: {label:'換館生（候補遞補進來）', bg:'#EEF4FB', fg:'#3370C4'},
+  backHome: {label:'候補沒成功回原班', bg:'#fff', fg:'#722ED1'},
   keepName: {label:'原班續報（紅字）', bg:'#fff', fg:'#C62828'}
 };
 
@@ -5708,6 +5709,7 @@ function RVtrialLegendRender(){
   var items=[
     swatch(RV_TRIAL_COLORS.keepName.bg, RV_TRIAL_COLORS.keepName.fg, RV_TRIAL_COLORS.keepName.label, true),
     swatch(RV_TRIAL_COLORS.switchin.bg, RV_TRIAL_COLORS.switchin.fg, RV_TRIAL_COLORS.switchin.label, false),
+    swatch(RV_TRIAL_COLORS.transferIn.bg, RV_TRIAL_COLORS.transferIn.fg, RV_TRIAL_COLORS.transferIn.label, false),
     swatch(RV_TRIAL_COLORS.backHome.bg, RV_TRIAL_COLORS.backHome.fg, RV_TRIAL_COLORS.backHome.label, false)
   ];
   Object.keys(RV_TRIAL_NEW_STATUS).forEach(function(k){
@@ -5874,7 +5876,7 @@ function RVtrialRender(){
         }
       }
       if(s.empty){ rows.push({type:'empty', seatIdx:si}); return; }
-      rows.push({type:'student', name:s.name, trial:s._trial, seatIdx:si, newStatus:s._newStatus, movedFrom:s._movedFrom, special:s.special});
+      rows.push({type:'student', name:s.name, trial:s._trial, seatIdx:si, newStatus:s._newStatus, movedFrom:s._movedFrom, special:s.special, crossHall:s._crossHall});
     });
     return {rows:rows, footnotes:footnotes};
   }
@@ -5928,8 +5930,9 @@ function RVtrialRender(){
         // 「候補名單換班進來的新生」，繼續用橘底紅字會讓Kelvin誤以為是真的
         // 換班生——改用淺紫色區分「移來移去但最後還是原班」這種狀態
         var isBackHome = r.movedFrom && r.movedFrom.day===sl.day && r.movedFrom.time===sl.time && r.movedFrom.cls===sl.cls && r.movedFrom.teacher===sl.teacher;
-        var switchinBg = isBackHome ? RV_TRIAL_COLORS.backHome.bg : RV_TRIAL_COLORS.switchin.bg;
-        var switchinFg = isBackHome ? RV_TRIAL_COLORS.backHome.fg : RV_TRIAL_COLORS.switchin.fg;
+        var _trialColorKey = isBackHome ? 'backHome' : (r.crossHall ? 'transferIn' : 'switchin');
+        var switchinBg = RV_TRIAL_COLORS[_trialColorKey].bg;
+        var switchinFg = RV_TRIAL_COLORS[_trialColorKey].fg;
         h+='<div class="trial-seat-switchin" data-name="'+r.name.replace(/"/g,'&quot;')+'"'+mfAttr+_switchinClickAttr+' draggable="true" ondragstart="RVtrialDragStart(event,\''+r.name.replace(/'/g,"\\'")+'\')" style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;background:'+switchinBg+';color:'+switchinFg+';font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:grab">'+r.name+_rvSpecialBadge(r.special)+'</div>';
         return;
       }
@@ -6235,7 +6238,7 @@ function _trialAvailableSeats(hall, slotIdx, dedupedByName){
 // 新增一筆正式生名單(SEAT_X/SEAT_B)紀錄。如果這個座位本來是續報學員因為
 // 不續報/換班讓出來的，要先把他的原始資料存進 s._vacated 備查（班級格子
 // 下面才看得到「原本是誰、為什麼離開」），不然會被候補生的資料整個蓋掉
-function _trialOccupySeat(hall, slotIdx, seatIdx, name, movedFrom, carryFields, forceKeep){
+function _trialOccupySeat(hall, slotIdx, seatIdx, name, movedFrom, carryFields, forceKeep, crossHall){
   var slots=hall==='X'?SLOTS_X:SLOTS_B;
   var sl=slots[slotIdx];
   var seat=sl.students[seatIdx];
@@ -6251,7 +6254,7 @@ function _trialOccupySeat(hall, slotIdx, seatIdx, name, movedFrom, carryFields, 
     // 純原班續報學員(plan不是change)被Kelvin暫時搬去別班騰位置、後來又搬
     // 回自己原本這一班——不是候補換班生「候補沒談成回原班」，不需要橘底/
     // 淺紫底特別標記，直接恢復成普通原班續報(keep)即可
-    seat._trial='keep'; seat._newStatus=undefined; seat._movedFrom=undefined;
+    seat._trial='keep'; seat._newStatus=undefined; seat._movedFrom=undefined; seat._crossHall=undefined;
   } else {
     seat._trial='switchin'; seat._newStatus=undefined;
     // movedFrom：這個人是不是原本坐在「原班續報」座位、被手動拖來這裡的，
@@ -6259,6 +6262,10 @@ function _trialOccupySeat(hall, slotIdx, seatIdx, name, movedFrom, carryFields, 
     // 顯示「原班時段」給 Kelvin 看；每次佔用座位都要覆寫這個值（就算是undefined
     // 也要覆寫），不然前一個坐這個座位的人留下的舊資料會殘留
     seat._movedFrom = movedFrom || undefined;
+    // 2026-12-30新增：Kelvin反映換館生（候補志願跟原本館別不同）拖進班級
+    // 後底色要跟同館內換班的換班生區分開來，這裡記下這個人是不是換館生，
+    // 每次佔用座位都要覆寫（同樣避免殘留前一個人的舊值）
+    seat._crossHall = !!crossHall;
   }
   var seatArr=hall==='X'?SEAT_X:SEAT_B;
   var hallZh=(hall==='X'?'西屯':'北屯');
@@ -6377,7 +6384,12 @@ function RVtrialAssignCandidate(hall, name, slotIdx){
   var isMovingBackHome = movedFrom && movedFrom.day===sl.day && movedFrom.time===sl.time && movedFrom.cls===sl.cls && movedFrom.teacher===sl.teacher;
   var resolvedForTarget = dedupedByName[name];
   var forceKeep = isMovingBackHome && (!resolvedForTarget || resolvedForTarget.plan!=='change');
-  _trialOccupySeat(hall, slotIdx, seatIdx, name, movedFrom, carryFields, forceKeep);
+  // 2026-12-30新增：這個candidate填表時記錄的原本館別(resolvedForTarget.hall)
+  // 跟現在要丟進去的這個hall(目標班級所在館別)不一樣，就是換館生，底色要
+  // 用transferIn(藍)而不是switchin(橘)區分
+  var targetHallZh = (hall==='X'?'西屯':'北屯');
+  var crossHallAssign = !!(resolvedForTarget && resolvedForTarget.hall && resolvedForTarget.hall !== targetHallZh);
+  _trialOccupySeat(hall, slotIdx, seatIdx, name, movedFrom, carryFields, forceKeep, crossHallAssign);
   cmSaveLocal();
   RVtrialRender();
   if(typeof formalGridRender==='function') formalGridRender();
