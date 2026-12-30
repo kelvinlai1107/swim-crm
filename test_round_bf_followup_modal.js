@@ -159,5 +159,57 @@ var editModalHtmlNoMatch = elements['rv-edit-modal'].innerHTML;
 assert(editModalHtmlNoMatch.indexOf('追蹤歷程') < 0,
   '沒有對應到正式生名單位子時，不應該出現「追蹤歷程」區塊：' + editModalHtmlNoMatch);
 
+
+// ---- 2026-12-30新增：追蹤歷程要依照每筆紀錄自己的filled旗標分成「填表前」
+// 跟「填表後」兩組各自顯示標題，不能像以前一樣不管是填表前還是填表後留
+// 的紀錄，標題統一硬寫成「填表前」。重現Kelvin回報的情境：學員已經是
+// 「原班續報」(已填)，門市老師在填表後又送出一筆"已訊息確認"的追蹤紀錄
+// (filled:true)，這筆應該出現在「追蹤歷程（填表後）」底下，不能被標成
+// 「填表前」----
+(function(){
+  // 清空追蹤紀錄，從頭建立一個「填表前有一筆、填表後有一筆」的情境
+  sandbox._rvSetFollowups('27S1', {});
+  sandbox._rvAddFollowup('27S1', xuKey, '已傳Line訊息提醒，尚未填表', false);
+  sandbox._rvAddFollowup('27S1', xuKey, '已訊息確認續報方案', true);
+
+  sandbox.window._rvEditEntry = { name:'許小婷', plan:'same', hall:'西屯', wls:[], cur_cls:'幼兒C' };
+  sandbox.window._rvEditMatchCurLabel = '許小婷（西屯 C 週三 16:30 JM）';
+  sandbox.window._rvEditMatchLabelMap = {};
+  sandbox.window._rvEditMatchLabelMap['許小婷（西屯 C 週三 16:30 JM）'] = xuKey;
+  sandbox.window._rvEditMatchDlOpts = '';
+  sandbox.RVstuEditRender();
+  var html = elements['rv-edit-modal'].innerHTML;
+
+  assert(html.indexOf('追蹤歷程（填表前）') >= 0,
+    '有filled:false的紀錄時，應該要顯示「追蹤歷程（填表前）」標題');
+  assert(html.indexOf('追蹤歷程（填表後）') >= 0,
+    '有filled:true的紀錄時，應該要顯示「追蹤歷程（填表後）」標題，這是Kelvin回報的bug：填表後留的追蹤紀錄不應該被標成「填表前」');
+
+  var idxPreTitle = html.indexOf('追蹤歷程（填表前）');
+  var idxPostTitle = html.indexOf('追蹤歷程（填表後）');
+  var idxPreNote = html.indexOf('已傳Line訊息提醒，尚未填表');
+  var idxPostNote = html.indexOf('已訊息確認續報方案');
+  assert(idxPreNote > idxPreTitle && idxPreNote < idxPostTitle,
+    'filled:false的紀錄內容應該出現在「填表前」標題底下，不能跑到「填表後」區塊：' + html);
+  assert(idxPostNote > idxPostTitle,
+    'filled:true的紀錄內容應該出現在「填表後」標題底下：' + html);
+
+  // 只有填表後的紀錄時，不應該出現「填表前」這個空標題
+  sandbox._rvSetFollowups('27S1', {});
+  sandbox._rvAddFollowup('27S1', xuKey, '已訊息確認續報方案（唯一一筆）', true);
+  sandbox.RVstuEditRender();
+  var html2 = elements['rv-edit-modal'].innerHTML;
+  assert(html2.indexOf('追蹤歷程（填表後）') >= 0, '只有filled:true的紀錄時，應該顯示「追蹤歷程（填表後）」');
+  assert(html2.indexOf('追蹤歷程（填表前）') < 0, '只有filled:true的紀錄時，不應該多顯示一個空的「追蹤歷程（填表前）」標題：' + html2);
+
+  // 只有填表前的紀錄時（維持原本行為），不應該出現「填表後」這個空標題
+  sandbox._rvSetFollowups('27S1', {});
+  sandbox._rvAddFollowup('27S1', xuKey, '已傳Line訊息提醒（唯一一筆）', false);
+  sandbox.RVstuEditRender();
+  var html3 = elements['rv-edit-modal'].innerHTML;
+  assert(html3.indexOf('追蹤歷程（填表前）') >= 0, '只有filled:false的紀錄時，應該顯示「追蹤歷程（填表前）」');
+  assert(html3.indexOf('追蹤歷程（填表後）') < 0, '只有filled:false的紀錄時，不應該多顯示一個空的「追蹤歷程（填表後）」標題：' + html3);
+})();
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
