@@ -772,6 +772,11 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
   </div>
   <div id="rv-form" style="display:none">
     <div id="rv-form-stats" style="margin-bottom:14px"></div>
+    <div class="tb" style="margin-bottom:10px">
+      <button class="btn bp sm" id="rv-form-view-list" onclick="RVformViewSet('list')">列表檢視</button>
+      <button class="btn bs sm" id="rv-form-view-grid" onclick="RVformViewSet('grid')">填單狀況一覽</button>
+    </div>
+    <div id="rv-form-list-view">
     <div class="tb">
       <select class="fs" id="rv-form-hall" onchange="RVformFillRender()"><option value="">兩館</option><option value="西屯">西屯館</option><option value="北屯">北屯館</option></select>
       <select class="fs" id="rv-form-status" onchange="RVformFillRender()"><option value="filled" selected>已填</option><option value="">全部</option><option value="unfilled">未填</option></select>
@@ -782,6 +787,20 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
       <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--tx3)">問卷開始填寫：<input type="datetime-local" id="rv-start-dt" style="font-size:12px;padding:3px 6px;border:1px solid var(--bd2);border-radius:6px" onchange="RVstuSetStartDt(this.value)"></div>
     </div>
     <div class="tw"><table><thead><tr><th>#</th><th>學員</th><th>館別</th><th>原班資訊</th><th>填表狀態</th><th id="rv-form-th-wl">候補班別與時段志願</th><th id="rv-form-th-fb">後備方案</th><th id="rv-form-th-submit">填單時間</th><th>操作</th></tr></thead><tbody id="rv-form-body"></tbody></table></div>
+    </div>
+    <div id="rv-form-grid-view" style="display:none">
+      <div class="tb" style="margin-bottom:10px">
+        <input type="hidden" id="rv-form-grid-hall" value="X">
+        <button class="formal-hall-btn active" data-rvformgridhall="X" onclick="RVformGridSetHall(this,'X')">西屯館</button>
+        <button class="formal-hall-btn" data-rvformgridhall="B" onclick="RVformGridSetHall(this,'B')">北屯館</button>
+        <div style="margin-left:auto;display:flex;align-items:center;gap:14px;font-size:11px;color:var(--tx3)">
+          <span><span style="color:#999">（未填）</span>＝尚未填表，點擊姓名可開啟追蹤紀錄</span>
+          <span><span style="color:#E65100">（未確認）</span>＝已填表但尚未訊息確認，點擊姓名可開啟追蹤紀錄</span>
+          <span>沒有標註文字＝已填表且已訊息確認</span>
+        </div>
+      </div>
+      <div id="rv-form-grid-body" style="overflow:auto;max-height:calc(100vh - 260px)"></div>
+    </div>
   </div>
   <div id="rv-wl" style="display:none">
     <div class="tb">
@@ -4997,6 +5016,174 @@ function _rvFollowupHasPostFill(season, rosterKey){
   return false;
 }
 
+// ── 「填單狀況一覽」：續報表單填寫分頁裡新增的檢視，用劃位試排那種課表
+// 方式（星期＋時段為軸、班別為格子）顯示上一季(正式生名單)每一位學員目
+// 前的續報填表/追蹤狀態，讓負責追蹤的門市老師一目了然看到整個班表誰還
+// 沒填、誰填了但還沒訊息確認——跟列表檢視是同一份資料、同一套判斷邏輯
+// (_rvMatchRoster/_rvFollowupHasPostFill)，只是換一種版面呈現：
+// 1) 未填表：姓名後面加註「（未填）」（沿用劃位試排「一鍵帶入原班學員」
+//    同一套未填標記文字），點擊可直接開啟這個人的追蹤紀錄視窗
+// 2) 已填表但還沒有filled:true的追蹤紀錄（還沒訊息確認）：姓名後面加註
+//    「（未確認）」，一樣點擊可直接開啟追蹤紀錄視窗
+// 3) 已填表且已經訊息確認：不加註任何文字，也不能點擊——門市老師看到沒
+//    有文字的姓名，就知道這個人已經處理完畢，不用再追蹤
+// 點擊「（未填）」「（未確認）」都導到同一個RVfollowupOpen(rosterKey)：
+// 這個視窗送出追蹤紀錄時會自動判斷「送出當下這個人是已填還是未填」存成
+// filled旗標(_rvRosterKeyIsFilled)，不用依點進去的入口手動分流，未填學
+// 員催填完、已填學員確認完都在同一套追蹤紀錄流程裡
+var _rvFormView = 'list';
+
+function RVformViewSet(view){
+  _rvFormView = view;
+  var listBtn=document.getElementById('rv-form-view-list');
+  var gridBtn=document.getElementById('rv-form-view-grid');
+  if(listBtn) listBtn.className = 'btn sm ' + (view==='list' ? 'bp' : 'bs');
+  if(gridBtn) gridBtn.className = 'btn sm ' + (view==='grid' ? 'bp' : 'bs');
+  var listPn=document.getElementById('rv-form-list-view');
+  var gridPn=document.getElementById('rv-form-grid-view');
+  if(listPn) listPn.style.display = view==='list' ? '' : 'none';
+  if(gridPn) gridPn.style.display = view==='grid' ? '' : 'none';
+  if(view==='grid') RVformStatusGridRender();
+}
+
+function RVformGridSetHall(btn, hall){
+  var el=document.getElementById('rv-form-grid-hall');
+  if(el) el.value=hall;
+  document.querySelectorAll('[data-rvformgridhall]').forEach(function(b){ b.classList.remove('active'); });
+  if(btn) btn.classList.add('active');
+  RVformStatusGridRender();
+}
+
+function RVformStatusGridRender(){
+  var body=document.getElementById('rv-form-grid-body');
+  if(!body) return;
+  var hall=(document.getElementById('rv-form-grid-hall')||{}).value || 'X';
+  document.querySelectorAll('[data-rvformgridhall]').forEach(function(b){
+    b.classList.toggle('active', b.getAttribute('data-rvformgridhall')===hall);
+  });
+
+  // 「填單狀況一覽」的學員母體＝正式生名單(_rvBuildFormalRoster，也就是
+  // 上一季實際排入班表的學員)，跟劃位試排「帶入原班學員」、續報表單填寫
+  // 列表檢視比對填表結果用的是同一份資料來源，不是這一季(_curSeason)的
+  // 班表，不然切到還沒排課的下一季會整排看不到任何人
+  var slots=(typeof _rvPrevSeasonSlots==='function') ? _rvPrevSeasonSlots(hall) : [];
+  if(!slots || !slots.length){
+    body.innerHTML='<div style="padding:32px;text-align:center;color:var(--tx3)">上一季沒有班表資料，無法顯示填單狀況一覽</div>';
+    return;
+  }
+
+  var m=(typeof _rvMatchRoster==='function') ? _rvMatchRoster() : {matchedByName:{}};
+  var filledKeyToName={};
+  Object.keys(m.matchedByName||{}).forEach(function(n){
+    var e=m.matchedByName[n];
+    if(e && e.key) filledKeyToName[e.key]=n;
+  });
+  var _allFollowups=(typeof _rvGetFollowups==='function') ? _rvGetFollowups(_curSeason) : {};
+  function _hasPostFill(key){
+    var list=(key && _allFollowups[key]) ? _allFollowups[key] : [];
+    for(var i=0;i<list.length;i++){ if(list[i].filled) return true; }
+    return false;
+  }
+
+  var DAY={'二':'TUE','三':'WED','四':'THU','五':'FRI','六':'SAT'};
+  var BG  = {A:'#FFF0F0',B:'#FFF0F0',N:'#FFF0F0',C:'#FFFDF0',D:'#FFFDF0',E:'#F0FAF0',F:'#F0FAF0'};
+  var FG  = {A:'#E53935',B:'#E53935',N:'#E53935',C:'#BF8F00',D:'#BF8F00',E:'#388E3C',F:'#388E3C'};
+  var TBG='#EEF2FF', TW=52, CW=150, HH=22, SH=20;
+
+  var wdDaySet={}, saTimeSet={}, wdTimeSet={};
+  slots.forEach(function(sl){
+    if(sl.day==='六'){ saTimeSet[sl.time]=true; } else { wdDaySet[sl.day]=true; wdTimeSet[sl.time]=true; }
+  });
+  var wdDays=['二','三','四','五'].filter(function(d){return wdDaySet[d];});
+  var hasSat=slots.some(function(sl){return sl.day==='六';});
+  var wdTimes=Object.keys(wdTimeSet).sort();
+  var saTimes=Object.keys(saTimeSet).sort();
+
+  var _dtCount={};
+  slots.forEach(function(sl){ var k=sl.day+'|'+sl.time; _dtCount[k]=(_dtCount[k]||0)+1; });
+  var maxGroupSize=0;
+  Object.keys(_dtCount).forEach(function(k){ if(_dtCount[k]>maxGroupSize) maxGroupSize=_dtCount[k]; });
+  var SUBCOLS=Math.max(1, maxGroupSize);
+
+  function getSlots(day,time){
+    return slots.filter(function(sl){return sl.day===day&&sl.time===time;})
+      .sort(function(a,b){ return a.cls<b.cls?-1:(a.cls>b.cls?1:0); });
+  }
+
+  function studentRowHtml(name, key){
+    var isFilled=!!filledKeyToName[key];
+    // 2026-12-30自查修正：原本把onclick跟style="cursor:pointer"包成同一個
+    // clickAttr字串，結果跟下面主要的style="height:...整段"合起來變成同一
+    // 個<div>有兩個style屬性——HTML重複屬性瀏覽器只會採用第一個，等於後面
+    // 那串高度/邊框/字級樣式全部失效。改成onclick跟cursor都各自拆開放，
+    // cursor併進同一個style字串裡，不要出現兩個style屬性
+    var tagHtml='', onclickAttr='', cursorStyle='';
+    if(!isFilled){
+      tagHtml='<span style="color:#999;font-weight:400">（未填）</span>';
+      onclickAttr=' onclick="RVfollowupOpen(\''+key.replace(/'/g,"\\'")+'\')"';
+      cursorStyle=';cursor:pointer';
+    } else if(!_hasPostFill(key)){
+      tagHtml='<span style="color:#E65100;font-weight:400">（未確認）</span>';
+      onclickAttr=' onclick="RVfollowupOpen(\''+key.replace(/'/g,"\\'")+'\')"';
+      cursorStyle=';cursor:pointer';
+    }
+    return '<div'+onclickAttr+' style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'+cursorStyle+'">'+name+tagHtml+'</div>';
+  }
+
+  function slotCellHtml(sl){
+    if(!sl) return '<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #e0e0e0;background:#fafafa"></td>';
+    var bg=BG[sl.cls]||'#fff', fg=FG[sl.cls]||'#333';
+    var students=(sl.students||[]).filter(function(s){ return !s.empty && s.name; });
+    var h='<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #9aa0a6;vertical-align:top;padding:0">';
+    h+='<div style="background:'+bg+';height:'+HH+'px;display:flex;align-items:center;gap:4px;padding:0 6px">';
+    h+='<span style="width:18px;height:18px;border-radius:50%;background:'+fg+';color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">'+sl.cls+'</span>';
+    h+='<span style="font-size:11px;color:#444;font-weight:600">'+sl.teacher+'</span>';
+    h+='</div>';
+    if(!students.length){
+      h+='<div style="padding:6px;color:#ccc;font-size:11px;text-align:center">—</div>';
+    } else {
+      students.forEach(function(s){
+        var key=sl.day+'|'+sl.time+'|'+sl.cls+'|'+sl.teacher+'|'+s.name;
+        h+=studentRowHtml(s.name, key);
+      });
+    }
+    h+='</td>';
+    return h;
+  }
+
+  function buildSection(days, times){
+    var tableW=TW+days.length*SUBCOLS*CW;
+    var t='<table style="border-collapse:collapse;table-layout:fixed;font-size:12px;width:'+tableW+'px;min-width:'+tableW+'px">';
+    t+='<colgroup><col style="width:'+TW+'px;min-width:'+TW+'px;max-width:'+TW+'px">';
+    days.forEach(function(){ for(var i=0;i<SUBCOLS;i++) t+='<col style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px">'; });
+    t+='</colgroup><thead style="position:sticky;top:0;z-index:10"><tr>';
+    t+='<th style="width:'+TW+'px;border:1px solid #9aa0a6;background:'+TBG+';font-size:11px;color:#555;text-align:center">時段</th>';
+    days.forEach(function(d){
+      t+='<th colspan="'+SUBCOLS+'" style="border:1px solid #9aa0a6;background:#e8edf8;font-size:13px;font-weight:700;text-align:center;padding:5px 0">週'+d+' <span style="font-size:10px;font-weight:400;color:#888">('+DAY[d]+')</span></th>';
+    });
+    t+='</tr></thead><tbody>';
+    times.forEach(function(time){
+      t+='<tr><td style="width:'+TW+'px;border:1px solid #9aa0a6;background:'+TBG+';text-align:center;font-weight:700;font-size:11px;color:#333;padding:2px;vertical-align:middle">'+time+'</td>';
+      days.forEach(function(d){
+        var ds=getSlots(d,time);
+        for(var si=0; si<SUBCOLS; si++){ t+=slotCellHtml(ds[si]||null); }
+      });
+      t+='</tr>';
+    });
+    return t+'</tbody></table>';
+  }
+
+  var wdHTML=wdTimes.length ? buildSection(wdDays, wdTimes) : '';
+  var saHTML=(hasSat && saTimes.length) ? buildSection(['六'], saTimes) : '';
+  body.innerHTML='<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">'+
+    (wdHTML?'<div>'+wdHTML+'</div>':'')+
+    (saHTML?'<div>'+saHTML+'</div>':'')+
+    '</div>';
+  if(!wdHTML && !saHTML){
+    body.innerHTML='<div style="padding:32px;text-align:center;color:var(--tx3)">上一季沒有班表資料，無法顯示填單狀況一覽</div>';
+  }
+}
+
 // Kelvin反映追蹤紀錄大部分都是打「已訊息通知」「已訊息確認」這幾句固定
 // 用詞，每次都要重打太麻煩——這裡加一組「常用文字」讓使用者自己編輯維護
 // （新增/刪除），之後在追蹤紀錄視窗點一下就能帶入文字框，不用重打。不綁
@@ -7386,7 +7573,13 @@ function RVinit(){
 // 正在看哪個分頁
 function _rvRenderCurrentTab(){
   var name=_rvTab;
-  if(name==='form')    RVformFillRender();
+  if(name==='form'){
+    RVformFillRender();
+    // 「填單狀況一覽」是續報表單填寫分頁裡的另一種檢視(_rvFormView)，切換
+    // 分頁/背景同步重畫時，如果使用者目前就停在這個檢視，也要一起重畫，
+    // 不然追蹤紀錄送出後畫面還停在送出前的狀態
+    if(typeof _rvFormView!=='undefined' && _rvFormView==='grid' && typeof RVformStatusGridRender==='function') RVformStatusGridRender();
+  }
   if(name==='wl')      RVrender();
   if(name==='heat')    RVheat();
   if(name==='dups')    RVdupsSubTab(_rvDupsSubTab);
@@ -7838,6 +8031,9 @@ function RVfollowupSubmit(){
   _rvAddFollowup(_curSeason, r.key, note, wasFilled);
   RVfollowupRender();
   if(typeof RVformFillRender==='function') RVformFillRender();
+  // 「填單狀況一覽」(劃位試排課表式檢視)點名字送出追蹤紀錄後，姓名後面
+  // 的（未填）/（未確認）標記要立刻更新，不能留著舊狀態誤導門市老師
+  if(typeof RVformStatusGridRender==='function') RVformStatusGridRender();
 }
 
 function RVstuEditRender(){
