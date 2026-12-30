@@ -47,8 +47,8 @@ function assert(cond, msg) { if (cond) passed++; else { failed++; console.log('F
     return [];
   };
   let h = sandbox._rvHistTagsHtml('西屯', '陳小美');
-  assert(h.indexOf('2A') >= 0 && h.indexOf('1B') >= 0, '單一比對：應同時含 2A 與 1B');
-  assert(h.indexOf('class="tag') >= 0, '單一比對：應輸出 tag 標籤 HTML');
+  assert(h.indexOf('2A1B') >= 0, '單一比對：應直接黏在一起顯示成 2A1B，不要中間留空白');
+  assert(h.indexOf('<span') >= 0, '應輸出包著小字體樣式的 span');
 
   // 0堂的段落要被過濾掉（例如 0C 不該出現）
   sandbox._rvPrevSeasonSeat = function (h) {
@@ -58,7 +58,7 @@ function assert(cond, msg) { if (cond) passed++; else { failed++; console.log('F
     return [];
   };
   h = sandbox._rvHistTagsHtml('西屯', '林小花');
-  assert(h.indexOf('3A') >= 0 && h.indexOf('1D') >= 0, '應含 3A 與 1D');
+  assert(h.indexOf('3A1D') >= 0, '0堂的段落過濾掉之後，應直接黏成 3A1D');
   assert(h.indexOf('0C') < 0, '0堂的段落不應出現（0C）');
 
   // 體驗堂 G 要被濾掉（例如 2G 不該出現在結果裡，但後面的 A/B 要保留）
@@ -70,7 +70,7 @@ function assert(cond, msg) { if (cond) passed++; else { failed++; console.log('F
   };
   h = sandbox._rvHistTagsHtml('西屯', '張小華');
   assert(h.indexOf('2G') < 0, '體驗堂(G)不應出現在歷史標籤裡');
-  assert(h.indexOf('3A') >= 0 && h.indexOf('2B') >= 0, 'G 之後的 3A/2B 仍應正常顯示');
+  assert(h.indexOf('3A2B') >= 0, 'G 過濾掉之後，後面的 3A/2B 應直接黏成 3A2B');
 
   // 同名同館別有多筆：用 day/time/cls/teacher 進一步比對出正確那一筆
   sandbox._rvPrevSeasonSeat = function (h) {

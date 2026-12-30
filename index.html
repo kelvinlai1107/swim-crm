@@ -4619,9 +4619,12 @@ function _rvBuildFormalRoster(){
 // 對，不能用目前這季的全域SEAT_X/SEAT_B(2026-12-30曾經誤用，季別一切到
 // 下一季就整排比對不到人，Kelvin反映歷史標籤完全沒有顯示出來就是這個原
 // 因)。用姓名＋館別找同一位學員；如果同名同館別有多筆（少見但有可能），
-// 再用星期/時段/班別/老師進一步縮小範圍。渲染邏輯跟formalRender()裡「歷
-// 史」欄用的是同一套（拆解total_s、過濾掉0堂的、組成<span class="tag">
-// 標籤），兩個地方看到的歷史標籤才會長得一樣、不會對不起來
+// 再用星期/時段/班別/老師進一步縮小範圍。
+// 2026-12-30再次修正：原本每個班級代號各自包成一個<span class="tag">再
+// 用空白隔開，Kelvin反映這裡字間距太大，希望像「5C3E9F」這樣直接黏在一起
+// 顯示，不要分開的徽章樣式——這裡跟formalRender()「正式生」頁籤的「歷史」
+// 欄位（那邊維持原樣沒有改，是獨立的另一段程式碼）不一樣，是刻意配合這
+// 個需求改成單一個小字size的span、裡面直接串接文字，不分段、不留空白
 function _rvHistTagsHtml(hallZh, name, day, time, letter, teacher){
   var seatArr = hallZh==='西屯' ? _rvPrevSeasonSeat('X') : _rvPrevSeasonSeat('B');
   var cands = seatArr.filter(function(r){ return r.name===name; });
@@ -4633,13 +4636,13 @@ function _rvHistTagsHtml(hallZh, name, day, time, letter, teacher){
     })[0] || cands[0];
   }
   if(!rec || !rec.total_s) return '';
-  var CC = {A:'#FFF0F0',B:'#FFF0F0',N:'#FFF0F0',C:'#FFFDF0',D:'#FFFDF0',E:'#F0FAF0',F:'#F0FAF0'};
-  var out = '';
+  var segs = [];
   rec.total_s.replace(/\d+G/,'').split('.').forEach(function(seg){
     var m = seg.match(/(\d+)([A-FN])/);
-    if(m && parseInt(m[1])>0) out += '<span class="tag '+(CC[m[2]]||'t-gy')+'" style="font-size:9px">'+m[1]+m[2]+'</span> ';
+    if(m && parseInt(m[1])>0) segs.push(m[1]+m[2]);
   });
-  return out;
+  if(!segs.length) return '';
+  return '<span style="font-size:10px;color:var(--tx3)">'+segs.join('')+'</span>';
 }
 
 // 問卷欄位C(目前班別)的文字有時不只一個乾淨的班別代號，可能像"幼兒C/D"
