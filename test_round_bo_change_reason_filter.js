@@ -65,7 +65,7 @@ const elements = {
   'rv-form-hall': { value: '' },
   'rv-form-status': { value: '' },
   'rv-form-q': { value: '' },
-  'rv-plan': { value: '' },
+  'rv-plan': { value: '', style: {} },
   'rv-plan-reason': { value: '', style: {} },
   'rv-followup-status': { value: '', style: {} },
   'rv-form-stats': { innerHTML: '' },
@@ -113,7 +113,7 @@ var allBody = elements['rv-form-body'].innerHTML;
 assert(allBody.indexOf('小明') >= 0 && allBody.indexOf('小美') >= 0 && allBody.indexOf('小華') >= 0, '沒有篩選時，三個人都要出現');
 
 // ---- 切到「換班續報」：篩選器應該顯示出來，但還沒選原因時不影響結果 ----
-elements['rv-plan'] = { value: 'change' };
+elements['rv-plan'] = { value: 'change', style: {} };
 sandbox.RVformFillRender();
 assert(elements['rv-plan-reason'].style.display === '', '篩方案=「換班續報」時，換班原因篩選器應該顯示出來');
 var changeBody = elements['rv-form-body'].innerHTML;
@@ -136,7 +136,7 @@ assert(reasonBody2.indexOf('小明') < 0, '換班原因篩「原時間無法」�
 
 // ---- 換班原因篩選器只對「換班續報」有效：方案篩選切回「所有方案」後，
 //      就算換班原因篩選器還留著舊值，也不應該拿來過濾 ----
-elements['rv-plan'] = { value: '' };
+elements['rv-plan'] = { value: '', style: {} };
 sandbox.RVformFillRender();
 assert(elements['rv-plan-reason'].style.display === 'none', '方案篩選切回「所有方案」時，換班原因篩選器要跟著隱藏');
 var backToAll = elements['rv-form-body'].innerHTML;

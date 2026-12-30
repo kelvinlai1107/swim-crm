@@ -4968,11 +4968,16 @@ function _rvAddFollowup(season, rosterKey, note){
 // 之後有沒有新增過追蹤紀錄，不能把填表前的催填紀錄也算進去
 function _rvFollowupIsPostFill(followupAt, submit){
   if(!followupAt || !submit) return false;
-  var subNorm = (typeof _rvNormDt==='function') ? _rvNormDt(submit) : submit;
-  if(!subNorm) return false;
-  var subTs = new Date(subNorm).getTime();
-  if(isNaN(subTs)) return false;
-  return followupAt > subTs;
+  if(typeof _rvNormDt!=='function' || typeof _rvFmtDeletedAt!=='function') return false;
+  // 2026-12-30修正：跟全站其他地方比較填單時間字串的方式(_rvIsBeforeStart)
+  // 統一——都是先用_rvNormDt正規化成同樣的格式，再直接當字串比大小，不要
+  // 丟進new Date()解析成時間戳記再比較數字，因為submit欄位是Excel/SurveyCake
+  // 匯入時的原始字串，格式不一定是new Date()能正確解析的格式，解析失準的話
+  // 會導致填表前的追蹤紀錄被誤判成填表後（比較基準算錯，整批都算「之後」）
+  var subNorm = _rvNormDt(submit);
+  var atNorm = _rvNormDt(_rvFmtDeletedAt(followupAt));
+  if(!subNorm || !atNorm) return false;
+  return atNorm > subNorm;
 }
 function _rvFollowupHasPostFill(season, rosterKey, submit){
   if(!rosterKey) return false;
@@ -8106,6 +8111,19 @@ function RVformFillRender(){
   var fh=(document.getElementById('rv-form-hall')||{}).value||'';
   var fst=(document.getElementById('rv-form-status')||{}).value||'';
   var q=((document.getElementById('rv-form-q')||{}).value||'').toLowerCase();
+  // 2026-12-30新增：Kelvin反映未填表的人根本還沒有填方案(plan)，「方案」
+  // 篩選器對未填來說沒有意義，切到「未填」狀態時整個隱藏＋重置殘留的選擇，
+  // 避免殘留的方案篩選還偷偷把整排未填的人篩光(unfilledRows原本的篩選
+  // 邏輯就是只要fp有值就整排不顯示)，畫面上卻完全看不出原因
+  var _rvPlanElPre=document.getElementById('rv-plan');
+  if(_rvPlanElPre){
+    if(fst==='unfilled'){
+      _rvPlanElPre.style.display='none';
+      _rvPlanElPre.value='';
+    } else {
+      _rvPlanElPre.style.display='';
+    }
+  }
   var fp=(document.getElementById('rv-plan')||{}).value||'';
   // 2026-12-29新增：換班原因篩選器，只有選「換班續報」時才顯示/生效，
   // 用_rvShortReason統一分類跟change_reason欄位的自由文字比對

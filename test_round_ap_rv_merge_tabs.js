@@ -61,7 +61,7 @@ const elements = {
   'rv-form-hall': { value: '' },
   'rv-form-status': { value: '' }, // 全部：已填+未填都要出現
   'rv-form-q': { value: '' },
-  'rv-plan': { value: '' },
+  'rv-plan': { value: '', style: {} },
   'rv-form-stats': { innerHTML: '' },
   'rv-form-body': { innerHTML: '' }
 };

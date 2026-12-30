@@ -131,7 +131,7 @@ function assert(cond, msg) { if (cond) passed++; else { failed++; console.log('F
     'rv-form-hall': { value: '' },
     'rv-form-status': { value: '' },
     'rv-form-q': { value: '' },
-    'rv-plan': { value: '' },
+    'rv-plan': { value: '', style: {} },
     'rv-plan-reason': { value: '', style: {} },
     'rv-followup-status': { value: '', style: {} },
     'rv-form-stats': { innerHTML: '' },

@@ -241,5 +241,45 @@ function makeSandbox(formStatusValue, followupStatusValue) {
     '篩選狀態是「全部」時，不應該因為篩選器裡殘留的「已確認」選擇而把人篩掉，兩個人都應該正常顯示');
 })();
 
+// ---- Part 6：2026-12-30修正——Kelvin反映「已確認」還是把填表前的追蹤算
+// 進去，根本原因是submit欄位是Excel/SurveyCake匯入的原始字串，不保證是
+// new Date()能正確解析的格式，直接拿去new Date()解析可能失準（例如解析
+// 成遠早於實際時間的日期，導致所有追蹤紀錄都被誤判成「填表後」）。修正
+// 後應該跟全站其他比較填單時間字串的地方(_rvIsBeforeStart)一樣，只用
+// _rvNormDt正規化成同樣格式後直接比字串，不透過new Date()解析時間戳記 ----
+(function () {
+  const fnSrc = extractFn('_rvFollowupIsPostFill');
+  assert(fnSrc.indexOf('.getTime()') < 0,
+    '_rvFollowupIsPostFill不應該再把submit字串丟進new Date()解析成時間戳記比較（submit格式不保證new Date()解析得正確），實際原始碼：' + fnSrc);
+  assert(fnSrc.indexOf('_rvNormDt(submit)') >= 0, '_rvFollowupIsPostFill應該用_rvNormDt正規化submit字串，跟全站其他地方一致');
+  assert(fnSrc.indexOf('_rvFmtDeletedAt(followupAt)') >= 0, '_rvFollowupIsPostFill應該把追蹤紀錄的at(時間戳記)格式化成跟submit同樣形狀的字串再比較');
+})();
+
+// ---- Part 7：Kelvin反映「未填」的篩選不應該有「方案」篩選，因為未填還
+// 不知道對方會選什麼方案。切到「未填」狀態時，「方案」篩選器要整個隱藏、
+// 並重置殘留的選擇，避免殘留的方案篩選還偷偷把整排未填的人篩光 ----
+(function () {
+  const sandbox = makeSandbox('unfilled', '');
+  sandbox._els['rv-plan'] = { value: 'change', style: {} };
+  const roster = sandbox._rvBuildFormalRoster();
+  sandbox.RV_RAW.push({ name: '陳小美', hall: '西屯', plan: 'same', cur_cls: '親子B', submit: '2026-12-01 10:00', wls: [] });
+  // 王小明還沒填表
+
+  sandbox.RVformFillRender();
+  assert(sandbox._els['rv-plan'].style.display === 'none',
+    '篩選狀態是「未填」時，方案篩選器應該要隱藏');
+  assert(sandbox._els['rv-plan'].value === '',
+    '篩選狀態切到「未填」時，方案篩選器殘留的選擇應該要被重置清空');
+  let bodyHtml = sandbox.document.getElementById('rv-form-body').innerHTML;
+  assert(bodyHtml.indexOf('王小明') >= 0,
+    '篩選狀態是「未填」時，不應該因為方案篩選器裡殘留的選擇而把未填的王小明篩掉');
+
+  // 切回「已填」，方案篩選器應該要重新顯示
+  sandbox._els['rv-form-status'].value = 'filled';
+  sandbox.RVformFillRender();
+  assert(sandbox._els['rv-plan'].style.display === '',
+    '篩選狀態切回「已填」時，方案篩選器應該要重新顯示');
+})();
+
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

@@ -56,7 +56,7 @@ const elements = {
   // 干擾這裡只關心已填列排序的判斷
   'rv-form-status': { value: 'filled' },
   'rv-form-q': { value: '' },
-  'rv-plan': { value: '' },
+  'rv-plan': { value: '', style: {} },
   'rv-form-stats': { innerHTML: '' },
   'rv-form-body': { innerHTML: '' }
 };
