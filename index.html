@@ -4963,6 +4963,23 @@ function _rvAddFollowup(season, rosterKey, note){
   return all[rosterKey];
 }
 
+// Kelvin反映追蹤紀錄大部分都是打「已訊息通知」「已訊息確認」這幾句固定
+// 用詞，每次都要重打太麻煩——這裡加一組「常用文字」讓使用者自己編輯維護
+// （新增/刪除），之後在追蹤紀錄視窗點一下就能帶入文字框，不用重打。不綁
+// 季別：這是使用者自己維護的固定用詞清單，換季也應該繼續沿用，不是某一
+// 季專屬的資料
+function _rvFollowupTemplateKey(){ return 'crm_rv_followup_templates'; }
+function _rvGetFollowupTemplates(){
+  try{
+    var raw = localStorage.getItem(_rvFollowupTemplateKey());
+    if(raw){ var arr = JSON.parse(raw); if(Array.isArray(arr)) return arr; }
+  }catch(e){}
+  return ['已訊息通知','已訊息確認']; // 預設帶Kelvin自己提過的這兩句，之後可以自己增刪
+}
+function _rvSetFollowupTemplates(arr){
+  try{ localStorage.setItem(_rvFollowupTemplateKey(), JSON.stringify(arr||[])); }catch(e){}
+}
+
 // 純函式，方便單獨測試：回傳 {merged, addedFromRemote}
 function _rvMergeRaw(baseline, localCur, remoteCur, tombstones){
   tombstones = tombstones || {};
@@ -7638,6 +7655,7 @@ function RVfollowupOpen(rosterKey){
   for(var i=0;i<roster.length;i++){ if(roster[i].key===rosterKey){ r=roster[i]; break; } }
   if(!r){ alert('找不到這筆正式生名單資料，請重新整理後再試'); return; }
   window._rvFollowupCur=r;
+  window._rvFollowupDraft=''; // 每次重新開啟(換成另一個人)都要清空草稿，避免上一個人沒送出的文字內容跑到這個人身上
   var modal=document.getElementById('rv-followup-modal');
   if(!modal){
     modal=document.createElement('div');
@@ -7689,6 +7707,22 @@ function RVfollowupRender(){
       }).join('')+
     '</div>';
   }
+  // Kelvin反映大部分追蹤內容都是固定那幾句話（已訊息通知/已訊息確認之
+  // 類），這裡把使用者自己維護的常用文字組成一排可以點選的小按鈕：點文字
+  // 本身直接把內容帶進文字框（蓋掉原本的草稿，大部分情況這些就是完整的
+  // 一句話，不是要接在後面的片段）；旁邊的×是刪除這個常用文字；最後是一
+  // 個小輸入框+「＋」可以隨時新增新的常用文字進清單，不用改程式碼
+  var tpls = (typeof _rvGetFollowupTemplates==='function') ? _rvGetFollowupTemplates() : [];
+  var tplHTML = tpls.map(function(t,i){
+    return '<span style="display:inline-flex;align-items:center;gap:2px;background:var(--sf2);border:1px solid var(--bd2);border-radius:14px;padding:2px 4px 2px 10px;font-size:12px">'+
+      '<span style="cursor:pointer" onclick="RVfollowupUseTemplate('+i+')" data-tip="點一下帶入下方文字框">'+String(t).replace(/</g,'&lt;')+'</span>'+
+      '<button style="border:none;background:none;cursor:pointer;color:var(--tx3);font-size:13px;line-height:1;padding:2px 6px" onclick="RVfollowupRemoveTemplate('+i+')" title="刪除這個常用文字">×</button>'+
+    '</span>';
+  }).join('')+
+    '<span style="display:inline-flex;align-items:center;gap:4px">'+
+      '<input type="text" class="fi2" id="rv-followup-tpl-new" placeholder="新增常用文字" style="width:110px;font-size:12px;padding:3px 8px" onkeydown="if(event.key===\'Enter\'){event.preventDefault();RVfollowupAddTemplate();}">'+
+      '<button class="btn bs sm" style="padding:3px 8px;font-size:12px" onclick="RVfollowupAddTemplate()">＋ 新增常用文字</button>'+
+    '</span>';
   modal.innerHTML='<div class="mgmt-pn" style="width:480px">'+
     '<div class="mgmt-hd"><div>'+
       '<div style="font-size:15px;font-weight:700">追蹤紀錄：'+r.name+'</div>'+
@@ -7700,12 +7734,50 @@ function RVfollowupRender(){
       '<div style="margin-bottom:12px;max-height:240px;overflow-y:auto">'+histHTML+'</div>'+
       '<div style="display:flex;flex-direction:column;gap:8px">'+
         '<span style="font-size:12px;color:var(--tx3)">新增追蹤內容</span>'+
-        '<textarea class="fi2" id="rv-followup-note" rows="3" placeholder="例如：已傳Line訊息提醒，等待回覆 / 已電話聯繫，家長說週末前回覆"></textarea>'+
+        '<textarea class="fi2" id="rv-followup-note" rows="3" placeholder="例如：已傳Line訊息提醒，等待回覆 / 已電話聯繫，家長說週末前回覆">'+(window._rvFollowupDraft||'')+'</textarea>'+
+        '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">'+tplHTML+'</div>'+
         '<button class="btn bp sm" style="align-self:flex-end" onclick="RVfollowupSubmit()">送出追蹤紀錄</button>'+
       '</div>'+
     '</div>'+
     '<div class="mgmt-ft"><button class="btn bs sm" onclick="document.getElementById(\'rv-followup-modal\').classList.remove(\'open\')">關閉</button></div>'+
   '</div>';
+  window._rvFollowupDraft='';
+}
+
+// 常用文字清單變動(新增/刪除)需要RVfollowupRender()整個重畫視窗才看得到
+// 最新清單，但這樣會把使用者正在打到一半、還沒送出的追蹤內容草稿一起洗
+// 掉——這裡在重畫前先把文字框目前的內容記下來，RVfollowupRender()重畫時
+// 會把這個草稿值放回新的文字框裡，使用者不會因為多維護了一個常用文字就
+// 不見自己打到一半的字
+function _rvFollowupKeepDraftThenRerender(){
+  var ta=document.getElementById('rv-followup-note');
+  window._rvFollowupDraft = ta ? ta.value : '';
+  RVfollowupRender();
+}
+function RVfollowupUseTemplate(idx){
+  var tpls=(typeof _rvGetFollowupTemplates==='function') ? _rvGetFollowupTemplates() : [];
+  var t=tpls[idx];
+  if(t==null) return;
+  var ta=document.getElementById('rv-followup-note');
+  if(ta){ ta.value=t; ta.focus(); }
+}
+function RVfollowupAddTemplate(){
+  var inp=document.getElementById('rv-followup-tpl-new');
+  var val=inp?inp.value.trim():'';
+  if(!val) return;
+  var tpls=_rvGetFollowupTemplates();
+  if(tpls.indexOf(val)>=0){ alert('這個常用文字已經存在了'); return; }
+  tpls.push(val);
+  _rvSetFollowupTemplates(tpls);
+  _rvFollowupKeepDraftThenRerender();
+}
+function RVfollowupRemoveTemplate(idx){
+  var tpls=_rvGetFollowupTemplates();
+  if(idx<0 || idx>=tpls.length) return;
+  if(!confirm('確定要刪除常用文字「'+tpls[idx]+'」嗎？')) return;
+  tpls.splice(idx,1);
+  _rvSetFollowupTemplates(tpls);
+  _rvFollowupKeepDraftThenRerender();
 }
 
 function RVfollowupSubmit(){
@@ -8081,7 +8153,8 @@ function RVformFillRender(){
       if(!entry) return;
       filledRows.push({dispName:r.name, rawName:rawName, hallZh:r.hallZh,
         infoLabel:r.letter+' 週'+r.day+' '+r.time+' '+r.teacher, entry:entry,
-        histHtml:_rvHistTagsHtml(r.hallZh, r.name, r.day, r.time, r.letter, r.teacher)});
+        histHtml:_rvHistTagsHtml(r.hallZh, r.name, r.day, r.time, r.letter, r.teacher),
+        key:r.key});
     });
     Object.keys(dedup).forEach(function(name){
       if(matchedNames[name]) return;
@@ -8089,10 +8162,12 @@ function RVformFillRender(){
       // 對不到正式生名單座位的這種（查無此人/對應待確認），不知道是哪個
       // 星期/時段/班別/老師的座位，沒辦法精準比對total_s，寧可不顯示也
       // 不要猜錯顯示成別人的歷史——只用姓名＋館別試著比對（同名同館別只有
-      // 一筆的話通常就是本人）
+      // 一筆的話通常就是本人）；同樣的理由，這種也沒有roster key可以對應
+      // 到特定座位，追蹤紀錄按鈕先不顯示（key留空）
       filledRows.push({dispName:name, rawName:name, hallZh:entry.hall,
         infoLabel:(entry.cur_cls||'--')+'（對應待確認）', entry:entry,
-        histHtml:_rvHistTagsHtml(entry.hall, name)});
+        histHtml:_rvHistTagsHtml(entry.hall, name),
+        key:null});
     });
   }
   filledRows=filledRows.filter(function(row){
@@ -8170,7 +8245,11 @@ function RVformFillRender(){
     // 回覆就顯示「刪除」，按下去都是呼叫同一個RVstuDeleteEntry（本來就
     // 不限定來源，刪除前也都會先跳出確認視窗）
     var delBtn="<button class='btn bs sm' style='color:var(--rd)' onclick=\"event.stopPropagation();RVstuDeleteEntry('"+row.rawName.replace(/'/g,"\\'")+"','"+e.submit+"')\">"+(e.source==='manual'?'刪除代填':'刪除')+"</button>";
-    html+="<td>"+delBtn+"</td>";
+    // 對不到正式生名單座位的那種「對應待確認」列，row.key是null，沒有
+    // 穩定的位置可以掛追蹤紀錄，所以不顯示這顆按鈕（跟histHtml不顯示是
+    // 同一個理由）
+    var fuBtn = row.key ? ("<button class='btn bs sm' style='margin-right:4px' onclick=\"event.stopPropagation();RVfollowupOpen('"+row.key.replace(/'/g,"\\'")+"')\">追蹤紀錄</button>") : "";
+    html+="<td>"+fuBtn+delBtn+"</td>";
     html+="</tr>";
   });
   unfilledRows.forEach(function(r){
