@@ -175,8 +175,11 @@ const chenIdx = findDisplayIdx('陳小美');
 assert(chenIdx >= 0, '網格裡應該找得到「畫面上顯示」的陳小美文字節點');
 const chenSnippet = gridHtml.slice(Math.max(0, chenIdx - 300), chenIdx + 60);
 assert(chenSnippet.indexOf('（未確認）') >= 0, '陳小美已填表但還沒訊息確認，姓名後面應該要加註「（未確認）」：' + chenSnippet);
-assert(chenSnippet.indexOf("onclick=\"RVfollowupOpen('" + chenKey + "')\"") >= 0,
-  '陳小美的（未確認）要能點擊開啟追蹤紀錄，onclick要connect到正確的roster key：' + chenKey);
+// 2026-12-30修正：已填表但未確認的，現在點擊要開「編輯填表資料」視窗
+// (RVstuEditOpen)，不是獨立的追蹤紀錄視窗(RVfollowupOpen)——「追蹤歷程
+// （填表後）」的新增/編輯已經搬進編輯填表資料視窗最下面了
+assert(chenSnippet.indexOf("onclick=\"RVstuEditOpen('陳小美','2026-12-01 10:00')\"") >= 0,
+  '陳小美的（未確認）要能點擊開啟「編輯填表資料」視窗，onclick要connect到正確的姓名/填單時間：' + chenSnippet);
 
 // 林小華已填且已確認 -> 不加註任何文字，也不能點擊
 const linIdx = findDisplayIdx('林小華');

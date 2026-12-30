@@ -5084,6 +5084,12 @@ function RVformStatusGridRender(){
     for(var i=0;i<list.length;i++){ if(list[i].filled) return true; }
     return false;
   }
+  // 2026-12-30新增：已填表但還沒訊息確認的（未確認）現在要點進去開「編輯
+  // 填表資料」視窗（追蹤歷程（填表後）的新增/編輯已經搬進那個視窗最下面
+  // 了），不是開獨立的追蹤紀錄視窗——要靠這個map查出對應的填單時間(submit)
+  // 才能呼叫RVstuEditOpen(name, submit)；還沒填表的（未填）維持原樣開
+  // RVfollowupOpen，因為根本還沒有填表資料可以編輯
+  var _dedupedByName=(typeof _trialDedupedByName==='function') ? _trialDedupedByName() : {};
 
   var DAY={'二':'TUE','三':'WED','四':'THU','五':'FRI','六':'SAT'};
   var BG  = {A:'#FFF0F0',B:'#FFF0F0',N:'#FFF0F0',C:'#FFFDF0',D:'#FFFDF0',E:'#F0FAF0',F:'#F0FAF0'};
@@ -5124,7 +5130,8 @@ function RVformStatusGridRender(){
       cursorStyle=';cursor:pointer';
     } else if(!_hasPostFill(key)){
       tagHtml='<span style="color:#E65100;font-weight:400">（未確認）</span>';
-      onclickAttr=' onclick="RVfollowupOpen(\''+key.replace(/'/g,"\\'")+'\')"';
+      var _editSubmit = (_dedupedByName[name] && _dedupedByName[name].submit) || '';
+      onclickAttr=' onclick="RVstuEditOpen(\''+name.replace(/'/g,"\\'")+'\',\''+_editSubmit+'\')"';
       cursorStyle=';cursor:pointer';
     }
     return '<div'+onclickAttr+' style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'+cursorStyle+'">'+name+tagHtml+'</div>';
@@ -8093,38 +8100,46 @@ function RVstuEditRender(){
       '<textarea class="fi2" id="rv-edit-rest-reason" rows="2" style="flex:1;min-width:220px;resize:vertical" placeholder="'+_rvEditNotePh+'">'+(e.rest_reason||'').replace(/</g,'&lt;')+'</textarea>'+
     '</div>';
   }
-  // 2026-12-29新增：如果這筆填表資料對應得到正式生名單裡的某個位子，而那
-  // 個位子在填表之前曾經被門市老師追蹤過（未填表時期的追蹤紀錄），這裡要
-  // 能繼續看到完整的追蹤歷程，不能因為學員填表、這一列從「未填」變成
-  // 「已填」就看不到追蹤留下的溝通紀錄
+  // 如果這筆填表資料對應得到正式生名單裡的某個位子，這裡要能看到這個位子
+  // 完整的追蹤歷程（不管是填表前催填留下的、還是填表後確認方案留下的）。
+  // 2026-12-30再修正：Kelvin反映「追蹤歷程（填表後）」的編輯（新增追蹤紀
+  // 錄）要直接搬進這個「編輯填表資料」視窗裡，放在視窗最下面，不要再另外
+  // 開一個獨立的「追蹤紀錄」視窗——「填表前」還是唯讀展示（維持原本樣式），
+  // 但「填表後」現在是可以直接新增內容的完整區塊，跟著一起放在最下面、
+  // 在「填表前」下方。已填表那幾列最左邊原本單獨的「追蹤紀錄」按鈕因此
+  // 拿掉（點整列本來就會開這個編輯視窗，不需要重複的入口）。
+  // 「填表後」區塊的實際內容(歷程清單+輸入框+送出鈕)交給獨立的
+  // RVeditFollowupRender()負責渲染、只重畫它自己的容器(#rv-edit-followup-postfill)，
+  // 不會因為新增一筆追蹤紀錄就把使用者在特殊需求/不續報原因這些還沒觸發
+  // onchange、尚未同步進_rvEditEntry的欄位內容整個重畫洗掉
   var _rvEditFollowupKey = (window._rvEditMatchLabelMap && window._rvEditMatchCurLabel)
     ? window._rvEditMatchLabelMap[window._rvEditMatchCurLabel] : null;
+  window._rvEditFollowupKey = _rvEditFollowupKey; // RVeditFollowupSubmit()要用
   var _rvEditFollowupList = (_rvEditFollowupKey && _rvEditFollowupKey!=='NONE')
     ? _rvGetFollowupList(_curSeason, _rvEditFollowupKey) : [];
-  var followupHTML='';
-  if(_rvEditFollowupList.length){
-    // 2026-12-30修正：以前這個區塊的標題永遠寫死「追蹤歷程（填表前）」，但
-    // 學員填表之後，門市老師還是會繼續在這裡留追蹤紀錄（例如已訊息確認續
-    // 報方案），這些填表後留的紀錄被硬標成「填表前」是錯的。改成依照每一
-    // 筆追蹤紀錄自己的filled旗標（記錄送出當下系統畫面顯示的已填/未填狀
-    // 態）分成兩組各自顯示，填表前、填表後的紀錄都在，標題也會對。沒有
-    // filled欄位的舊資料(改版前建立)視為填表前，維持原本顯示方式。
-    var _rvEditFuPre = _rvEditFollowupList.filter(function(it){ return !it.filled; });
-    var _rvEditFuPost = _rvEditFollowupList.filter(function(it){ return !!it.filled; });
-    var _rvFollowupGroupHtml = function(title, list){
-      if(!list.length) return '';
-      return '<div style="margin-bottom:10px;padding:8px 10px;background:var(--gy);border-radius:6px">'+
-        '<div style="font-size:12px;font-weight:600;color:var(--tx3);margin-bottom:5px">'+title+'</div>'+
-        list.slice().reverse().map(function(it){
-          return '<div style="font-size:11px;color:var(--tx3);padding:3px 0;border-top:1px dashed var(--bd)">'+
-            '<span style="font-family:monospace">'+_rvFmtDeletedAt(it.at)+'</span> · '+(it.by||'')+
-            '<div style="font-size:12px;color:var(--tx2);margin-top:1px">'+(it.note||'').replace(/</g,'&lt;')+'</div>'+
-          '</div>';
-        }).join('')+
-      '</div>';
-    };
-    followupHTML = _rvFollowupGroupHtml('追蹤歷程（填表前）', _rvEditFuPre) + _rvFollowupGroupHtml('追蹤歷程（填表後）', _rvEditFuPost);
+  // 沒有filled欄位的舊資料(改版前建立)視為填表前，維持原本顯示方式
+  var _rvEditFuPre = _rvEditFollowupList.filter(function(it){ return !it.filled; });
+  var followupPreHTML='';
+  if(_rvEditFuPre.length){
+    followupPreHTML='<div style="margin-bottom:10px;padding:8px 10px;background:var(--gy);border-radius:6px">'+
+      '<div style="font-size:12px;font-weight:600;color:var(--tx3);margin-bottom:5px">追蹤歷程（填表前）</div>'+
+      _rvEditFuPre.slice().reverse().map(function(it){
+        return '<div style="font-size:11px;color:var(--tx3);padding:3px 0;border-top:1px dashed var(--bd)">'+
+          '<span style="font-family:monospace">'+_rvFmtDeletedAt(it.at)+'</span> · '+(it.by||'')+
+          '<div style="font-size:12px;color:var(--tx2);margin-top:1px">'+(it.note||'').replace(/</g,'&lt;')+'</div>'+
+        '</div>';
+      }).join('')+
+    '</div>';
   }
+  // 「填表後」區塊只要這個人對得到正式生名單的位子(有穩定的key可以掛追蹤
+  // 紀錄)就要顯示，不像「填表前」只在有資料時才出現——這裡本來就是取代
+  // 原本獨立「追蹤紀錄」視窗的新增/編輯入口，就算目前還沒有任何填表後的
+  // 追蹤紀錄，也要讓使用者看得到輸入框可以新增第一筆
+  var followupPostContainerHTML = (_rvEditFollowupKey && _rvEditFollowupKey!=='NONE')
+    ? '<div id="rv-edit-followup-postfill"></div>' : '';
+  var followupBottomHTML = (followupPreHTML || followupPostContainerHTML)
+    ? '<div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--bd)">'+followupPreHTML+followupPostContainerHTML+'</div>'
+    : '';
   modal.innerHTML='<div class="mgmt-pn" style="width:580px">'+
     '<div class="mgmt-hd"><span style="font-size:15px;font-weight:700">'+(window._rvEditIsNew?'代填續報需求：':'編輯填表資料：')+e.name+'</span>'+
     '<button style="margin-left:auto;background:none;border:none;cursor:pointer;color:var(--tx3);font-size:20px" onclick="document.getElementById(\'rv-edit-modal\').classList.remove(\'open\')">×</button></div>'+
@@ -8140,7 +8155,6 @@ function RVstuEditRender(){
       '<input type="text" class="fi2" style="flex:1;min-width:220px" autocomplete="off" placeholder="輸入姓名搜尋上一季正式生名單，或選查無此人；留空則不異動" list="rv-edit-match-dl" id="rv-edit-match-inp" value="'+(window._rvEditMatchCurLabel||'').replace(/"/g,'&quot;')+'">'+
       '<datalist id="rv-edit-match-dl">'+(window._rvEditMatchDlOpts||'')+'</datalist>'+
     '</div>'+
-    followupHTML+
     '<div id="rv-edit-rows">'+(e.plan==='change'?rowsHTML:'')+(_rvEditShowNote?restReasonHTML:'')+'</div>'+
     '<div style="display:flex;align-items:flex-start;gap:10px;margin-top:10px">'+
       '<span style="font-size:12px;color:var(--tx3);width:60px;flex-shrink:0;margin-top:4px">特殊需求</span>'+
@@ -8155,9 +8169,104 @@ function RVstuEditRender(){
     '<label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--tx3);cursor:pointer">'+
       '<input type="checkbox" id="rv-edit-proxy"'+(e.proxy_teacher?' checked':'')+'>此筆由門市老師代填（而非學員/家長本人填寫）'+
     '</label>'+
+    followupBottomHTML+
     '</div><div class="mgmt-ft"><button class="btn bs sm" onclick="document.getElementById(\'rv-edit-modal\').classList.remove(\'open\')">取消</button>'+
     '<button class="btn bp sm" onclick="RVstuEditSave()">儲存</button>'+
     '</div></div>';
+  if(_rvEditFollowupKey && _rvEditFollowupKey!=='NONE' && typeof RVeditFollowupRender==='function'){
+    RVeditFollowupRender();
+  }
+}
+
+// 「追蹤歷程（填表後）」區塊的實際渲染：只重畫#rv-edit-followup-postfill
+// 這個小容器，不動「編輯填表資料」視窗裡其他欄位——跟RVfollowupRender()
+// (獨立追蹤紀錄視窗)是同一套常用文字/歷程清單/輸入框邏輯，差別只在這裡
+// 固定只顯示filled:true(填表後)的紀錄，而且送出之後呼叫的是RVeditFollowupSubmit()
+function RVeditFollowupRender(){
+  var body=document.getElementById('rv-edit-followup-postfill');
+  var key=window._rvEditFollowupKey;
+  if(!body || !key || key==='NONE') return;
+  var list=_rvGetFollowupList(_curSeason, key).filter(function(it){ return !!it.filled; }).slice().reverse();
+  var histHTML=list.length
+    ? list.map(function(it){
+        return '<div style="padding:7px 0;border-bottom:1px solid var(--bd)">'+
+          '<div style="font-size:11px;color:var(--tx3);margin-bottom:3px"><span style="font-family:monospace">'+_rvFmtDeletedAt(it.at)+'</span> · '+(it.by||'(未登入/未知帳號)')+'</div>'+
+          '<div style="font-size:13px;color:var(--tx);white-space:pre-wrap">'+(it.note||'').replace(/</g,'&lt;')+'</div>'+
+        '</div>';
+      }).join('')
+    : '<div style="font-size:12px;color:var(--tx3);padding:6px 0">尚無追蹤紀錄</div>';
+  var tpls=(typeof _rvGetFollowupTemplates==='function') ? _rvGetFollowupTemplates() : [];
+  var tplHTML=tpls.map(function(t,i){
+    return '<span style="display:inline-flex;align-items:center;gap:2px;background:var(--sf2);border:1px solid var(--bd2);border-radius:14px;padding:2px 4px 2px 10px;font-size:12px">'+
+      '<span style="cursor:pointer" onclick="RVeditFollowupUseTemplate('+i+')" data-tip="點一下帶入下方文字框">'+String(t).replace(/</g,'&lt;')+'</span>'+
+      '<button style="border:none;background:none;cursor:pointer;color:var(--tx3);font-size:13px;line-height:1;padding:2px 6px" onclick="RVeditFollowupRemoveTemplate('+i+')" title="刪除這個常用文字">×</button>'+
+    '</span>';
+  }).join('')+
+    '<span style="display:inline-flex;align-items:center;gap:4px">'+
+      '<input type="text" class="fi2" id="rv-edit-followup-tpl-new" placeholder="新增常用文字" style="width:110px;font-size:12px;padding:3px 8px" onkeydown="if(event.key===\'Enter\'){event.preventDefault();RVeditFollowupAddTemplate();}">'+
+      '<button class="btn bs sm" style="padding:3px 8px;font-size:12px" onclick="RVeditFollowupAddTemplate()">＋ 新增常用文字</button>'+
+    '</span>';
+  body.innerHTML=
+    '<div style="font-size:12px;font-weight:600;color:var(--tx3);margin-bottom:5px">追蹤歷程（填表後）</div>'+
+    '<div style="margin-bottom:10px;max-height:200px;overflow-y:auto">'+histHTML+'</div>'+
+    '<div style="display:flex;flex-direction:column;gap:8px">'+
+      '<textarea class="fi2" id="rv-edit-followup-note" rows="2" placeholder="例如：已訊息確認續報方案">'+(window._rvEditFollowupDraft||'')+'</textarea>'+
+      '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">'+tplHTML+'</div>'+
+      '<button class="btn bp sm" style="align-self:flex-end" onclick="RVeditFollowupSubmit()">送出追蹤紀錄</button>'+
+    '</div>';
+  window._rvEditFollowupDraft='';
+}
+
+// 常用文字清單變動(新增/刪除)只重畫#rv-edit-followup-postfill這個小容器，
+// 重畫前先把文字框目前草稿內容記下來，重畫後放回去，避免使用者還沒送出
+// 的追蹤內容被洗掉——跟獨立追蹤紀錄視窗的_rvFollowupKeepDraftThenRerender()
+// 是同一個邏輯，只是換一個容器
+function _rvEditFollowupKeepDraftThenRerender(){
+  var ta=document.getElementById('rv-edit-followup-note');
+  window._rvEditFollowupDraft = ta ? ta.value : '';
+  RVeditFollowupRender();
+}
+function RVeditFollowupUseTemplate(idx){
+  var tpls=(typeof _rvGetFollowupTemplates==='function') ? _rvGetFollowupTemplates() : [];
+  var t=tpls[idx];
+  if(t==null) return;
+  var ta=document.getElementById('rv-edit-followup-note');
+  if(ta){ ta.value=t; ta.focus(); }
+}
+function RVeditFollowupAddTemplate(){
+  var inp=document.getElementById('rv-edit-followup-tpl-new');
+  var val=inp?inp.value.trim():'';
+  if(!val) return;
+  var tpls=_rvGetFollowupTemplates();
+  if(tpls.indexOf(val)>=0){ alert('這個常用文字已經存在了'); return; }
+  tpls.push(val);
+  _rvSetFollowupTemplates(tpls);
+  _rvEditFollowupKeepDraftThenRerender();
+}
+function RVeditFollowupRemoveTemplate(idx){
+  var tpls=_rvGetFollowupTemplates();
+  if(idx<0 || idx>=tpls.length) return;
+  if(!confirm('確定要刪除常用文字「'+tpls[idx]+'」嗎？')) return;
+  tpls.splice(idx,1);
+  _rvSetFollowupTemplates(tpls);
+  _rvEditFollowupKeepDraftThenRerender();
+}
+
+// 「編輯填表資料」視窗裡新增一筆「填表後」追蹤紀錄——跟RVfollowupSubmit()
+// (獨立追蹤紀錄視窗，給未填表的人用)是同一套_rvAddFollowup/_rvRosterKeyIsFilled
+// 機制，只是操作對象換成這個視窗目前開著的那一筆(_rvEditFollowupKey)，
+// 送出之後只重畫這個小區塊跟外部的列表/填單狀況一覽，不動視窗其他欄位
+function RVeditFollowupSubmit(){
+  var key=window._rvEditFollowupKey;
+  if(!key || key==='NONE') return;
+  var ta=document.getElementById('rv-edit-followup-note');
+  var note=ta?ta.value.trim():'';
+  if(!note){ alert('請先填寫追蹤內容再送出'); return; }
+  var wasFilled = (typeof _rvRosterKeyIsFilled==='function') ? _rvRosterKeyIsFilled(key) : false;
+  _rvAddFollowup(_curSeason, key, note, wasFilled);
+  RVeditFollowupRender();
+  if(typeof RVformFillRender==='function') RVformFillRender();
+  if(typeof RVformStatusGridRender==='function') RVformStatusGridRender();
 }
 
 function _rvEditSetPlan(v){
@@ -8553,11 +8662,10 @@ function RVformFillRender(){
     // 回覆就顯示「刪除」，按下去都是呼叫同一個RVstuDeleteEntry（本來就
     // 不限定來源，刪除前也都會先跳出確認視窗）
     var delBtn="<button class='btn bs sm' style='color:var(--rd)' onclick=\"event.stopPropagation();RVstuDeleteEntry('"+row.rawName.replace(/'/g,"\\'")+"','"+e.submit+"')\">"+(e.source==='manual'?'刪除代填':'刪除')+"</button>";
-    // 對不到正式生名單座位的那種「對應待確認」列，row.key是null，沒有
-    // 穩定的位置可以掛追蹤紀錄，所以不顯示這顆按鈕（跟histHtml不顯示是
-    // 同一個理由）
-    var fuBtn = row.key ? ("<button class='btn bs sm' style='margin-right:4px' onclick=\"event.stopPropagation();RVfollowupOpen('"+row.key.replace(/'/g,"\\'")+"')\">追蹤紀錄</button>") : "";
-    html+="<td>"+fuBtn+delBtn+"</td>";
+    // 2026-12-30拿掉：「追蹤歷程（填表後）」的新增/編輯已經搬進「編輯填表
+    // 資料」視窗最下面了（點這一整列本來就會開那個視窗），這裡不需要再
+    // 重複一個單獨的「追蹤紀錄」按鈕
+    html+="<td>"+delBtn+"</td>";
     html+="</tr>";
   });
   unfilledRows.forEach(function(r){
