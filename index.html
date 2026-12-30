@@ -5938,7 +5938,8 @@ function RVtrialRender(){
         var _trialColorKey = isBackHome ? 'backHome' : (r.crossHall ? 'transferIn' : 'switchin');
         var switchinBg = RV_TRIAL_COLORS[_trialColorKey].bg;
         var switchinFg = RV_TRIAL_COLORS[_trialColorKey].fg;
-        h+='<div class="trial-seat-switchin" data-name="'+r.name.replace(/"/g,'&quot;')+'"'+mfAttr+_switchinClickAttr+' draggable="true" ondragstart="RVtrialDragStart(event,\''+r.name.replace(/'/g,"\\'")+'\')" style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;background:'+switchinBg+';color:'+switchinFg+';font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:grab">'+r.name+_rvSpecialBadge(r.special)+'</div>';
+        var crossHallAttr = (r.crossHall && !isBackHome) ? ' data-crosshall="1"' : '';
+        h+='<div class="trial-seat-switchin" data-name="'+r.name.replace(/"/g,'&quot;')+'"'+mfAttr+crossHallAttr+_switchinClickAttr+' draggable="true" ondragstart="RVtrialDragStart(event,\''+r.name.replace(/'/g,"\\'")+'\')" style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;background:'+switchinBg+';color:'+switchinFg+';font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:grab">'+r.name+_rvSpecialBadge(r.special)+'</div>';
         return;
       }
       if(r.trial==='new'){
@@ -6657,7 +6658,8 @@ function attachTrialSeatTooltips(dedupedByName){
     el.addEventListener("mouseenter", function(){
       var name=el.dataset.name;
       var resolved=dedupedByName[name];
-      var th="<div style='font-weight:700;font-size:13px;margin-bottom:6px'>"+name+" <span style='font-size:11px;color:var(--tx3);font-weight:400'>換班生</span></div>";
+      var _tipLabel = el.dataset.crosshall ? '換館生' : '換班生';
+      var th="<div style='font-weight:700;font-size:13px;margin-bottom:6px'>"+name+" <span style='font-size:11px;color:var(--tx3);font-weight:400'>"+_tipLabel+"</span></div>";
       if(resolved && resolved.plan==='change'){
         if(resolved.change_reason) th+="<div style='font-size:11px;color:var(--tx3);margin-bottom:7px'>換班原因："+_rvShortReason(resolved.change_reason)+"</div>";
         if(!resolved.wls || !resolved.wls.length){

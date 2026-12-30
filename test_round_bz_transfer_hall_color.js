@@ -89,5 +89,24 @@ assert(renderBlockIdx >= 0, '座位格子渲染要依isBackHome/crossHall三選�
 assert(html.indexOf("rows.push({type:'student', name:s.name, trial:s._trial, seatIdx:si, newStatus:s._newStatus, movedFrom:s._movedFrom, special:s.special, crossHall:s._crossHall});") >= 0,
   'buildDisplayRows整理座位列時要把s._crossHall一併帶出來，渲染才讀得到');
 
+// ---- (4) 2026-12-30新增：Kelvin反映劃位試排座位格子滑鼠移上去的彈窗，
+// 換館生標題還是寫「換班生」，要改顯示「換館生」區分 ----
+function extractLine(varName) {
+  const re = new RegExp('var ' + varName + ' = [^;]*;');
+  const m = re.exec(html);
+  if (!m) throw new Error('line not found: var ' + varName);
+  return m[0];
+}
+assert(html.indexOf('data-crosshall="1"') >= 0,
+  '座位格子渲染換班生/換館生時，要標記data-crosshall屬性，彈窗才能判斷');
+assert(html.indexOf("var crossHallAttr = (r.crossHall && !isBackHome) ? ' data-crosshall=\"1\"' : '';") >= 0,
+  'crossHallAttr要排除isBackHome的情況（候補沒成功回原班不應該被標成換館生）');
+(function () {
+  const lines = extractLine('_tipLabel') + '\nreturn _tipLabel;';
+  const fn = new Function('el', lines);
+  assert(fn({ dataset: { crosshall: '1' } }) === '換館生', '彈窗標題：有data-crosshall標記時應該顯示「換館生」');
+  assert(fn({ dataset: {} }) === '換班生', '彈窗標題：沒有data-crosshall標記時（同館換班生）應該維持顯示「換班生」');
+})();
+
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
