@@ -4951,39 +4951,48 @@ function _rvLatestFollowup(season, rosterKey){
   var list = _rvGetFollowupList(season, rosterKey);
   return list.length ? list[list.length-1] : null;
 }
-function _rvAddFollowup(season, rosterKey, note){
+function _rvAddFollowup(season, rosterKey, note, wasFilled){
   var all = _rvGetFollowups(season);
   if(!all[rosterKey]) all[rosterKey] = [];
   all[rosterKey].push({
     at: Date.now(),
     by: (typeof _msalEmail !== 'undefined' && _msalEmail) ? _msalEmail : '(未登入/未知帳號)',
-    note: note
+    note: note,
+    // 2026-12-30新增：記下新增這筆追蹤紀錄的「當下」，系統畫面上這個人是
+    // 已填還是未填——不是學員實際填表的時間，是門市老師操作當下系統顯示
+    // 的狀態，判斷「已確認」要用這個事實，不要事後用時間戳記回推（見下方
+    // _rvRosterKeyIsFilled/_rvFollowupHasPostFill的說明）
+    filled: !!wasFilled
   });
   _rvSetFollowups(season, all);
   return all[rosterKey];
 }
-// 2026-12-30新增：已填表的人也能留追蹤紀錄之後，同一個roster key底下的
-// 追蹤歷程可能同時包含「填表前」(門市老師催填時留下的)跟「填表後」(確認
-// 續報方案時留下的)兩種紀錄。判斷「已填的這個人是否已確認」只應該看填表
-// 之後有沒有新增過追蹤紀錄，不能把填表前的催填紀錄也算進去
-function _rvFollowupIsPostFill(followupAt, submit){
-  if(!followupAt || !submit) return false;
-  if(typeof _rvNormDt!=='function' || typeof _rvFmtDeletedAt!=='function') return false;
-  // 2026-12-30修正：跟全站其他地方比較填單時間字串的方式(_rvIsBeforeStart)
-  // 統一——都是先用_rvNormDt正規化成同樣的格式，再直接當字串比大小，不要
-  // 丟進new Date()解析成時間戳記再比較數字，因為submit欄位是Excel/SurveyCake
-  // 匯入時的原始字串，格式不一定是new Date()能正確解析的格式，解析失準的話
-  // 會導致填表前的追蹤紀錄被誤判成填表後（比較基準算錯，整批都算「之後」）
-  var subNorm = _rvNormDt(submit);
-  var atNorm = _rvNormDt(_rvFmtDeletedAt(followupAt));
-  if(!subNorm || !atNorm) return false;
-  return atNorm > subNorm;
+// 2026-12-30新增：判斷某個正式生名單座位(rosterKey)現在是不是已經對應到
+// 一筆填表資料——跟RVformFillRender組matchedKeyToName的邏輯一致，用
+// _rvMatchRoster()的matchedByName反查
+function _rvRosterKeyIsFilled(rosterKey){
+  if(!rosterKey) return false;
+  if(typeof _rvMatchRoster!=='function') return false;
+  var m=_rvMatchRoster();
+  var byName=(m && m.matchedByName) || {};
+  for(var n in byName){
+    if(byName[n] && byName[n].key===rosterKey) return true;
+  }
+  return false;
 }
-function _rvFollowupHasPostFill(season, rosterKey, submit){
+// 2026-12-30修正：已填表的人也能留追蹤紀錄之後，同一個roster key底下的
+// 追蹤歷程可能同時包含「填表前」(門市老師催填時留下的)跟「填表後」(確認
+// 續報方案時留下的)兩種紀錄。原本想用時間戳記比較(submit跟追蹤時間孰先
+// 孰後)判斷，但Kelvin反映這樣仍然會誤判——因為submit是學員在問卷上填寫
+// 的原始時間，門市老師卻是依照Kelvin手動「更新問卷資料」匯入後、系統畫
+//    面當下顯示的已填/未填去追蹤，兩者時間基準不同，可能有落差，光比較
+//    時間戳記並不可靠。改成直接看新增每一筆追蹤紀錄時記下的filled旗標
+//    （見_rvAddFollowup），不再用時間回推
+function _rvFollowupHasPostFill(season, rosterKey){
   if(!rosterKey) return false;
   var list = _rvGetFollowupList(season, rosterKey);
   for(var i=0;i<list.length;i++){
-    if(_rvFollowupIsPostFill(list[i].at, submit)) return true;
+    if(list[i].filled) return true;
   }
   return false;
 }
@@ -7825,7 +7834,8 @@ function RVfollowupSubmit(){
   var ta=document.getElementById('rv-followup-note');
   var note=ta?ta.value.trim():'';
   if(!note){ alert('請先填寫追蹤內容再送出'); return; }
-  _rvAddFollowup(_curSeason, r.key, note);
+  var wasFilled = (typeof _rvRosterKeyIsFilled==='function') ? _rvRosterKeyIsFilled(r.key) : false;
+  _rvAddFollowup(_curSeason, r.key, note, wasFilled);
   RVfollowupRender();
   if(typeof RVformFillRender==='function') RVformFillRender();
 }
@@ -8262,7 +8272,7 @@ function RVformFillRender(){
     // 「已確認/未確認」時一律當作「未確認」處理（沒有key、也就沒辦法留
     // 下追蹤紀錄，自然算不上已確認）
     if(ffu){
-      var _fuHas = row.key ? _rvFollowupHasPostFill(_curSeason, row.key, e.submit) : false;
+      var _fuHas = row.key ? _rvFollowupHasPostFill(_curSeason, row.key) : false;
       if(ffu==='tracked' && !_fuHas) return false;
       if(ffu==='untracked' && _fuHas) return false;
     }
