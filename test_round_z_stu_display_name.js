@@ -35,8 +35,7 @@ sandbox.localStorage = {
 };
 sandbox._curSeason = '27S1';
 sandbox.CLS_TC = {};
-sandbox.SEAT_X = [];
-sandbox.SEAT_B = [];
+sandbox._rvPrevSeasonSeat = function(h){ return []; };
 sandbox.HCL = {};
 
 sandbox._rvPrevSeasonSlots = function (h) {

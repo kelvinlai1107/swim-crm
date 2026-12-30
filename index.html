@@ -4573,6 +4573,24 @@ function _rvPrevSeasonSlots(h){
   return [];
 }
 
+// 跟_rvPrevSeasonSlots同一套邏輯，差別是讀的是「正式生名單」(SEAT_X/
+// SEAT_B存檔)而不是「班表」(SLOTS_X/SLOTS_B存檔)——續報作業本來就是拿
+// 上一季的資料來跟填表結果比對，不能用目前這季(_curSeason，切換季別時
+// 會變成下一季)的全域SEAT_X/SEAT_B，不然像這次切到27S1，SEAT_X/SEAT_B
+// 就會變成27S1季的（通常是空的或完全不同的資料），完全比對不到任何人
+function _rvPrevSeasonSeat(h){
+  var prevSeason = cmPrevSeasonCode(_curSeason);
+  if(!prevSeason) return [];
+  try{
+    var saved=localStorage.getItem('crm_seat_'+(h==='X'?'x':'b')+'_'+prevSeason);
+    if(saved) return JSON.parse(saved);
+  }catch(e){}
+  if(prevSeason===LEGACY_BASE_SEASON){
+    return h==='X' ? (_baseSeatX?JSON.parse(JSON.stringify(_baseSeatX)):[]) : (_baseSeatB?JSON.parse(JSON.stringify(_baseSeatB)):[]);
+  }
+  return [];
+}
+
 // 把上一季的班表攤平成一筆一筆的「正式生名單」：姓名＋館別＋班別代號＋
 // 星期＋時段＋老師代號，每個有學員的座位一筆
 function _rvBuildFormalRoster(){
@@ -4595,14 +4613,17 @@ function _rvBuildFormalRoster(){
 
 // Kelvin反映續報表單填寫列表裡的「學員」欄位，也想跟「正式生」頁籤一樣
 // 在姓名下面看到這個人過去每季的班級歷程（例如 2A1B3C2D，表示親子A班讀過
-// 2季、親子B班1季...依此類推），不用另外切去正式生頁籤查。這裡直接比對
-// SEAT_X/SEAT_B（正式生名單，裡面每筆都有total_s這個欄位存著這段歷程文字），
-// 用姓名＋館別找同一位學員；如果同名同館別有多筆（少見但有可能），再用
-// 星期/時段/班別/老師進一步縮小範圍。渲染邏輯跟formalRender()裡「歷史」欄
-// 用的是同一套（拆解total_s、過濾掉0堂的、組成<span class="tag">標籤），
-// 兩個地方看到的歷史標籤才會長得一樣、不會對不起來
+// 2季、親子B班1季...依此類推），不用另外切去正式生頁籤查。這裡比對的是
+// 「上一季」存檔的正式生名單(_rvPrevSeasonSeat，裡面每筆都有total_s這個
+// 欄位存著這段歷程文字)——續報作業本來就是拿上一季的名單在跟填表結果比
+// 對，不能用目前這季的全域SEAT_X/SEAT_B(2026-12-30曾經誤用，季別一切到
+// 下一季就整排比對不到人，Kelvin反映歷史標籤完全沒有顯示出來就是這個原
+// 因)。用姓名＋館別找同一位學員；如果同名同館別有多筆（少見但有可能），
+// 再用星期/時段/班別/老師進一步縮小範圍。渲染邏輯跟formalRender()裡「歷
+// 史」欄用的是同一套（拆解total_s、過濾掉0堂的、組成<span class="tag">
+// 標籤），兩個地方看到的歷史標籤才會長得一樣、不會對不起來
 function _rvHistTagsHtml(hallZh, name, day, time, letter, teacher){
-  var seatArr = hallZh==='西屯' ? (SEAT_X||[]) : (SEAT_B||[]);
+  var seatArr = hallZh==='西屯' ? _rvPrevSeasonSeat('X') : _rvPrevSeasonSeat('B');
   var cands = seatArr.filter(function(r){ return r.name===name; });
   var rec = null;
   if(cands.length===1) rec = cands[0];
