@@ -8357,6 +8357,38 @@ function buildPerson(p, idx, showCls, compact){
     try{ _spOrigSetItem.call(localStorage, SP_LAST_SYNC_KEY, ts); }catch(e){}
   }
 
+  // 2026-12-30新增：rev是純粹的遞增序號，每次成功推送就是「雲端目前rev+1」，
+  // 完全不受任何一台裝置自己的系統時間影響——savedAt是跨裝置比較時鐘，
+  // 兩台電腦時間沒對齊就可能誤判；rev只看「這次推送之前，雲端的序號是
+  // 多少」，不管是哪一台裝置、哪個時區、時鐘準不準，序號只會照推送的先後
+  // 順序遞增，用來判斷「雲端是不是有這台裝置還不知道的更新」更可靠
+  var SP_LAST_SYNC_REV_KEY = "sp_last_sync_rev";
+  function _spGetLastSyncRev(){
+    try{
+      var raw = localStorage.getItem(SP_LAST_SYNC_REV_KEY);
+      if(raw == null || raw === '') return null;
+      var n = parseInt(raw, 10);
+      return isNaN(n) ? null : n;
+    }catch(e){ return null; }
+  }
+  function _spSetLastSyncRev(rev){
+    if(typeof rev !== 'number' || isNaN(rev)) return;
+    try{ _spOrigSetItem.call(localStorage, SP_LAST_SYNC_REV_KEY, String(rev)); }catch(e){}
+  }
+
+  // 判斷「雲端是不是有這台裝置還不知道的更新」——純函式，不依賴localStorage
+  // /網路，方便單獨測試。rev判斷（不受裝置時鐘影響，只看雲端的序號是不是
+  // 比這台裝置記得的還大）跟原本savedAt判斷（兩台裝置系統時間比較，可能
+  // 因為時鐘沒對齊而誤判）用「或」疊加，任一個成立就視為雲端有更新，只
+  // 會讓判斷更保守、不會讓既有的保護變弱
+  function _spIsRemoteNewer(remote, lastSeenTs, lastSeenRev){
+    if(!remote) return false;
+    var remoteRev = (typeof remote.rev === 'number') ? remote.rev : null;
+    var remoteRevNewer = (remoteRev != null) && (lastSeenRev == null || remoteRev > lastSeenRev);
+    if(remoteRevNewer) return true;
+    return !!(remote.savedAt && (!lastSeenTs || remote.savedAt > lastSeenTs));
+  }
+
   function _spParseSite(siteUrl){
     // 接受 https://xxx.sharepoint.com/sites/yyy 或含尾端斜線／多餘路徑
     var m = String(siteUrl || '').match(/^https?:\/\/([^\/]+)(\/sites\/[^\/]+)/i);
@@ -8513,8 +8545,9 @@ function buildPerson(p, idx, showCls, compact){
       })
       .then(function(ctx){
         var lastSeen = _spGetLastSyncTs();
-        var remoteLooksNewer = ctx.remote && ctx.remote.savedAt && (!lastSeen || ctx.remote.savedAt > lastSeen);
-        if(remoteLooksNewer){
+        var lastSeenRev = _spGetLastSyncRev();
+        var remoteRev = (ctx.remote && typeof ctx.remote.rev === 'number') ? ctx.remote.rev : null;
+        if(_spIsRemoteNewer(ctx.remote, lastSeen, lastSeenRev)){
           var conflictErr = new Error('雲端已有這台裝置還不知道的更新版本');
           conflictErr.remoteNewer = true;
           conflictErr.remote = ctx.remote;
@@ -8522,6 +8555,7 @@ function buildPerson(p, idx, showCls, compact){
         }
         var payload = {
           savedAt: new Date().toISOString(),
+          rev: (remoteRev != null ? remoteRev : 0) + 1,
           by: (typeof _msalEmail !== 'undefined' ? _msalEmail : ''),
           data: _spCollectLocalData()
         };
@@ -8533,6 +8567,7 @@ function buildPerson(p, idx, showCls, compact){
       })
       .then(function(payload){
         _spSetLastSyncTs(payload.savedAt);
+        _spSetLastSyncRev(payload.rev);
         var now = new Date();
         _spSetStatus('☁ 已同步 ' + now.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }), 'ok');
       })
@@ -8541,6 +8576,7 @@ function buildPerson(p, idx, showCls, compact){
           console.warn('SharePoint 偵測到雲端有這台裝置還不知道的更新版本，改為套用雲端版本，這次不推送：', err.remote);
           _spApplyRemoteData(err.remote.data);
           _spSetLastSyncTs(err.remote.savedAt);
+          _spSetLastSyncRev(typeof err.remote.rev === 'number' ? err.remote.rev : null);
           _spSetStatus('☁ 偵測到其他裝置的更新，已套用雲端版本（點我重新整理畫面）', 'err',
             '這台裝置原本要送出的資料比雲端舊，為了避免蓋掉別人剛存的資料，已改成套用雲端最新版本。點這裡重新整理頁面查看。');
           return;
@@ -8598,6 +8634,7 @@ function buildPerson(p, idx, showCls, compact){
         if(remote && remote.data){
           _spApplyRemoteData(remote.data);
           _spSetLastSyncTs(remote.savedAt);
+          _spSetLastSyncRev(typeof remote.rev === 'number' ? remote.rev : null);
           _spSetStatus('☁ 已從雲端載入（' + (remote.savedAt ? new Date(remote.savedAt).toLocaleString('zh-TW') : '') + '）', 'ok');
           if(forceRefreshUI){
             setTimeout(function(){ window.location.reload(); }, 500);
