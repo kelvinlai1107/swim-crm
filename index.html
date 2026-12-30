@@ -7263,6 +7263,59 @@ function RVinit(){
   if(typeof RVformFillRender==='function') RVformFillRender();
 }
 
+// 只重畫「目前這個分頁」看得到的內容，不動分頁本身的顯示/隱藏狀態——跟
+// RVinit()不一樣，RVinit()每次都會把分頁重設回「續報表單填寫」，這裡只是
+// 單純依照目前_rvTab重畫，給背景同步拉到新資料後呼叫用，不會打斷使用者
+// 正在看哪個分頁
+function _rvRenderCurrentTab(){
+  var name=_rvTab;
+  if(name==='form')    RVformFillRender();
+  if(name==='wl')      RVrender();
+  if(name==='heat')    RVheat();
+  if(name==='dups')    RVdupsSubTab(_rvDupsSubTab);
+  if(name==='trial')   RVtrialRender();
+  if(name==='deleted') RVdeletedRender();
+}
+
+// 重新從localStorage讀回RV_RAW/RV_CHOICES並重建RV_DUPS/RV_WL——跟RVinit()
+// 開頭那段一樣的邏輯抽出來共用，差別是不會動分頁顯示狀態、也不會重設統計
+// 卡片以外的畫面，給分頁切換背景同步拉到新資料後套用用
+function _rvReloadRawFromStorage(){
+  try{
+    var saved = localStorage.getItem('crm_rv_raw_'+_curSeason);
+    RV_RAW = saved ? JSON.parse(saved) : [];
+  }catch(ex){ RV_RAW=[]; }
+  if(typeof _rvGetTombstones === 'function'){
+    var tomb = _rvGetTombstones(_curSeason);
+    RV_RAW = RV_RAW.filter(function(e){ return !tomb[_rvEntryKey(e)]; });
+  }
+  try{
+    var savedChoices = localStorage.getItem('crm_rv_choices_'+_curSeason);
+    RV_CHOICES = savedChoices ? JSON.parse(savedChoices) : {};
+  }catch(ex){ RV_CHOICES={}; }
+  if(typeof RVrebuildDups==='function') RVrebuildDups();
+  RVbuildWL();
+}
+
+// 2026-12-30新增：Kelvin反映切換「續報表單填寫/劃位試排/...」這幾個分頁
+// 時，畫面只是重畫「目前已經在本機的資料」，不會主動去抓雲端最新版本（要
+// 等下次整頁重新整理，或手動點同步狀態小標籤）。這裡改成每次切換分頁都順
+// 便在背景悄悄同步一次——不阻塞分頁切換本身（切換當下先用現有資料正常顯
+// 示），拉到新資料後才重畫一次目前分頁；RV_TAB_SYNC_MIN_GAP_MS做一個簡單
+// 節流，避免使用者很快連續點好幾個分頁時，瞬間打一堆次Graph API請求
+var RV_TAB_SYNC_MIN_GAP_MS = 3000;
+var _rvLastTabSyncAt = 0;
+function _rvTabAutoSync(){
+  if(typeof window._spQuietPull !== 'function') return; // 同步模組還沒載入（例如還沒登入/功能未啟用）
+  var now = Date.now();
+  if(_rvLastTabSyncAt && (now - _rvLastTabSyncAt) < RV_TAB_SYNC_MIN_GAP_MS) return;
+  _rvLastTabSyncAt = now;
+  window._spQuietPull().then(function(){
+    _rvReloadRawFromStorage();
+    _rvRenderCurrentTab();
+  });
+}
+
 function RVtab(name,el){
   _rvTab = name;
   // 原本獨立的「學員志願總覽」('stu') 分頁已經合併進「續報表單填寫」
@@ -7275,12 +7328,8 @@ function RVtab(name,el){
   if(target) target.style.display='';
   document.querySelectorAll('#rv-ptabs .ptab').forEach(function(t){t.classList.remove('active');});
   if(el) el.classList.add('active');
-  if(name==='form')    RVformFillRender();
-  if(name==='wl')      RVrender();
-  if(name==='heat')    RVheat();
-  if(name==='dups')    RVdupsSubTab(_rvDupsSubTab);
-  if(name==='trial')   RVtrialRender();
-  if(name==='deleted') RVdeletedRender();
+  _rvRenderCurrentTab();
+  _rvTabAutoSync();
 }
 
 
@@ -8765,6 +8814,10 @@ function buildPerson(p, idx, showCls, compact){
   };
   window._spForceSync = function(){ return _spPush(true); };
   window._spForcePull = function(){ return _spPull(true, true); };
+  // 2026-12-30新增：給「續報作業」分頁切換時背景同步用——跟_spForcePull不
+  // 一樣的地方是這個不會互動式跳登入視窗、也不會強制重新整理整個畫面（只
+  // 是悄悄把雲端資料套用到localStorage，呼叫端自己決定要不要重畫目前畫面）
+  window._spQuietPull = function(){ return _spPull(false, false); };
   window._spGetConfig = _spGetConfig;
 
   // 給「續報作業」模組在儲存前先確認雲端有沒有這段時間新增的資料用：
