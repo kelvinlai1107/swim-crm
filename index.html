@@ -9445,6 +9445,22 @@ function buildPerson(p, idx, showCls, compact){
           _spOrigSetItem.call(localStorage, k, data[k]);
         }
       });
+      // 2026-12-31修正：之前這裡只會把雲端有的key套到本機，不會把雲端已經
+      // 沒有的key從本機刪掉——導致任何一台裝置/分頁只要本機還留著某個
+      // 已經被別的裝置清空過的crm_ key，哪怕完全沒做任何事、只是背景
+      // 定期同步，下次推送時都會把這個舊資料重新送上雲端，抃掉別人剚才
+      // 成功做的清空（Kelvin實際碰到過：同事Elly電腦本機還留著未清空前的26S3舊
+      // 資料，就把他做成功的清空打回原形）。現在改成：雲端這次完整快照裡沒
+      // 有、但本機目前有的crm_開頭key，一律一併從本機刪掉，讓「刪除/清空」能
+      // 透過一般背景同步正確傳播到其他裝置，不會被任何一台裝置的舊快取復活。
+      var remoteKeys = {};
+      Object.keys(data).forEach(function(k){ remoteKeys[k] = true; });
+      var toRemove = [];
+      for(var i = 0; i < localStorage.length; i++){
+        var lk = localStorage.key(i);
+        if(lk && lk.indexOf('crm_') === 0 && !remoteKeys[lk]) toRemove.push(lk);
+      }
+      toRemove.forEach(function(lk){ localStorage.removeItem(lk); });
     } finally {
       _spApplyingRemote = false;
     }
