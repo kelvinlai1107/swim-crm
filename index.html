@@ -4479,6 +4479,20 @@ function cmSave(){
   if(editIdx!==''){
     var sl=slots[parseInt(editIdx)];
     var oldCap=sl.students.length;
+    // 2026-12-31新增：容量往下調時，原本直接slice(0,cap)把超出容量的座位砍掉，
+    // 不管那些座位上是不是已經排了真正的學員——Kelvin反映「帶入原班學員」把
+    // 容量以外的人無聲丟掉是bug，這裡其實是同一類問題的另一個入口：容量改小
+    // 時，已經排進去的學員會被這裡悄悄砍掉，一樣沒有任何提示。改成先檢查
+    // 容量以外的座位是不是已經有真人，有的話跳confirm列出姓名，Kelvin取消
+    // 就整個儲存動作都不執行（day/time/cls/teacher也不會被改掉，避免存到
+    // 一半、容量沒改但其他欄位改了的不一致狀態）。
+    if(cap<oldCap){
+      var toDrop=sl.students.slice(cap).filter(function(s){ return !s.empty; });
+      if(toDrop.length){
+        var dropNames=toDrop.map(function(s){ return s.name; }).join('、');
+        if(!confirm('容量從 '+oldCap+' 人減少到 '+cap+' 人，會移除已經排進這班的 '+toDrop.length+' 位學員：'+dropNames+'\n確定要繼續嗎？')) return;
+      }
+    }
     sl.day=day;sl.time=time;sl.cls=cls;sl.teacher=teacher;
     if(cap>oldCap){
       for(var i=oldCap+1;i<=cap;i++) sl.students.push({order:i,name:'',special:false,upgrade:'',empty:true});
