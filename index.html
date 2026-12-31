@@ -6820,6 +6820,18 @@ function _trialVacateSeat(hall, slotIdx, seatIdx){
   if(seat._vacated){
     seat.name=seat._vacated.name; seat.empty=false; seat._trial='keep';
     seat._vacated=undefined;
+  } else if(seat._trial==='keep'){
+    // 2026-12-31新增：換班生(plan==='change')或不續報(plan==='rest')的學員，
+    // 如果目前還坐在自己原班續報的keep座位上（還沒被候補流程挪過去別班），
+    // 這裡才是他第一次真正離開原班——離開的動作要留下跟_trialOccupySeat
+    // 頂替別人座位時同一套s._vacated備查紀錄，這樣原班格子底下才會繼續
+    // 顯示「xxx(換班)」的灰字備註，不會因為候補成功補進新班就整個消失不見
+    var resolvedSelf=_trialDedupedByName()[seat.name];
+    var planSelf=resolvedSelf?resolvedSelf.plan:null;
+    if(planSelf==='rest' || planSelf==='change'){
+      seat._vacated={name:seat.name, note: planSelf==='rest'?'不續報':'換班'};
+    }
+    seat.name=''; seat.empty=true; seat._trial=undefined;
   } else {
     seat.name=''; seat.empty=true; seat._trial=undefined;
   }
@@ -6922,6 +6934,18 @@ function RVtrialUnassignCandidate(hall, name){
   if(!seated) return;
   var slots=hall==='X'?SLOTS_X:SLOTS_B;
   var destSeat=slots[seated.slotIdx].students[seated.seatIdx];
+  // 2026-12-31新增：純原班續報(plan不是change/rest)的學員，座位本來就是
+  // keep，不是真正的候補換班生，不應該被拖到候補名單這個情境處理掉——
+  // Kelvin反映把這種學員不小心拖出班級格子、但沒有拖進任何一個班別(例如
+  // 拖到候補名單這一區)，人就整個從劃位試排消失。這裡直接當作沒有這次
+  // 拖曳發生，維持原狀，不執行任何移除動作，名字留在原班
+  if(destSeat._trial==='keep'){
+    var resolvedSelf=_trialDedupedByName()[name];
+    var planSelf=resolvedSelf?resolvedSelf.plan:null;
+    if(planSelf!=='change' && planSelf!=='rest'){
+      return;
+    }
+  }
   var movedFrom=destSeat._movedFrom; // 要在_trialVacateSeat清掉這個欄位之前先記下來
   var removed=_trialVacateSeat(hall, seated.slotIdx, seated.seatIdx);
   // 這個候補生原本是「原班續報」被手動拖來協調換班需求的(movedFrom)，現在
@@ -6944,6 +6968,7 @@ function RVtrialUnassignCandidate(hall, name){
       if(origSeatIdx>=0){
         var origSeat=origSl.students[origSeatIdx];
         origSeat.name=name; origSeat.empty=false; origSeat._trial='keep';
+        origSeat._vacated=undefined; // 避免殘留自己剛剛離開時留下的換班備註，變成對自己的多餘腳註
         origSeat.special=(removed&&removed.special)||false;
         origSeat.upgrade=(removed&&removed.upgrade)||'';
         var seatArr=hall==='X'?SEAT_X:SEAT_B;
