@@ -2500,49 +2500,61 @@ function applyRoleUI(roleKey, email, name){
     uArea.appendChild(chip);
   }
 
-  seasonInit();
+  // 2026-12-31修正：seasonInit()現在會return一個Promise(第一次登入會先等
+  // _spPull()拉完雲端資料才繼續)，下面切换畫面/呼叫RVinit()等初始繪圖的
+  // 邏輯一定要等它真的完成後再跑，不然會拿到還沒從雲端拉回來的舊/空
+  // 資料來畫——這就是Kelvin發現「重新整理頁面後續報表單看不到資料，要先
+  // 切到別的分頁再切回來才會出現」的根本原因。
+  var _seasonInitResult = seasonInit();
+  function _afterSeasonInit(){
+    var roleDef = (PERM_ROLES && PERM_ROLES[roleKey]) || {features:[], manage:false};
+    var allowed = {};
+    (roleDef.features||[]).forEach(function(k){ allowed[k]=true; });
+    var canManage = !!roleDef.manage;
 
-  var roleDef = (PERM_ROLES && PERM_ROLES[roleKey]) || {features:[], manage:false};
-  var allowed = {};
-  (roleDef.features||[]).forEach(function(k){ allowed[k]=true; });
-  var canManage = !!roleDef.manage;
+    if(canManage && uArea){
+      var sysNi = document.getElementById("ni-sysconfig");
+      if(sysNi) sysNi.style.display = "";
+    }
 
-  if(canManage && uArea){
-    var sysNi = document.getElementById("ni-sysconfig");
-    if(sysNi) sysNi.style.display = "";
-  }
-
-  PERM_FEATURES.forEach(function(f){
-    var show = !!allowed[f.key];
-    (f.ni||[]).forEach(function(id){
-      var el = document.getElementById(id);
-      if(el) el.style.display = show ? "" : "none";
+    PERM_FEATURES.forEach(function(f){
+      var show = !!allowed[f.key];
+      (f.ni||[]).forEach(function(id){
+        var el = document.getElementById(id);
+        if(el) el.style.display = show ? "" : "none";
+      });
     });
-  });
-  document.querySelectorAll(".nl").forEach(function(nl){
-    var sib=nl.nextElementSibling, allHidden=true;
-    while(sib && !sib.classList.contains("nl")){
-      if(sib.classList.contains("ni") && sib.style.display!=="none"){ allHidden=false; break; }
-      sib=sib.nextElementSibling;
-    }
-    nl.style.display = allHidden ? "none" : "";
-  });
+    document.querySelectorAll(".nl").forEach(function(nl){
+      var sib=nl.nextElementSibling, allHidden=true;
+      while(sib && !sib.classList.contains("nl")){
+        if(sib.classList.contains("ni") && sib.style.display!=="none"){ allHidden=false; break; }
+        sib=sib.nextElementSibling;
+      }
+      nl.style.display = allHidden ? "none" : "";
+    });
 
-  var firstKey = null;
-  for(var i=0;i<PERM_FEATURES.length;i++){
-    if(allowed[PERM_FEATURES[i].key]){ firstKey = PERM_FEATURES[i].key; break; }
-  }
-  // 2026-12-31新增：重新整理頁面後，優先依照網址列hash還原到重新整理之前
-  // 停留的畫面（見_navParseHash/_navHashSet），不是這個帳號有權限看的頁面
-  // 、或是hash是空的/格式不對，才退回原本「固定跳到第一個有權限頁面」
-  var _navRestore = (typeof _navParseHash==='function') ? _navParseHash(location.hash) : { page:null, subtab:null };
-  if(_navRestore.page && typeof _navPageAllowed==='function' && _navPageAllowed(_navRestore.page, allowed)){
-    G(_navRestore.page);
-    if(_navRestore.page==='renewal' && _navRestore.subtab && _navRestore.subtab!=='form' && typeof RVtab==='function'){
-      RVtab(_navRestore.subtab, document.getElementById('rv-tab-'+_navRestore.subtab));
+    var firstKey = null;
+    for(var i=0;i<PERM_FEATURES.length;i++){
+      if(allowed[PERM_FEATURES[i].key]){ firstKey = PERM_FEATURES[i].key; break; }
     }
+    // 2026-12-31新增：重新整理頁面後，優先依照網址列hash還原到重新整理之前
+    // 停留的畫面（見_navParseHash/_navHashSet），不是這個帳號有權限看的頁面
+    // 、或是hash是空的/格式不對，才退回原本「固定跳到第一個有權限頁面」
+    var _navRestore = (typeof _navParseHash==='function') ? _navParseHash(location.hash) : { page:null, subtab:null };
+    if(_navRestore.page && typeof _navPageAllowed==='function' && _navPageAllowed(_navRestore.page, allowed)){
+      G(_navRestore.page);
+      if(_navRestore.page==='renewal' && _navRestore.subtab && _navRestore.subtab!=='form' && typeof RVtab==='function'){
+        RVtab(_navRestore.subtab, document.getElementById('rv-tab-'+_navRestore.subtab));
+      }
+    } else {
+      G(firstKey || "renewal");
+    }
+
+  }
+  if(_seasonInitResult && typeof _seasonInitResult.then === 'function'){
+    _seasonInitResult.then(_afterSeasonInit);
   } else {
-    G(firstKey || "renewal");
+    _afterSeasonInit();
   }
 }
 
@@ -9646,21 +9658,30 @@ function buildPerson(p, idx, showCls, compact){
       if(_spPulledOnce){ return _spOrigSeasonInit.apply(this, arguments); }
       _spPulledOnce = true;
       var args = arguments, self = this, settled = false;
-      var to = setTimeout(function(){
-        if(settled) return;
-        settled = true;
-        _spOrigSeasonInit.apply(self, args);
-      }, SP_PULL_TIMEOUT_MS);
-      _spPull(false).then(function(){
-        if(settled) return;
-        settled = true;
-        clearTimeout(to);
-        _spOrigSeasonInit.apply(self, args);
-      }).catch(function(){
-        if(settled) return;
-        settled = true;
-        clearTimeout(to);
-        _spOrigSeasonInit.apply(self, args);
+      // 2026-12-31修正：之前這裡只是單純觸發_spPull()，沒有
+      // return出去讓呼叫端能等它完成——applyRoleUI()裡seasonInit()一叫
+      // 完就立刻接著跑G(_navRestore.page)投到目前頁面(例如「續報表單
+      // 填寫」)並呼叫RVinit()，完全不會等_spPull()拉完雲端最新資料
+      // 就先畫了——這是導致「重新整理頁面後續報表單看不到資料，
+      // 要先切到別的分頁再切回來才會出現」的真正原因。現在改成return一個
+      // Promise，讓呼叫端可以.then()等它真的拉完資料後再做下一步。
+      return new Promise(function(resolve){
+        var to = setTimeout(function(){
+          if(settled) return;
+          settled = true;
+          resolve(_spOrigSeasonInit.apply(self, args));
+        }, SP_PULL_TIMEOUT_MS);
+        _spPull(false).then(function(){
+          if(settled) return;
+          settled = true;
+          clearTimeout(to);
+          resolve(_spOrigSeasonInit.apply(self, args));
+        }).catch(function(){
+          if(settled) return;
+          settled = true;
+          clearTimeout(to);
+          resolve(_spOrigSeasonInit.apply(self, args));
+        });
       });
     };
   }
