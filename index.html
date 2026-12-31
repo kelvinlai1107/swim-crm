@@ -6633,6 +6633,38 @@ function _trialDedupedByName(){
     var idx=(choice==null)?0:choice;
     if(entries[idx]) out[name]=entries[idx];
   });
+  // 2026-12-31新增：問卷姓名欄位有時候跟正式生名單上的名字不完全一樣
+  // （常見是家長在姓名欄多打了暱稱，例如「劉羽希（海螺）」），Kelvin會在
+  // 「續報表單填寫」用「姓名比對」手動把這筆填表對應到正確的正式生名單
+  // 位子，存在crm_rv_stumatch這個手動對應表裡（_rvGetStuMatch）。劃位
+  // 試排到處都是直接拿正式生名單上的姓名(座位的s.name)去查這裡回傳的
+  // 結果，如果out只用問卷原始姓名當key，這種手動對應過的學員在劃位試排
+  // 永遠查不到、會被誤判成未填、繼續卡在原班格子裡不會轉成候補/換班狀態
+  // （Kelvin反映：續報表單填寫顯示已填換班續報，劃位試排卻顯示未填）。
+  // 這裡額外把「手動對應到的正式生姓名」也當成key補進去，這樣不管是用
+  // 問卷姓名還是正式生名單姓名查，都查得到同一筆填表資料。注意：不能直接
+  // 呼叫_rvMatchRoster()，那個函式本身就是呼叫這裡取得dedupedByName，
+  // 會變成互相呼叫的無窮迴圈，所以這裡只直接讀手動對應表+上一季正式生
+  // 名單，不做完整的自動姓名/館別/班別比對（那些情況out本來就已經用問卷
+  // 原始姓名正確比對到了，不需要額外處理）
+  if(typeof _rvGetStuMatch==='function' && typeof _rvBuildFormalRoster==='function'){
+    var _dedupOverrides=_rvGetStuMatch();
+    var _dedupRosterByKey=null;
+    Object.keys(_dedupOverrides).forEach(function(rawName){
+      var entry=out[rawName];
+      if(!entry) return;
+      var rosterKey=_dedupOverrides[rawName];
+      if(!rosterKey || rosterKey==='NONE') return;
+      if(!_dedupRosterByKey){
+        _dedupRosterByKey={};
+        _rvBuildFormalRoster().forEach(function(r){ _dedupRosterByKey[r.key]=r; });
+      }
+      var rosterRec=_dedupRosterByKey[rosterKey];
+      if(rosterRec && rosterRec.name && !out[rosterRec.name]){
+        out[rosterRec.name]=entry;
+      }
+    });
+  }
   return out;
 }
 
