@@ -3857,13 +3857,20 @@ function _stuFindIndex(seatArr, r){
 // 正式生名單(SEAT_X/SEAT_B)跟班級管理的班次排班(SLOTS_X/SLOTS_B)是兩份分開的資料，用day/time/cls/teacher+order比對找到對應的那一個座位，
 // 刪除/編輯正式生時一起同步，讓之後「帶入原班學員」不會再帶到已經刪除的人。
 function _stuFindSlotStudent(hall, r){
+  // 2026-12-31修正：原本還會比對order，但SEAT_X/SEAT_B的order是整張
+  // 名單的全局序號(例如"312")，SLOTS_X/SLOTS_B裡同一個班次兩個學員的order
+  // 卻是那一班裡面的座位號(1,2,3...)，兩邊根本是兩套不同的編號。比對order
+  // 幾乎永遠會對不起來，導致對應的SLOTS座位根本找不到，刪除/編輯正式生時
+  // 以為已經同步到班級管理，實際上那個學員還留在班次裡，帶致之後「帶入原班
+  // 學員」還會帶到已經刪除的人。改成只比對同一個班次(day/time/cls/teacher)裡非空
+  // 位的姓名，不再比order。
   var slots = hall==='西屯' ? SLOTS_X : SLOTS_B;
   for(var i=0;i<(slots||[]).length;i++){
     var sl = slots[i];
     if(sl.day===r.day && sl.time===r.time && sl.cls===r.cls && sl.teacher===r.teacher){
       for(var j=0;j<(sl.students||[]).length;j++){
         var st = sl.students[j];
-        if(!st.empty && String(st.order)===String(r.order) && st.name===r.name) return {slot:sl, idx:j};
+        if(!st.empty && st.name===r.name) return {slot:sl, idx:j};
       }
     }
   }

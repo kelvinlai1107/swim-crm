@@ -185,6 +185,33 @@ function loadFns(sandbox) {
   assert(sandbox.SLOTS_B[0].students[0].empty === true, '北屯館對應 SLOTS_B 座位應該變空位');
 })();
 
+// ── 刪除：SEAT的order(整張名單全域序號)跟SLOTS同一個學員的order(班次內座位號)
+// 數字根本不一樣時，仍然要能正確找到並清空SLOTS裡的座位 ──
+// (真實案例：Kelvin在26S3刪除「童宸浩」，正式生名單(SEAT)裡消失了，但劃位表
+// (SLOTS)裡還在，導致27S1帶入原班學員時還是帶到他——原因就是原本比對邏輯
+// 會順便比對order，但SEAT_X的order是"312"這種全域序號，SLOTS_X同一人的
+// order卻是這一班裡面第幾個座位(例如4)，兩個數字天生就對不起來)
+(function () {
+  const sandbox = makeSandbox();
+  sandbox.SEAT_X.push({ order: '312', teacher: 'KI', day: '六', time: '16:20', cls: 'C', parent: '童爸爸', name: '童宸浩', dob: '', phone: '', special: false, hall: '西屯' });
+  sandbox.SLOTS_X.push({ day: '六', time: '16:20', cls: 'C', teacher: 'KI', students: [
+    { order: 1, name: '林永恩', special: false, upgrade: '', empty: false },
+    { order: 2, name: '薛予妧', special: false, upgrade: '', empty: false },
+    { order: 3, name: '王芝穎', special: false, upgrade: '', empty: false },
+    { order: 4, name: '童宸浩', special: false, upgrade: '', empty: false }
+  ]});
+  sandbox._formalRowDataInit = [sandbox.SEAT_X[sandbox.SEAT_X.length - 1]];
+  loadFns(sandbox);
+  sandbox._confirmReturn = true;
+  sandbox.stuDeleteConfirm(0);
+  assert(!sandbox.SEAT_X.some(function (s) { return s.name === '童宸浩'; }), '童宸浩應該已經從SEAT_X移除');
+  const slot = sandbox.SLOTS_X[sandbox.SLOTS_X.length - 1];
+  const seat4 = slot.students.find(function (s) { return s.order === 4; });
+  assert(seat4.empty === true && seat4.name === '', '即使order對不起來(SEAT是312、SLOTS是4)，童宸浩在SLOTS_X裡的座位也應該被正確清空');
+  assert(slot.students.find(function (s) { return s.order === 1; }).name === '林永恩', '其他座位不應該被誤刪');
+  assert(sandbox._alerts[sandbox._alerts.length - 1].indexOf('並已從班級管理對應班次移除') >= 0, '應該顯示「並已從班級管理對應班次移除」，而不是「找不到對應已排班次」');
+})();
+
 // ── 刪除：找不到對應資料(資料已被其他操作異動過) ──
 (function () {
   const sandbox = makeSandbox();
