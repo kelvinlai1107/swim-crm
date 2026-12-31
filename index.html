@@ -5224,6 +5224,20 @@ function _rvAddFollowup(season, rosterKey, note, wasFilled){
   _rvSetFollowups(season, all);
   return all[rosterKey];
 }
+// 2026-12-31新增：Kelvin反映追蹤紀錄有時候會打錯、重複送出、或整句打錯
+// 人身上，希望能刪掉重打，不要整串歷程一直留著錯誤內容——改成開放刪除，
+// 不再是「送出後完全不可竄改」。用idx(這筆紀錄在all[rosterKey]陣列裡
+// 原本的位置，呼叫端要自己算好，不是畫面上reverse過/filter過的順序)精準
+// 刪除這一筆，刪完這個roster key如果已經沒有任何紀錄，整個key都移除，
+// 避免_rvGetFollowups()裡留著一堆空陣列
+function _rvDeleteFollowup(season, rosterKey, idx){
+  var all = _rvGetFollowups(season);
+  var list = all[rosterKey];
+  if(!list || idx<0 || idx>=list.length) return;
+  list.splice(idx, 1);
+  if(list.length) all[rosterKey]=list; else delete all[rosterKey];
+  _rvSetFollowups(season, all);
+}
 // 2026-12-30新增：判斷某個正式生名單座位(rosterKey)現在是不是已經對應到
 // 一筆填表資料——跟RVformFillRender組matchedKeyToName的邏輯一致，用
 // _rvMatchRoster()的matchedByName反查
@@ -8308,8 +8322,9 @@ function RVformFillOpen(rosterKey){
 
 // 「追蹤紀錄」視窗：點未填表那一列任一處跳出，列出這個人過去所有的追蹤
 // 歷程（可能是不同門市老師、不同時間留下的），下面有文字輸入框可以送出
-// 新一筆追蹤內容；每一筆送出都會記錄時間跟帳號(_rvAddFollowup)，已經送
-// 出的歷史紀錄不能編輯/刪除，確保追蹤歷程完整、不可竄改
+// 新一筆追蹤內容；每一筆送出都會記錄時間跟帳號(_rvAddFollowup)。
+// 2026-12-31修正：原本送出後歷史紀錄不能編輯/刪除，Kelvin反映偶爾會打
+// 錯/打錯人、想刪掉重打，改成每一筆旁邊都有刪除按鈕(RVfollowupDeleteEntry)
 function RVfollowupOpen(rosterKey){
   var roster=(typeof _rvBuildFormalRoster==='function')?_rvBuildFormalRoster():[];
   var r=null;
@@ -8332,11 +8347,16 @@ function RVfollowupRender(){
   var modal=document.getElementById('rv-followup-modal');
   var r=window._rvFollowupCur;
   if(!modal || !r) return;
-  var list=_rvGetFollowupList(_curSeason, r.key).slice().reverse();
+  var _rvFollowupFullList=_rvGetFollowupList(_curSeason, r.key);
+  var list=_rvFollowupFullList.map(function(it,i){ return {it:it, origIdx:i}; }).reverse();
   var histHTML=list.length
-    ? list.map(function(it){
+    ? list.map(function(x){
+        var it=x.it;
         return '<div style="padding:7px 0;border-bottom:1px solid var(--bd)">'+
-          '<div style="font-size:11px;color:var(--tx3);margin-bottom:3px"><span style="font-family:monospace">'+_rvFmtDeletedAt(it.at)+'</span> · '+(it.by||'(未登入/未知帳號)')+'</div>'+
+          '<div style="display:flex;align-items:flex-start;gap:6px">'+
+            '<div style="font-size:11px;color:var(--tx3);margin-bottom:3px;flex:1"><span style="font-family:monospace">'+_rvFmtDeletedAt(it.at)+'</span> · '+(it.by||'(未登入/未知帳號)')+'</div>'+
+            '<button style="border:none;background:none;cursor:pointer;color:var(--tx3);font-size:13px;line-height:1;padding:0 2px" onclick="RVfollowupDeleteEntry('+x.origIdx+')" title="刪除這筆追蹤紀錄">×</button>'+
+          '</div>'+
           '<div style="font-size:13px;color:var(--tx);white-space:pre-wrap">'+(it.note||'').replace(/</g,'&lt;')+'</div>'+
         '</div>';
       }).join('')
@@ -8457,6 +8477,22 @@ function RVfollowupSubmit(){
   if(typeof RVformFillRender==='function') RVformFillRender();
   // 「填單狀況一覽」(劃位試排課表式檢視)送出追蹤紀錄後，姓名後面的
   // （未填）/（未確認）標記要立刻更新，不能留著舊狀態誤導門市老師
+  if(typeof RVformStatusGridRender==='function') RVformStatusGridRender();
+}
+// 2026-12-31新增：刪除「追蹤紀錄」視窗裡的某一筆歷程（idx是這筆紀錄在
+// _rvGetFollowupList()原始陣列裡的位置，RVfollowupRender()畫面上已經先
+// 算好、直接透過onclick帶進來，不是畫面上reverse過的順序）。刪除後：
+// 1) 重畫這個視窗本身的歷程列表；2) 「列表檢視」「填單狀況一覽」都要
+// 跟著重畫——如果剛好刪掉的是唯一一筆filled:true(填表後)的紀錄，
+// _rvFollowupHasPostFill()下次會重新判定成false，姓名後面的（已確認）
+// 要立刻恢復成（未確認），不能留著舊狀態誤導門市老師
+function RVfollowupDeleteEntry(idx){
+  var r=window._rvFollowupCur;
+  if(!r) return;
+  if(!confirm('確定要刪除這筆追蹤紀錄嗎？此動作無法復原。')) return;
+  _rvDeleteFollowup(_curSeason, r.key, idx);
+  RVfollowupRender();
+  if(typeof RVformFillRender==='function') RVformFillRender();
   if(typeof RVformStatusGridRender==='function') RVformStatusGridRender();
 }
 
@@ -8603,11 +8639,18 @@ function RVeditFollowupRender(){
   var body=document.getElementById('rv-edit-followup-postfill');
   var key=window._rvEditFollowupKey;
   if(!body || !key || key==='NONE') return;
-  var list=_rvGetFollowupList(_curSeason, key).filter(function(it){ return !!it.filled; }).slice().reverse();
+  // origIdx要用_rvGetFollowupList()「完整、沒有filter過」的陣列位置，
+  // 不能用filter(filled)之後的index——不然刪除時idx會對不到正確那一筆，
+  // 刪到別的填表前紀錄
+  var list=_rvGetFollowupList(_curSeason, key).map(function(it,i){ return {it:it, origIdx:i}; }).filter(function(x){ return !!x.it.filled; }).reverse();
   var histHTML=list.length
-    ? list.map(function(it){
+    ? list.map(function(x){
+        var it=x.it;
         return '<div style="padding:7px 0;border-bottom:1px solid var(--bd)">'+
-          '<div style="font-size:11px;color:var(--tx3);margin-bottom:3px"><span style="font-family:monospace">'+_rvFmtDeletedAt(it.at)+'</span> · '+(it.by||'(未登入/未知帳號)')+'</div>'+
+          '<div style="display:flex;align-items:flex-start;gap:6px">'+
+            '<div style="font-size:11px;color:var(--tx3);margin-bottom:3px;flex:1"><span style="font-family:monospace">'+_rvFmtDeletedAt(it.at)+'</span> · '+(it.by||'(未登入/未知帳號)')+'</div>'+
+            '<button style="border:none;background:none;cursor:pointer;color:var(--tx3);font-size:13px;line-height:1;padding:0 2px" onclick="RVeditFollowupDeleteEntry('+x.origIdx+')" title="刪除這筆追蹤紀錄">×</button>'+
+          '</div>'+
           '<div style="font-size:13px;color:var(--tx);white-space:pre-wrap">'+(it.note||'').replace(/</g,'&lt;')+'</div>'+
         '</div>';
       }).join('')
@@ -8686,6 +8729,22 @@ function RVeditFollowupSubmit(){
   var wasFilled = (typeof _rvRosterKeyIsFilled==='function') ? _rvRosterKeyIsFilled(key) : false;
   _rvAddFollowup(_curSeason, key, note, wasFilled);
   if(typeof RVstuEditSave==='function') RVstuEditSave();
+  if(typeof RVformStatusGridRender==='function') RVformStatusGridRender();
+}
+// 2026-12-31新增：刪除「編輯填表資料」視窗裡「追蹤歷程（填表後）」的某一
+// 筆紀錄。idx是RVeditFollowupRender()算好、對應_rvGetFollowupList()完整
+// 陣列裡的真正位置(不是畫面上filter+reverse過的順序)。這裡只重畫追蹤歷程
+// 這個小容器本身(RVeditFollowupRender)，不呼叫RVstuEditSave()，避免使用
+// 者在這個視窗裡其他欄位還沒確認要存的修改被意外一起存檔；但「列表檢視」
+// 「填單狀況一覽」還是要重畫，道理跟RVfollowupDeleteEntry一樣——如果刪掉
+// 的剛好是唯一一筆filled:true紀錄，（已確認）要立刻恢復成（未確認）
+function RVeditFollowupDeleteEntry(idx){
+  var key=window._rvEditFollowupKey;
+  if(!key || key==='NONE') return;
+  if(!confirm('確定要刪除這筆追蹤紀錄嗎？此動作無法復原。')) return;
+  _rvDeleteFollowup(_curSeason, key, idx);
+  RVeditFollowupRender();
+  if(typeof RVformFillRender==='function') RVformFillRender();
   if(typeof RVformStatusGridRender==='function') RVformStatusGridRender();
 }
 
