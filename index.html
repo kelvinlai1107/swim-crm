@@ -1811,6 +1811,15 @@ function _loadSeasonData(s){
       SEAT_X  = seax ? JSON.parse(seax) : [];
       SEAT_B  = seab ? JSON.parse(seab) : [];
     }
+    // 2026-12-31新增：早於stuParseExcel()補上hall欄位之前匯入的正式生資料，
+    // SEAT_X/SEAT_B裡個別那幾筆可能完全沒有hall欄位——沒有這欄會讓「正式生」
+    // 頁籤切到ALL(不分館)檢視時，旁邊的館別小標籤(formalRender)誤判成北屯，
+    // 即使這筆資料其實存在西屯館的SEAT_X裡。SEAT_X/SEAT_B本來就是依館別分開
+    // 兩個陣列存的，缺欄位的資料只要看它存在哪個陣列，就能百分之百確定正確
+    // 的館別，不需要用其他方式猜——載入資料時統一回填，不用等下次重新匯入
+    // 才會修正舊資料。
+    (SEAT_X||[]).forEach(function(r){ if(!r.hall) r.hall='西屯'; });
+    (SEAT_B||[]).forEach(function(r){ if(!r.hall) r.hall='北屯'; });
   }catch(e){ console.warn('Season load error:', e); }
 }
 
@@ -2748,6 +2757,15 @@ function _loadSeasonData(s){
       SEAT_X  = seax ? JSON.parse(seax) : [];
       SEAT_B  = seab ? JSON.parse(seab) : [];
     }
+    // 2026-12-31新增：早於stuParseExcel()補上hall欄位之前匯入的正式生資料，
+    // SEAT_X/SEAT_B裡個別那幾筆可能完全沒有hall欄位——沒有這欄會讓「正式生」
+    // 頁籤切到ALL(不分館)檢視時，旁邊的館別小標籤(formalRender)誤判成北屯，
+    // 即使這筆資料其實存在西屯館的SEAT_X裡。SEAT_X/SEAT_B本來就是依館別分開
+    // 兩個陣列存的，缺欄位的資料只要看它存在哪個陣列，就能百分之百確定正確
+    // 的館別，不需要用其他方式猜——載入資料時統一回填，不用等下次重新匯入
+    // 才會修正舊資料。
+    (SEAT_X||[]).forEach(function(r){ if(!r.hall) r.hall='西屯'; });
+    (SEAT_B||[]).forEach(function(r){ if(!r.hall) r.hall='北屯'; });
   }catch(e){ console.warn('Season load error:', e); }
 }
 
@@ -3143,7 +3161,7 @@ function stuParseExcel(file, hallName, hallCode){
             if(_isSeatClosed(nm2raw)) continue; // 這個座位名額不開放，不算進這個班次的容量，整列排除
             var hasName = !_isBlankCell(nm2raw);
             var row = {
-              order:r2[0], teacher:tc2, day:r2[2], time:r2[3], cls:r2[4],
+              hall: hallName, order:r2[0], teacher:tc2, day:r2[2], time:r2[3], cls:r2[4],
               parent:r2[5], name: hasName?nm2raw:'', dob:(r2[7]||'').split(' ')[0],
               total_s:r2[8], seasons:r2[9], phone:r2[10],
               age_upg:r2[11], special:_isSpecialChecked(r2[12]), upgrade:r2[13], upg_note:r2[14]
@@ -5997,7 +6015,7 @@ function RVtrialLegendRender(){
     swatch(RV_TRIAL_COLORS.keepName.bg, RV_TRIAL_COLORS.keepName.fg, RV_TRIAL_COLORS.keepName.label, true),
     swatch(RV_TRIAL_COLORS.switchin.bg, RV_TRIAL_COLORS.switchin.fg, RV_TRIAL_COLORS.switchin.label, false),
     swatch(RV_TRIAL_COLORS.transferIn.bg, RV_TRIAL_COLORS.transferIn.fg, RV_TRIAL_COLORS.transferIn.label, false),
-    swatch(RV_TRIAL_COLORS.backHome.bg, RV_TRIAL_COLORS.backHome.fg, RV_TRIAL_COLORS.backHome.label, false)
+    swatch(RV_TRIAL_COLORS.backHome.bg, RV_TRIAL_COLORS.backHome.fg, RV_TRIAL_COLORS.backHome.label, true)
   ];
   Object.keys(RV_TRIAL_NEW_STATUS).forEach(function(k){
     var s=RV_TRIAL_NEW_STATUS[k];
