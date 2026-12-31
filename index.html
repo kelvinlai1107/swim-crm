@@ -663,6 +663,38 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
     </div>
   </div>
 </div>
+<!-- 正式生 - 編輯學員 Modal -->
+<div class="mgmt-ov" id="stu-edit-modal">
+  <div class="mgmt-pn" style="width:380px">
+    <div class="mgmt-hd">
+      <span style="font-size:15px;font-weight:700">編輯學員</span>
+      <button style="margin-left:auto;background:none;border:none;cursor:pointer;color:var(--tx3);font-size:20px" onclick="document.getElementById('stu-edit-modal').classList.remove('open')">×</button>
+    </div>
+    <div class="mgmt-bd" style="display:flex;flex-direction:column;gap:12px">
+      <div id="stu-edit-info" style="font-size:12px;color:var(--tx3)"></div>
+      <label style="font-size:13px;font-weight:500">姓名
+        <input class="si" id="stu-edit-name" style="width:100%;margin-top:4px">
+      </label>
+      <label style="font-size:13px;font-weight:500">家長
+        <input class="si" id="stu-edit-parent" style="width:100%;margin-top:4px">
+      </label>
+      <label style="font-size:13px;font-weight:500">電話
+        <input class="si" id="stu-edit-phone" style="width:100%;margin-top:4px">
+      </label>
+      <label style="font-size:13px;font-weight:500">生日
+        <input class="si" id="stu-edit-dob" placeholder="YYYY-MM-DD" style="width:100%;margin-top:4px">
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:400">
+        <input type="checkbox" id="stu-edit-special"> 特殊生
+      </label>
+      <div id="stu-edit-err" style="color:var(--rd);font-size:12px;display:none"></div>
+    </div>
+    <div class="mgmt-ft">
+      <button class="btn bs sm" onclick="document.getElementById('stu-edit-modal').classList.remove('open')">取消</button>
+      <button class="btn bp sm" onclick="stuEditSave()">儲存</button>
+    </div>
+  </div>
+</div>
 <div id="pg-formal" style="display:none">
   <div class="ph">
     <div class="pt">正式生</div>
@@ -694,7 +726,7 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
   <div id="formal-list-view" style="overflow-x:auto">
     <table class="stu-tbl"><thead><tr>
       <th style="width:36px">#</th><th>學員姓名</th><th>家長・電話</th>
-      <th>班別・老師</th><th>時段</th><th>生日</th><th>歷史</th>
+      <th>班別・老師</th><th>時段</th><th>生日</th><th>歷史</th><th>操作</th>
     </tr></thead>
     <tbody id="formal-body"></tbody></table>
   </div>
@@ -3812,6 +3844,98 @@ function formalInit(){
   formalRender();
 }
 
+var _formalRowData = [];
+var _stuEditTarget = null;
+function _stuFindSeatArr(hall){ return hall==='西屯' ? SEAT_X : SEAT_B; }
+function _stuFindIndex(seatArr, r){
+  for(var i=0;i<(seatArr||[]).length;i++){
+    var s = seatArr[i];
+    if(s.day===r.day && s.time===r.time && s.cls===r.cls && s.teacher===r.teacher && String(s.order)===String(r.order) && s.name===r.name) return i;
+  }
+  return -1;
+}
+// 正式生名單(SEAT_X/SEAT_B)跟班級管理的班次排班(SLOTS_X/SLOTS_B)是兩份分開的資料，用day/time/cls/teacher+order比對找到對應的那一個座位，
+// 刪除/編輯正式生時一起同步，讓之後「帶入原班學員」不會再帶到已經刪除的人。
+function _stuFindSlotStudent(hall, r){
+  var slots = hall==='西屯' ? SLOTS_X : SLOTS_B;
+  for(var i=0;i<(slots||[]).length;i++){
+    var sl = slots[i];
+    if(sl.day===r.day && sl.time===r.time && sl.cls===r.cls && sl.teacher===r.teacher){
+      for(var j=0;j<(sl.students||[]).length;j++){
+        var st = sl.students[j];
+        if(!st.empty && String(st.order)===String(r.order) && st.name===r.name) return {slot:sl, idx:j};
+      }
+    }
+  }
+  return null;
+}
+function stuEditOpen(i){
+  var r = _formalRowData[i];
+  if(!r) return;
+  _stuEditTarget = r;
+  document.getElementById('stu-edit-name').value = r.name||'';
+  document.getElementById('stu-edit-parent').value = r.parent||'';
+  document.getElementById('stu-edit-phone').value = r.phone||'';
+  document.getElementById('stu-edit-dob').value = (r.dob||'').slice(0,10);
+  document.getElementById('stu-edit-special').checked = !!r.special;
+  var errEl = document.getElementById('stu-edit-err'); if(errEl){ errEl.style.display='none'; errEl.textContent=''; }
+  var infoEl = document.getElementById('stu-edit-info');
+  if(infoEl) infoEl.textContent = r.hall+'館 週'+r.day+' '+r.time+' '+r.cls+'班('+r.teacher+')';
+  document.getElementById('stu-edit-modal').classList.add('open');
+}
+function stuEditSave(){
+  var r = _stuEditTarget;
+  if(!r) return;
+  var seatArr = _stuFindSeatArr(r.hall);
+  var idx = _stuFindIndex(seatArr, r);
+  if(idx<0){
+    var errEl = document.getElementById('stu-edit-err');
+    if(errEl){ errEl.style.display='block'; errEl.textContent='找不到這筆學員資料，可能已經被其他操作異動過，請重新整理頁面再試一次'; }
+    return;
+  }
+  var newName = (document.getElementById('stu-edit-name').value||'').trim();
+  if(!newName){
+    var errEl2 = document.getElementById('stu-edit-err');
+    if(errEl2){ errEl2.style.display='block'; errEl2.textContent='姓名不能空白'; }
+    return;
+  }
+  var newParent = (document.getElementById('stu-edit-parent').value||'').trim();
+  var newPhone = (document.getElementById('stu-edit-phone').value||'').trim();
+  var newDob = (document.getElementById('stu-edit-dob').value||'').trim();
+  var newSpecial = document.getElementById('stu-edit-special').checked;
+  var slotHit = _stuFindSlotStudent(r.hall, r);
+  seatArr[idx].name = newName;
+  seatArr[idx].parent = newParent;
+  seatArr[idx].phone = newPhone;
+  seatArr[idx].dob = newDob;
+  seatArr[idx].special = newSpecial;
+  if(slotHit){
+    slotHit.slot.students[slotHit.idx].name = newName;
+    slotHit.slot.students[slotHit.idx].special = newSpecial;
+  }
+  if(typeof cmSaveLocal==='function') cmSaveLocal();
+  document.getElementById('stu-edit-modal').classList.remove('open');
+  formalRender();
+  if(typeof window._spForceSync === 'function') window._spForceSync();
+}
+function stuDeleteConfirm(i){
+  var r = _formalRowData[i];
+  if(!r) return;
+  if(!confirm('確定要把「'+r.name+'」從正式生名單刪除嗎？\n('+r.hall+'館 週'+r.day+' '+r.time+' '+r.cls+'班)\n\n這個操作會同時把這個學員從「班級管理」目前排的班次名額移除（變成空位），讓之後「帶入原班學員」不會再帶到這個人。\n此動作無法復原。')) return;
+  var seatArr = _stuFindSeatArr(r.hall);
+  var idx = _stuFindIndex(seatArr, r);
+  if(idx<0){ alert('找不到這筆學員資料，可能已經被其他操作異動過，請重新整理頁面再試一次'); return; }
+  seatArr.splice(idx,1);
+  var slotHit = _stuFindSlotStudent(r.hall, r);
+  if(slotHit){
+    var oldOrder = slotHit.slot.students[slotHit.idx].order;
+    slotHit.slot.students[slotHit.idx] = {order:oldOrder, name:'', special:false, upgrade:'', empty:true};
+  }
+  if(typeof cmSaveLocal==='function') cmSaveLocal();
+  formalRender();
+  if(typeof window._spForceSync === 'function') window._spForceSync();
+  alert('已刪除「'+r.name+'」'+(slotHit?'，並已從班級管理對應班次移除':'（這個人目前在班級管理找不到對應的已排班次，可能本來就沒排或已經是空位）'));
+}
 function formalRender(){
   var q       = (document.getElementById('q-formal').value||'').toLowerCase();
   var hall = _formalHall || (document.getElementById('f-formal-hall')||{}).value||'';
@@ -3838,11 +3962,12 @@ function formalRender(){
   if(nb) nb.textContent = grandTotal||'';
   var CC = {A:'#FFF0F0',B:'#FFF0F0',N:'#FFF0F0',C:'#FFFDF0',D:'#FFFDF0',E:'#F0FAF0',F:'#F0FAF0'};
   var html='', lastG='';
-  data.forEach(function(r){
+  _formalRowData = data;
+  data.forEach(function(r, _fi){
     var g = r.day+'|'+r.time+'|'+r.cls+'|'+r.teacher;
     if(g!==lastG){
       lastG=g;
-      html += '<tr><td colspan="7" style="background:var(--sf2);padding:5px 12px;font-size:12px;font-weight:600;color:var(--tx2);border-top:2px solid var(--bd2)">';
+      html += '<tr><td colspan="8" style="background:var(--sf2);padding:5px 12px;font-size:12px;font-weight:600;color:var(--tx2);border-top:2px solid var(--bd2)">';
       html += '週'+r.day+' '+r.time+' <span class="tag '+(CC[r.cls]||'t-gy')+'" style="font-size:11px">'+r.cls+'班</span> ';
       html += '<span style="font-size:11px;color:var(--tx3)">'+r.teacher+'</span></td></tr>';
     }
@@ -3865,10 +3990,11 @@ function formalRender(){
     html += '<td style="font-size:12px;white-space:nowrap">週'+r.day+' '+r.time+'</td>';
     html += '<td style="font-size:11px;color:var(--tx2)">'+(r.dob||'').slice(0,10)+'</td>';
     html += '<td>'+hist+'</td>';
+    html += '<td style="white-space:nowrap"><button class="btn bs sm" style="padding:2px 8px;font-size:11px" onclick="stuEditOpen('+_fi+')">編輯</button> <button class="btn bs sm" style="padding:2px 8px;font-size:11px;color:var(--rd)" onclick="stuDeleteConfirm('+_fi+')">刪除</button></td>';
     html += '</tr>';
   });
   var tbody = document.getElementById('formal-body');
-  if(tbody) tbody.innerHTML = html||'<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--tx3)">無學員資料</td></tr>';
+  if(tbody) tbody.innerHTML = html||'<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--tx3)">無學員資料</td></tr>';
 }
 
 function formalViewRender(){
