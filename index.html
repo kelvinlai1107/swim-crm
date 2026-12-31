@@ -9276,6 +9276,27 @@ function buildPerson(p, idx, showCls, compact){
       })
       .then(function(remote){
         if(remote && remote.data){
+          // 2026-12-31修正：Kelvin反映在續報表單填寫編輯代填學員按「儲存」
+          // 後，畫面顯示「同步中…」的當下切去劃位試排分頁，等一下再切回
+          // 續報表單填寫，剛剛代填的紀錄整個不見了。追出來的根本原因：
+          // 切換分頁會觸發_rvTabAutoSync()背景悄悄拉取雲端資料
+          // (_spQuietPull→這個函式)，如果這個拉取的GET請求，剛好跟存檔時
+          // 觸發的強制同步推送(_spForceSync→_spPush)的PUT請求同時進行、
+          // 而且PUT還沒真的送達雲端——這裡拉回來的會是「這次編輯之前」的
+          // 舊版本，而這裡原本完全沒有檢查拉回來的到底是不是真的比較新，
+          // 就整個覆蓋過去，把剛剛存檔、還沒來得及真的上傳成功的本機最新
+          // 資料洗掉。_spPush()推送前本來就有用_spIsRemoteNewer()檢查過
+          // 「雲端是不是有這台裝置還不知道的更新」，這裡套用同一套判斷：
+          // 只有雲端版本確實比這台裝置記得的版本新，才套用覆蓋；不是真的
+          // 比較新（例如只是剛好追上這台裝置自己稍早已經送出去、或正在送
+          // 出中的版本），就什麼都不做，保留本機目前的資料不動，避免把使
+          // 用者剛做的編輯不明不白蓋掉
+          var lastSeenTs = _spGetLastSyncTs();
+          var lastSeenRev = _spGetLastSyncRev();
+          if(!_spIsRemoteNewer(remote, lastSeenTs, lastSeenRev)){
+            _spSetStatus('☁ 已是最新（本機資料已經是最新版本）', 'ok');
+            return;
+          }
           _spApplyRemoteData(remote.data);
           _spSetLastSyncTs(remote.savedAt);
           _spSetLastSyncRev(typeof remote.rev === 'number' ? remote.rev : null);
