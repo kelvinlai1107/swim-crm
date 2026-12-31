@@ -7639,9 +7639,24 @@ function RVclearAllSurveyData(){
   // 空」的本機狀態同步回SharePoint，下次重新整理雲端拉回來的才會是清空
   // 後的版本。
   if(typeof window._spForceSync === 'function'){
-    window._spForceSync().then(function(){
-      alert('已清空「'+season+'」本季所有問卷回覆資料（本機與雲端皆已同步），可以重新上傳 Excel。');
+    // 2026-12-31修正：_spForceSync()(=_spPush(true))原本不管推送有沒有真的
+    // 成功，promise都只會resolve、不會reject，這裡的.then()因此一定會跑，
+    // 顯示「已清空」——即使雲端那次剛好有其他更新(remoteNewer)，推送被擋下
+    // 來、改成把雲端(還沒清空)的資料拉回來蓋掉本機，等於這次清空被悄悄復原，
+    // 使用者卻還是看到成功訊息。現在_spPush()會把實際結果(ok/reason)回傳
+    // 出來，這裡依照真正的結果分開顯示，不能只看有沒有進resolve就當作成功。
+    window._spForceSync().then(function(result){
+      if(result && result.ok){
+        alert('已清空「'+season+'」本季所有問卷回覆資料（本機與雲端皆已同步），可以重新上傳 Excel。');
+      } else if(result && result.reason==='conflict'){
+        alert('⚠ 清空沒有真的送到雲端：推送的時候發現雲端剛好有這台裝置還不知道的更新（可能是webhook剛好匯入新問卷回覆），為了避免蓋掉那份更新，已經改成把雲端最新版本拉回來套用——也就是說本機的清空動作被還原了。\n\n本機資料現在已經是雲端最新版本，請重新整理頁面確認，再重新點一次「一鍵清空本季問卷回覆」即可。');
+      } else {
+        alert('已清空「'+season+'」本季本機資料，但同步到雲端時發生問題。建議重新整理頁面確認是否清空成功；若資料又跑回來，請確認網路連線正常後再清空一次。');
+      }
     }).catch(function(){
+      // 保險分支：正常情況下_spPush()內部已經把所有失敗都轉成resolve回傳
+      // {ok:false,...}，這裡理論上不會被呼叫到，保留只是避免萬一有例外沒
+      // 被內部接住時，整個清空流程卡住沒有任何提示
       alert('已清空「'+season+'」本季本機資料，但同步到雲端時發生問題。建議重新整理頁面確認是否清空成功；若資料又跑回來，請確認網路連線正常後再清空一次。');
     });
   } else {
@@ -9315,8 +9330,8 @@ function buildPerson(p, idx, showCls, compact){
   // 上去（本機資料可能反而是比較舊/比較少的），改成把雲端這份新資料拉回來
   // 套用，這次先不推送，避免資料被蓋掉。
   function _spPush(interactive){
-    if(!_spGetAccount()) return Promise.resolve(); // 尚未登入，不動作也不顯示錯誤
-    if(_spPushInFlight){ _spPushQueued = true; return Promise.resolve(); }
+    if(!_spGetAccount()) return Promise.resolve({ok:false, reason:'no_account'}); // 尚未登入，不動作也不顯示錯誤
+    if(_spPushInFlight){ _spPushQueued = true; return Promise.resolve({ok:false, reason:'queued'}); }
     _spPushInFlight = true;
     _spSetStatus('☁ 同步中…', 'syncing');
     var cfg = _spGetConfig();
@@ -9358,8 +9373,19 @@ function buildPerson(p, idx, showCls, compact){
         _spSetLastSyncRev(payload.rev);
         var now = new Date();
         _spSetStatus('☁ 已同步 ' + now.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }), 'ok');
+        return {ok:true};
       })
       .catch(function(err){
+        // 2026-12-31新增：這裡原本不管哪種失敗情況都只是console.warn/console.error
+        // 後直接return（沒有拋出、也沒有回傳任何值），導致_spPush()整個promise
+        // 鏈永遠只會resolve、不會reject——呼叫端（例如RVclearAllSurveyData()）
+        // 用.then()/.catch()接時，不管推送實際上有沒有真的成功，都只會走進
+        // .then()那支，誤以為同步成功。Kelvin反映「一鍵清空本季問卷回覆」跳出
+        // 成功訊息，但重新整理後資料又跑回來——根本原因就是這裡：雲端剛好在
+        // 清空的同時有更新版本（remoteNewer），這裡按設計把雲端版本拉回來蓋掉
+        // 本機（覆蓋了剛清空的狀態），但呼叫端完全不知道發生了這件事，還是
+        // 顯示「已清空」。這裡把實際結果(ok:false，連同原因)一路回傳出去，讓
+        // 呼叫端可以依照真正的結果顯示對應訊息，而不是一律當作成功。
         if(err && err.remoteNewer){
           console.warn('SharePoint 偵測到雲端有這台裝置還不知道的更新版本，改為套用雲端版本，這次不推送：', err.remote);
           _spApplyRemoteData(err.remote.data);
@@ -9367,7 +9393,7 @@ function buildPerson(p, idx, showCls, compact){
           _spSetLastSyncRev(typeof err.remote.rev === 'number' ? err.remote.rev : null);
           _spSetStatus('☁ 偵測到其他裝置的更新，已套用雲端版本（點我重新整理畫面）', 'err',
             '這台裝置原本要送出的資料比雲端舊，為了避免蓋掉別人剛存的資料，已改成套用雲端最新版本。點這裡重新整理頁面查看。');
-          return;
+          return {ok:false, reason:'conflict'};
         }
         console.error('SharePoint 同步失敗:', err);
         if(err && err.needsConsent){
@@ -9375,10 +9401,12 @@ function buildPerson(p, idx, showCls, compact){
         } else {
           _spSetStatus('☁ 同步失敗（點擊重試）', 'err', String((err && err.message) || err));
         }
+        return {ok:false, reason:'error', message:String((err && err.message) || err)};
       })
-      .then(function(){
+      .then(function(result){
         _spPushInFlight = false;
         if(_spPushQueued){ _spPushQueued = false; _spSchedulePush(0); }
+        return result;
       });
   }
 

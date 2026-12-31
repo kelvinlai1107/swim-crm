@@ -130,10 +130,50 @@ function makeSandbox(season) {
   assert(sb._spForceSyncCalled === 1, '接上SharePoint同步模組時，清空後應該呼叫一次 window._spForceSync() 把清空狀態推回雲端');
   assert(sb._alertArg === null, '同步結果還沒回來之前，不應該提早顯示完成訊息');
 
-  sb._spForceSyncResolve();
+  // 2026-12-31修正：_spPush()/_spForceSync()現在一律回傳{ok,...}結果物件
+  // （不再只是單純resolve()，見下面兩個新測試），這裡傳{ok:true}模擬真正
+  // 推送成功
+  sb._spForceSyncResolve({ok:true});
   await new Promise(r => setTimeout(r, 10));
-  assert(typeof sb._alertArg === 'string' && sb._alertArg.indexOf('27S1') >= 0 && sb._alertArg.indexOf('雲端') >= 0,
-    '同步成功後的完成訊息應該包含季別，並且告知本機與雲端皆已同步');
+  assert(typeof sb._alertArg === 'string' && sb._alertArg.indexOf('27S1') >= 0 && sb._alertArg.indexOf('本機與雲端皆已同步') >= 0,
+    '推送結果ok:true時，完成訊息應該包含季別，並且明確告知本機與雲端皆已同步');
+}
+
+// ---- 2026-12-31新增：_spPush()推送時偵測到雲端有這台裝置還不知道的更新
+//      （remoteNewer衝突），原本的設計是把這次推送擋下來，改成把雲端資料
+//      拉回來蓋掉本機——這剛好會把「清空」這個本機動作也蓋掉/還原，等於
+//      清空沒有真的生效。_spPush()現在會把這個情況回傳成{ok:false,
+//      reason:'conflict'}，這裡驗證RVclearAllSurveyData()收到這個結果時，
+//      要清楚告知使用者清空其實被還原了，不能顯示成功訊息 ----
+{
+  const sb = makeSandbox('27S1');
+  sb._store['crm_rv_raw_27S1'] = '[{"name":"許小婷"}]';
+  sb._confirmReturn = true;
+  sb.window._spForceSync = function () { return Promise.resolve({ok:false, reason:'conflict'}); };
+  vm.runInContext('RVclearAllSurveyData()', sb);
+  await new Promise(r => setTimeout(r, 10));
+
+  assert(!('crm_rv_raw_27S1' in sb._store), '呼叫清空當下，本機該清的key還是會先被清掉（即使之後推送被擋下來）');
+  assert(typeof sb._alertArg === 'string', '推送結果是conflict時，還是要顯示一則訊息，不能完全沒反應');
+  assert(sb._alertArg.indexOf('本機與雲端皆已同步') < 0, 'conflict時絕對不能顯示「本機與雲端皆已同步」這種誤導的成功訊息（這正是Kelvin反映的bug：跳出成功，重新整理後資料又回來了）');
+  assert(sb._alertArg.indexOf('被還原') >= 0 || sb._alertArg.indexOf('重新點一次') >= 0 || sb._alertArg.indexOf('再重新') >= 0,
+    'conflict時的訊息要讓使用者知道清空其實被雲端的新版本蓋掉/還原了，需要重新操作一次');
+}
+
+// ---- 2026-12-31新增：_spPush()推送時發生一般錯誤（非衝突，例如網路問題），
+//      現在會回傳{ok:false, reason:'error', message:...}而不是直接reject
+//      ----
+{
+  const sb = makeSandbox('27S1');
+  sb._store['crm_rv_raw_27S1'] = '[{"name":"許小婷"}]';
+  sb._confirmReturn = true;
+  sb.window._spForceSync = function () { return Promise.resolve({ok:false, reason:'error', message:'network error'}); };
+  vm.runInContext('RVclearAllSurveyData()', sb);
+  await new Promise(r => setTimeout(r, 10));
+
+  assert(!('crm_rv_raw_27S1' in sb._store), '即使雲端同步失敗，本機還是應該已經清空');
+  assert(typeof sb._alertArg === 'string' && sb._alertArg.indexOf('問題') >= 0 && sb._alertArg.indexOf('本機與雲端皆已同步') < 0,
+    '一般同步錯誤時應該提醒使用者同步有問題，不能顯示成功訊息');
 }
 
 // ---- 同步失敗時，應該改顯示「清了本機但雲端沒同步成功」的提醒訊息，而不是
@@ -146,9 +186,13 @@ function makeSandbox(season) {
   vm.runInContext('RVclearAllSurveyData()', sb);
   await new Promise(r => setTimeout(r, 10));
 
+  // 2026-12-31更新：真正的_spPush()現在內部已經把所有失敗狀況都接住、轉成
+  // resolve({ok:false,...})，理論上不會再整個reject——這個測試改成驗證
+  // RVclearAllSurveyData()保留的保險.catch()分支，萬一真的遇到未預期的
+  // reject，也不會讓整個流程卡住沒有任何提示
   assert(!('crm_rv_raw_27S1' in sb._store), '即使雲端同步失敗，本機還是應該已經清空');
   assert(typeof sb._alertArg === 'string' && sb._alertArg.indexOf('問題') >= 0,
-    '雲端同步失敗時應該提醒使用者同步有問題，建議重新整理確認、必要時再清一次');
+    '萬一_spForceSync()整個reject（非預期情況），保險的.catch()分支也要提醒使用者同步有問題');
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');
