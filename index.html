@@ -5146,6 +5146,13 @@ function RVformStatusGridRender(){
   var BG  = {A:'#FFF0F0',B:'#FFF0F0',N:'#FFF0F0',C:'#FFFDF0',D:'#FFFDF0',E:'#F0FAF0',F:'#F0FAF0'};
   var FG  = {A:'#E53935',B:'#E53935',N:'#E53935',C:'#BF8F00',D:'#BF8F00',E:'#388E3C',F:'#388E3C'};
   var TBG='#EEF2FF', TW=52, CW=150, HH=22, SH=20;
+  // 2026-12-31新增：Kelvin反映不同天、不同時段之間也要跟劃位試排一樣有
+  // 藍色粗分隔線，不要只是普通的灰色細格線——顏色/寬度跟劃位試排
+  // (RVtrialRender)用的DAY_SEP/DAY_SEP_W完全一樣，這裡是獨立的區域變數
+  // (沒有共用成全站一個函式)，跟這個檔案裡其他render函式各自有自己一份
+  // 版面輔助函式/常數是同一套做法，風險較低（不會動到劃位試排本身）
+  var DAY_SEP = '#3370C4';
+  var DAY_SEP_W = 3;
 
   var wdDaySet={}, saTimeSet={}, wdTimeSet={};
   slots.forEach(function(sl){
@@ -5188,11 +5195,20 @@ function RVformStatusGridRender(){
     return '<div'+onclickAttr+' style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'+cursorStyle+'">'+name+tagHtml+'</div>';
   }
 
+  function _dayOverlayInject(cellStr){
+    var tagEnd=cellStr.indexOf('>');
+    var openTag=cellStr.slice(0,tagEnd+1);
+    var rest=cellStr.slice(tagEnd+1);
+    openTag=openTag.replace(/style="([^"]*)"/, function(m,s){ return 'style="'+s+';position:relative"'; });
+    var overlay='<div style="position:absolute;left:0;top:0;bottom:0;width:'+DAY_SEP_W+'px;background:'+DAY_SEP+';pointer-events:none"></div>';
+    return openTag+overlay+rest;
+  }
+
   function slotCellHtml(sl){
-    if(!sl) return '<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #e0e0e0;background:#fafafa"></td>';
+    if(!sl) return '<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #e0e0e0;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';background:#fafafa"></td>';
     var bg=BG[sl.cls]||'#fff', fg=FG[sl.cls]||'#333';
     var students=(sl.students||[]).filter(function(s){ return !s.empty && s.name; });
-    var h='<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #9aa0a6;vertical-align:top;padding:0">';
+    var h='<td style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px;border:1px solid #9aa0a6;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';vertical-align:top;padding:0">';
     h+='<div style="background:'+bg+';height:'+HH+'px;display:flex;align-items:center;gap:4px;padding:0 6px">';
     h+='<span style="width:18px;height:18px;border-radius:50%;background:'+fg+';color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">'+sl.cls+'</span>';
     h+='<span style="font-size:11px;color:#444;font-weight:600">'+sl.teacher+'</span>';
@@ -5216,26 +5232,38 @@ function RVformStatusGridRender(){
     days.forEach(function(){ for(var i=0;i<SUBCOLS;i++) t+='<col style="width:'+CW+'px;min-width:'+CW+'px;max-width:'+CW+'px">'; });
     t+='</colgroup><thead style="position:sticky;top:0;z-index:10"><tr>';
     t+='<th style="width:'+TW+'px;border:1px solid #9aa0a6;background:'+TBG+';font-size:11px;color:#555;text-align:center">時段</th>';
-    days.forEach(function(d){
-      t+='<th colspan="'+SUBCOLS+'" style="border:1px solid #9aa0a6;background:#e8edf8;font-size:13px;font-weight:700;text-align:center;padding:5px 0">週'+d+' <span style="font-size:10px;font-weight:400;color:#888">('+DAY[d]+')</span></th>';
+    days.forEach(function(d,di){
+      var dayBorder=di>0?';box-shadow:inset '+DAY_SEP_W+'px 0 0 0 '+DAY_SEP:'';
+      t+='<th colspan="'+SUBCOLS+'" style="border:1px solid #9aa0a6;background:#e8edf8;font-size:13px;font-weight:700;text-align:center;padding:5px 0'+dayBorder+'">週'+d+' <span style="font-size:10px;font-weight:400;color:#888">('+DAY[d]+')</span></th>';
     });
     t+='</tr></thead><tbody>';
     times.forEach(function(time){
-      t+='<tr><td style="width:'+TW+'px;border:1px solid #9aa0a6;background:'+TBG+';text-align:center;font-weight:700;font-size:11px;color:#333;padding:2px;vertical-align:middle">'+time+'</td>';
-      days.forEach(function(d){
+      t+='<tr><td style="width:'+TW+'px;border:1px solid #9aa0a6;border-top:'+DAY_SEP_W+'px solid '+DAY_SEP+';background:'+TBG+';text-align:center;font-weight:700;font-size:11px;color:#333;padding:2px;vertical-align:middle">'+time+'</td>';
+      days.forEach(function(d,di){
         var ds=getSlots(d,time);
-        for(var si=0; si<SUBCOLS; si++){ t+=slotCellHtml(ds[si]||null); }
+        for(var si=0; si<SUBCOLS; si++){
+          var cellStr=slotCellHtml(ds[si]||null);
+          if(di>0&&si===0) cellStr=_dayOverlayInject(cellStr);
+          t+=cellStr;
+        }
       });
       t+='</tr>';
     });
     return t+'</tbody></table>';
   }
 
+  // 2026-12-31修正：Kelvin反映週六不應該斷行跑到下面，應該要跟劃位試排
+  // 一樣排在週五右邊——原本外層flex容器有flex-wrap:wrap，平日(週二~週五)
+  // 班表加上週六班表的總寬度一旦超過容器寬度就會把週六整個擠到下一行。
+  // 改成跟劃位試排(RVtrialRender)同一套做法：拿掉flex-wrap，兩個區塊改成
+  // 固定寬度(flex:0 0 <px>)，容器本身是overflow:auto(見rv-form-grid-body
+  // 外層容器)，寬度不夠就讓使用者橫向捲動，而不是讓週六斷行
+  var wdW=TW+wdDays.length*SUBCOLS*CW, saW=TW+SUBCOLS*CW;
   var wdHTML=wdTimes.length ? buildSection(wdDays, wdTimes) : '';
   var saHTML=(hasSat && saTimes.length) ? buildSection(['六'], saTimes) : '';
-  body.innerHTML='<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">'+
-    (wdHTML?'<div>'+wdHTML+'</div>':'')+
-    (saHTML?'<div>'+saHTML+'</div>':'')+
+  body.innerHTML='<div style="display:flex;gap:16px;align-items:flex-start">'+
+    (wdHTML?'<div style="flex:0 0 '+wdW+'px;width:'+wdW+'px">'+wdHTML+'</div>':'')+
+    (saHTML?'<div style="flex:0 0 '+saW+'px;width:'+saW+'px">'+saHTML+'</div>':'')+
     '</div>';
   if(!wdHTML && !saHTML){
     body.innerHTML='<div style="padding:32px;text-align:center;color:var(--tx3)">上一季沒有班表資料，無法顯示填單狀況一覽</div>';

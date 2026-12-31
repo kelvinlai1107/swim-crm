@@ -53,7 +53,16 @@ assert(html.indexOf('id="rv-form-hall"') >= 0, '原本列表檢視的館別篩�
 const gridRenderStart = html.indexOf('function RVformStatusGridRender(');
 const gridRenderEnd = html.indexOf('\nfunction ', gridRenderStart + 30);
 const gridRenderSrc = html.slice(gridRenderStart, gridRenderEnd > 0 ? gridRenderEnd : gridRenderStart + 6000);
-assert(!/style="[^"\n]*"[^>\n]*style="/.test(gridRenderSrc), 'RVformStatusGridRender產生的HTML不應該讓同一個標籤出現兩個style屬性（排除comment跨行誤判，只檢查同一行內）');
+// 2026-12-31修正：加了_dayOverlayInject()之後，這個檢查又誤判了一次——
+// _dayOverlayInject()內部有一行『openTag.replace(/style="([^"]*)"/, function(m,s){
+// return \'style="\'+s+...` 這種「用正規表示式找出style屬性、在它的值後面接文字」
+// 的寫法，源碼裡同一行本來就會出現兩次style="（一次是regex literal本身
+// 的一部分、一次是replace的替換字串），這是合法、經過驗證的既有寫法
+// (劃位試排RVtrialRender本來就有一模一樣的_dayOverlayInject，test_round_
+// aq_day_separator_overlay.js已經驗證過它的行為正確)，不是真的產生重複
+// style屬性的bug。改成排除「前面緊接著/」的style="（代表這是regex literal
+// 的開頭，不是真的HTML字串），只抓真正像是兩個字串樣板疊在一起的情況
+assert(!/(?<!\/)style="[^"\n]*"[^>\n]*style="/.test(gridRenderSrc), 'RVformStatusGridRender產生的HTML不應該讓同一個標籤出現兩個style屬性（排除comment跨行誤判、以及_dayOverlayInject內部regex literal的合法寫法，只檢查同一行內真正的字串樣板）');
 
 // ---- Part 2：功能測試(VM執行)——實際渲染出來的網格內容要正確反映已填/
 // 未填/已確認/未確認狀態，並且點擊事件要connect到正確的roster key ----
