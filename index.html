@@ -850,8 +850,8 @@ td[style*="text-align:right"],th[style*="text-align:right"]{font-variant-numeric
   </div>
   <div id="rv-dups" style="display:none">
     <div id="rv-dups-subtabs" class="ptabs" style="margin-bottom:12px">
-      <div class="ptab active" id="rv-dups-subtab-dups" onclick="RVdupsSubTab('dups')">重複填單</div>
-      <div class="ptab" id="rv-dups-subtab-early" onclick="RVdupsSubTab('early')">提早填單</div>
+      <div class="ptab active" id="rv-dups-subtab-dups" onclick="RVdupsSubTab('dups')">重複填單 <span id="rv-dups-subtab-dups-badge" style="background:var(--rd-bg);color:var(--rd);font-size:10px;padding:1px 6px;border-radius:10px;font-weight:600;margin-left:2px">0</span></div>
+      <div class="ptab" id="rv-dups-subtab-early" onclick="RVdupsSubTab('early')">提早填單 <span id="rv-dups-subtab-early-badge" style="background:var(--rd-bg);color:var(--rd);font-size:10px;padding:1px 6px;border-radius:10px;font-weight:600;margin-left:2px">0</span></div>
     </div>
     <div id="rv-dups-main">
       <div class="al al-am" style="margin-bottom:14px">
@@ -5707,9 +5707,45 @@ function RVearlyReject(name, submit){
   if(typeof RVformFillRender==='function') RVformFillRender();
 }
 
+// 2026-12-31新增：「手動篩選」主分頁徽章、以及底下「重複填單」／「提早
+// 填單」兩個子分頁各自的徽章，三個數字都集中在這裡算，確保不管從哪個地方
+// 觸發重畫（切換分頁、Excel重新匯入、背景同步後重畫），看到的數字都一致。
+// 提早填單「尚待審核」筆數的計算邏輯跟RVearlyRender()內部重複一份，是因為
+// 這個函式常常要在RVearlyRender()還沒被呼叫過（例如只停留在「重複填單」
+// 子分頁）的情況下也能算出提早填單的數字，不能只靠RVearlyRender()畫面渲染
+// 時才順便算
+function _rvEarlyPendingCount(){
+  var startDt=(typeof RVstuGetStartDt==='function')?RVstuGetStartDt():'';
+  if(!startDt) return 0;
+  var byName={};
+  (RV_RAW||[]).forEach(function(e){ if(!byName[e.name]) byName[e.name]=[]; byName[e.name].push(e); });
+  var approved=_rvGetEarlyApproved(_curSeason);
+  var pendingCount=0;
+  Object.keys(byName).forEach(function(name){
+    var entries=byName[name];
+    if(entries.length!==1) return; // 多筆的重複填單走「重複填單」那邊處理
+    var e=entries[0];
+    if(!_rvIsBeforeStart(e.submit, startDt)) return;
+    if(!approved[_rvEntryKey(e)]) pendingCount++;
+  });
+  return pendingCount;
+}
+function _rvDupsBadgesUpdate(){
+  var changeDupsCount=(RV_DUPS||[]).filter(function(d){
+    return (d.entries||[]).some(function(e){ return e.plan==='change'; });
+  }).length;
+  var earlyCount=_rvEarlyPendingCount();
+  var mainBadge=document.getElementById('rv-dups-badge');
+  if(mainBadge) mainBadge.textContent=changeDupsCount+earlyCount;
+  var dupsSubBadge=document.getElementById('rv-dups-subtab-dups-badge');
+  if(dupsSubBadge) dupsSubBadge.textContent=changeDupsCount;
+  var earlySubBadge=document.getElementById('rv-dups-subtab-early-badge');
+  if(earlySubBadge) earlySubBadge.textContent=earlyCount;
+}
 function RVearlyRender(){
   var body=document.getElementById('rv-early-body');
   var statusEl=document.getElementById('rv-early-status');
+  if(typeof _rvDupsBadgesUpdate==='function') _rvDupsBadgesUpdate();
   if(!body) return;
   var startDt=(typeof RVstuGetStartDt==='function')?RVstuGetStartDt():'';
   if(!startDt){
@@ -5825,8 +5861,11 @@ function RVrenderDups(){
   var unresolved=changeDups.filter(function(d){ return RV_CHOICES[d.name]==null; }).length;
   var excluded=changeDups.filter(function(d){ return RV_CHOICES[d.name]===-1; }).length;
   var pendingParent=changeDups.filter(function(d){ return RV_CHOICES[d.name]==='pending_parent'; }).length;
-  var badge=document.getElementById("rv-dups-badge");
-  if(badge) badge.textContent=changeDups.length; // change-related only, 不受篩選影響
+  // 2026-12-31修正：Kelvin反映「手動篩選」上面的總數只算了重複填單、沒有
+  // 算進提早填單的筆數，導致明明還有提早填單待審核、上面卻顯示0。改成呼叫
+  // 共用的_rvDupsBadgesUpdate()，一次把主分頁徽章(兩者合計)跟兩個子分頁
+  // 各自的徽章都更新好
+  if(typeof _rvDupsBadgesUpdate==='function') _rvDupsBadgesUpdate();
   var status=document.getElementById("rv-dups-status");
   if(status) status.textContent="共 "+dups.length+" 人需確認（換班相關）・"+(sameOnlyCount||0)+" 人僅原班重複（已自動保留最新）・"+excluded+" 人已排除・"+pendingParent+" 人待與家長確認";
 
@@ -7765,7 +7804,10 @@ function RVhandleUpload(evt){
       RVbuildWL();
       var total=0; Object.keys(RV_WL).forEach(function(k){total+=RV_WL[k].length;});
       status.innerHTML="<div class='al al-tl'>✓ 成功載入 <strong>"+newRaw.length+"</strong> 筆回覆，"+newDups.length+" 人重複填單，候補人次共 "+total+"。</div>";
-      var badge=document.getElementById("rv-dups-badge"); if(badge)badge.textContent=newDups.length;
+      // 2026-12-31修正：原本這裡直接用newDups.length（未篩選換班相關、也沒算
+      // 提早填單），跟「手動篩選」分頁本身顯示的數字可能對不起來，改成呼叫
+      // 跟其他地方共用的同一個計算邏輯
+      if(typeof _rvDupsBadgesUpdate==='function') _rvDupsBadgesUpdate();
       RVinit();
     }catch(err){status.innerHTML="<div class='al al-rd'>❌ 解析失敗："+err.message+"</div>";}
   };
