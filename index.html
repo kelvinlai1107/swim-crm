@@ -2778,7 +2778,17 @@ function seasonInit(){
   // 載入完成後再把季別切換選單從原本寫死的 3 個選項，換成行事曆實際定義的
   // 完整季別清單（含未來／過去年度），之後加新學期只要在學期行事曆加一筆就好
   if(typeof seasonCalLoad === 'function'){
-    seasonCalLoad().then(function(){
+    // 2026-12-31修正：原本這裡是悄悄觸發、完全不 return出去，seasonInit()
+    // 呼叫端(包含續報作業的正式生名單比對 cmPrevSeasonCode)以為
+    // seasonInit()執行完畢後SEASON_CALENDAR就緒了，實際上學期行事曆是
+    // 另一支獨立的SharePoint Graph API非同步請求，常常比seasonInit()本
+    // 身晚完成——Kelvin反映27S1續報表單填寫「原班資訊」整批顯示
+    // 「對應待確認」、填表率0/0，根本原因就是cmPrevSeasonCode()在
+    // SEASON_CALENDAR還是空陣列時就被呼叫，找不到27S1的上一季(26S3)，
+    // 整批比對失敗。現在把這個promise return出去，讓seasonInit()的呼叫端
+    // (SharePoint同步模組的Promise包裝、applyRoleUI())都能一併等到學期行
+    // 事曆真的載入完成後，才繼續畫面渲染。
+    return seasonCalLoad().then(function(){
       if(typeof cmSeasonMenuRefresh === 'function') cmSeasonMenuRefresh();
     });
   }
