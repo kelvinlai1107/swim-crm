@@ -7169,6 +7169,14 @@ function RVtrialImport(hall, slotIdx){
 function _rvTrialApplyImport(target, src){
   var srcStudents=src.slot.students.filter(function(s){return !s.empty;});
   var cap=target.students.length; // 容量採用目標班次既有的容量，不是來源班次的
+  // 2026-12-31新增：來源班次（上一季）人數比這班目前的容量還多時，容量以外
+  // 的人原本會被這個迴圈直接無聲跳過——不會出現在名單裡、也不會有任何備註，
+  // Kelvin完全看不出來帶漏了人（張可柔/張可睿這個案例就是這樣：26S3週五10:40
+  // TC班有6人，27S1這班目前容量只有4，多出來的2人就這樣不見了）。這裡先把
+  // 會被容量擋掉的人記下來，連同實際真正帶入的人數，回傳給呼叫端用來警示
+  // Kelvin——需要去班級管理把這班的容量調大，再重新帶入，而不是默默漏掉。
+  var copied = Math.min(cap, srcStudents.length);
+  var dropped = srcStudents.slice(cap).map(function(s){ return s.name; });
   for(var i=0;i<cap;i++){
     if(i<srcStudents.length){
       target.students[i].name=srcStudents[i].name;
@@ -7187,6 +7195,7 @@ function _rvTrialApplyImport(target, src){
   }
   target._trialSourceKey = src.key;
   target._trialNewClass = false; // 實際帶入過原班學員了，不會是「新開班」，之前標過也要清掉
+  target._trialImportDropped = dropped; // 這班容量不夠、沒能帶入的來源學員姓名（通常是空陣列）
   // 把實際帶入的這些續報學員同步寫進正式生名單(SEAT_X/SEAT_B)，跟候補生
   // 拖進空位/CRM代填新生一樣，劃位試排的結果都要立刻反映在正式生名單，
   // 不用等額外的「轉正式」步驟。如果同一個座位先前已經帶過別人（重新選過
@@ -7219,7 +7228,7 @@ function _rvTrialApplyImport(target, src){
       }
     }
   }
-  return srcStudents.length;
+  return copied;
 }
 
 function RVtrialDoImport(){
@@ -7241,16 +7250,24 @@ function RVtrialDoImport(){
   // 如果是從「一鍵帶入原班學員」批次結果清單點「選擇原班」進來的，完成後跳回
   // 那個清單、把這班從「需要手動確認」移到「已手動確認」，讓 Kelvin 可以繼續
   // 一班一班往下配對，不用每次都跳回最外面重新點一次「一鍵帶入原班學員」
+  // 2026-12-31新增：來源班次人數超過這班目前容量時，記下哪些人因為沒有
+  // 座位而沒能帶入——不管是批次清單裡的「已手動確認」列、還是單純的完成
+  // 提示，都要讓 Kelvin 看得到，不能讓這些人悄悄消失在畫面上
+  var dropped = target._trialImportDropped || [];
+  var droppedMsg = dropped.length
+    ? '\n⚠ 來源班次還有 '+dropped.length+' 位學員因為這班目前容量只有 '+target.students.length+' 人而沒有帶入：'+dropped.join('、')+'（請先到班級管理把這班的容量調大，再重新帶入）'
+    : '';
   if(_trialBatchState && _trialBatchState.hall===_trialImportTarget.hall){
     var doneIdx=_trialImportTarget.slotIdx;
     _trialBatchState.needsManual=_trialBatchState.needsManual.filter(function(c){ return c.idx!==doneIdx; });
     _trialBatchState.manualDone=_trialBatchState.manualDone||[];
-    _trialBatchState.manualDone.push({day:target.day,time:target.time,cls:target.cls,teacher:target.teacher,count:n});
+    _trialBatchState.manualDone.push({day:target.day,time:target.time,cls:target.cls,teacher:target.teacher,count:n,dropped:dropped});
     document.getElementById('rv-import-modal').classList.remove('open');
     _trialRenderBatchModal();
+    if(dropped.length) alert('⚠ 週'+target.day+' '+target.time+' '+target.cls+'班'+droppedMsg);
   } else {
     document.getElementById('rv-import-modal').classList.remove('open');
-    alert('✓ 已帶入 '+n+' 位學員到 週'+target.day+' '+target.time+' '+target.cls+'班');
+    alert('✓ 已帶入 '+n+' 位學員到 週'+target.day+' '+target.time+' '+target.cls+'班'+droppedMsg);
   }
 }
 
@@ -7355,7 +7372,7 @@ function RVtrialImportAll(){
       var srcKey = _trialSrcKey(prevCode, hall, psl);
       var n = _rvTrialApplyImport(sl, {slot:psl, key:srcKey});
       usedKeys[srcKey] = true;
-      autoApplied.push({day:sl.day, time:sl.time, cls:sl.cls, teacher:sl.teacher, count:n});
+      autoApplied.push({day:sl.day, time:sl.time, cls:sl.cls, teacher:sl.teacher, count:n, dropped:sl._trialImportDropped||[]});
     } else {
       // cands.length===0：上一季同館別找不到星期/時段/班別/老師完全吻合的班，可能
       // 是老師或時段有異動，也可能是全新開的班；cands.length>1：理論上不該發生
@@ -7392,10 +7409,17 @@ function _trialRenderBatchModal(){
     document.body.appendChild(modal);
   }
   function rowLabel(c){ return '週'+c.day+' '+c.time+' '+c.cls+'班 '+c.teacher; }
+  // 2026-12-31新增：上一季來源班次人數超過這班目前容量時，c.dropped會帶著
+  // 沒能帶入的學員姓名——不管是自動比對帶入、還是手動選原班帶入，都要在這
+  // 份結果清單裡額外顯示一行警示，不能讓這些人悄悄消失在畫面上看不出來
+  function droppedWarningHtml(c){
+    if(!c.dropped || !c.dropped.length) return '';
+    return '<div style="padding:2px 0 4px;font-size:12px;color:var(--rd)">⚠ 容量不足，'+c.dropped.length+' 位學員未帶入：'+c.dropped.join('、')+'</div>';
+  }
   var autoHTML = autoApplied.length
-    ? autoApplied.map(function(c){ return '<div style="padding:4px 0;font-size:13px">✓ '+rowLabel(c)+'（帶入 '+c.count+' 人）</div>'; }).join('')
+    ? autoApplied.map(function(c){ return '<div style="padding:4px 0;font-size:13px">✓ '+rowLabel(c)+'（帶入 '+c.count+' 人）</div>'+droppedWarningHtml(c); }).join('')
     : '<div style="padding:8px 0;color:var(--tx3);font-size:13px">沒有可以自動比對的班次</div>';
-  var manualDoneHTML = manualDone.map(function(c){ return '<div style="padding:4px 0;font-size:13px">✓ '+rowLabel(c)+'（帶入 '+c.count+' 人）</div>'; }).join('');
+  var manualDoneHTML = manualDone.map(function(c){ return '<div style="padding:4px 0;font-size:13px">✓ '+rowLabel(c)+'（帶入 '+c.count+' 人）</div>'+droppedWarningHtml(c); }).join('');
   var manualDoneSection = manualDone.length
     ? '<div style="font-size:13px;font-weight:600;margin-bottom:4px;color:var(--pr)">✓ 已手動確認 '+manualDone.length+' 班</div>'+
       '<div style="max-height:160px;overflow-y:auto;border:1px solid #eee;border-radius:6px;padding:4px 10px;margin-bottom:14px">'+manualDoneHTML+'</div>'
