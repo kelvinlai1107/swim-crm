@@ -5341,7 +5341,7 @@ function RVformStatusGridRender(){
   // 了），不是開獨立的追蹤紀錄視窗——要靠這個map查出對應的填單時間(submit)
   // 才能呼叫RVstuEditOpen(name, submit)；還沒填表的（未填）維持原樣開
   // RVfollowupOpen，因為根本還沒有填表資料可以編輯
-  var _dedupedByName=(typeof _trialDedupedByName==='function') ? _trialDedupedByName() : {};
+  var _dedupedByName=(typeof _trialDedupedByNameForSeat==='function') ? _trialDedupedByNameForSeat() : {};
 
   var DAY={'二':'TUE','三':'WED','四':'THU','五':'FRI','六':'SAT'};
   var BG  = {A:'#FFF0F0',B:'#FFF0F0',N:'#FFF0F0',C:'#FFFDF0',D:'#FFFDF0',E:'#F0FAF0',F:'#F0FAF0'};
@@ -5389,8 +5389,16 @@ function RVformStatusGridRender(){
       cursorStyle=';cursor:pointer';
     } else if(!_hasPostFill(key)){
       tagHtml='<span style="color:#E65100;font-weight:400">（未確認）</span>';
-      var _editSubmit = (_dedupedByName[name] && _dedupedByName[name].submit) || '';
-      onclickAttr=' onclick="RVstuEditOpen(\''+name.replace(/'/g,"\\'")+'\',\''+_editSubmit+'\')"';
+      var _editResolved = _dedupedByName[name];
+      // 2026-12-31修正：onclick原本直接用座位姓名(name)當RVstuEditOpen()的
+      // 第一個參數，但RVgetRawEntry(name,submit)要用問卷原始姓名精準比對
+      // RV_RAW，姓名比對過、問卷姓名跟正式生名單姓名不一樣的學員(例如
+      // 「劉羽希（海螺）」比對到正式生名單的「劉羽希」)點下去會變成查
+      // RV_RAW裡根本不存在的「劉羽希」，跳出「找不到這筆填表資料」——
+      // 改成用_editResolved.name(填表資料自己存的問卷原始姓名)
+      var _editName = (_editResolved && _editResolved.name) || name;
+      var _editSubmit = (_editResolved && _editResolved.submit) || '';
+      onclickAttr=' onclick="RVstuEditOpen(\''+_editName.replace(/'/g,"\\'")+'\',\''+_editSubmit+'\')"';
       cursorStyle=';cursor:pointer';
     }
     return '<div'+onclickAttr+' style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'+cursorStyle+'">'+name+tagHtml+'</div>';
@@ -6027,7 +6035,7 @@ function RVtrialAddNewOpen(hall, slotIdx, seatIdx){
   // 「正在編輯他」而整個帶出來，而不是給Kelvin一個空白輸入框
   var displayEmpty = !!seat.empty;
   if(!displayEmpty && seat._trial==='keep'){
-    var resolved=_trialDedupedByName()[seat.name];
+    var resolved=_trialDedupedByNameForSeat()[seat.name];
     var planStatus=resolved?resolved.plan:null;
     if(planStatus==='rest'||planStatus==='change') displayEmpty=true;
   }
@@ -6111,7 +6119,7 @@ function RVtrialAddNewSave(){
   // 原本的正式生名單(SEAT_X/SEAT_B)紀錄上
   var wasKeepDisplayEmpty = false;
   if(!wasEmpty && seat._trial==='keep'){
-    var resolved0=_trialDedupedByName()[oldName];
+    var resolved0=_trialDedupedByNameForSeat()[oldName];
     var planStatus0=resolved0?resolved0.plan:null;
     if(planStatus0==='rest'||planStatus0==='change') wasKeepDisplayEmpty=true;
   }
@@ -6321,7 +6329,7 @@ function RVtrialRender(){
   var hallZh = hall==='X' ? '西屯' : '北屯';
   // 依學員志願總覽的填表結果（去重複後）與拖曳指定結果，這兩個在整次畫面
   // 重繪期間都不會變，先算好給下面所有 cell 共用
-  var dedupedByName = _trialDedupedByName();
+  var dedupedByName = _trialDedupedByNameForSeat();
 
   var BG  = {A:'#FFF0F0',B:'#FFF0F0',N:'#FFF0F0',C:'#FFFDF0',D:'#FFFDF0',E:'#F0FAF0',F:'#F0FAF0'};
   var FG  = {A:'#E53935',B:'#E53935',N:'#E53935',C:'#BF8F00',D:'#BF8F00',E:'#388E3C',F:'#388E3C'};
@@ -6451,7 +6459,9 @@ function RVtrialRender(){
         // 共用同一個RVstuEditOpen；只有查得到填表紀錄(dedupedByName裡有
         // 這筆)才加這個點擊事件，純原班續報(沒有填表紀錄)的學員維持原樣
         var _switchinResolved = dedupedByName[r.name];
-        var _switchinClickAttr = _switchinResolved ? (' onclick="RVstuEditOpen(\''+r.name.replace(/'/g,"\\'")+'\',\''+_switchinResolved.submit+'\')"') : '';
+        // 2026-12-31修正：同樣要用_switchinResolved.name(問卷原始姓名)，
+        // 不能用r.name(正式生名單座位姓名)，理由同RVformStatusGridRender
+        var _switchinClickAttr = _switchinResolved ? (' onclick="RVstuEditOpen(\''+(_switchinResolved.name||r.name).replace(/'/g,"\\'")+'\',\''+_switchinResolved.submit+'\')"') : '';
         // 原班續報的學員被拖去別的時段協調換班，如果繞了一圈又被拖回原本
         // 那個班級/時段（例如試著換到別班結果沒談成，又挪回來），這其實不是
         // 「候補名單換班進來的新生」，繼續用橘底紅字會讓Kelvin誤以為是真的
@@ -6484,7 +6494,9 @@ function RVtrialRender(){
       // 點擊事件(開RVstuEditOpen)；完全查不到填表紀錄(上面標「（未填）」
       // 的那些)代表還沒有填表資料可以編輯，維持原樣不可點擊
       var _keepResolved = dedupedByName[r.name];
-      var _keepClickAttr = _keepResolved ? (' onclick="RVstuEditOpen(\''+r.name.replace(/'/g,"\\'")+'\',\''+_keepResolved.submit+'\')"') : '';
+      // 2026-12-31修正：同樣要用_keepResolved.name(問卷原始姓名)，不能用
+      // r.name(正式生名單座位姓名)，理由同RVformStatusGridRender
+      var _keepClickAttr = _keepResolved ? (' onclick="RVstuEditOpen(\''+(_keepResolved.name||r.name).replace(/'/g,"\\'")+'\',\''+_keepResolved.submit+'\')"') : '';
       // 原班續報(_trial==='keep')的學員也可以拖曳：Kelvin有時候要協調換班
       // 需求，會請原班續報的學員挪去別的時段讓出位置，拖完之後顯示成橘底
       // 換班生（跟候補拖進來的是同一套樣式／同一套RVtrialAssignCandidate
@@ -6647,20 +6659,28 @@ function _trialDedupedByName(){
     var idx=(choice==null)?0:choice;
     if(entries[idx]) out[name]=entries[idx];
   });
-  // 2026-12-31新增：問卷姓名欄位有時候跟正式生名單上的名字不完全一樣
-  // （常見是家長在姓名欄多打了暱稱，例如「劉羽希（海螺）」），Kelvin會在
-  // 「續報表單填寫」用「姓名比對」手動把這筆填表對應到正確的正式生名單
-  // 位子，存在crm_rv_stumatch這個手動對應表裡（_rvGetStuMatch）。劃位
-  // 試排到處都是直接拿正式生名單上的姓名(座位的s.name)去查這裡回傳的
-  // 結果，如果out只用問卷原始姓名當key，這種手動對應過的學員在劃位試排
-  // 永遠查不到、會被誤判成未填、繼續卡在原班格子裡不會轉成候補/換班狀態
-  // （Kelvin反映：續報表單填寫顯示已填換班續報，劃位試排卻顯示未填）。
-  // 這裡額外把「手動對應到的正式生姓名」也當成key補進去，這樣不管是用
-  // 問卷姓名還是正式生名單姓名查，都查得到同一筆填表資料。注意：不能直接
-  // 呼叫_rvMatchRoster()，那個函式本身就是呼叫這裡取得dedupedByName，
-  // 會變成互相呼叫的無窮迴圈，所以這裡只直接讀手動對應表+上一季正式生
-  // 名單，不做完整的自動姓名/館別/班別比對（那些情況out本來就已經用問卷
-  // 原始姓名正確比對到了，不需要額外處理）
+  return out;
+}
+// 2026-12-31新增：問卷姓名欄位有時候跟正式生名單上的名字不完全一樣
+// （常見是家長在姓名欄多打了暱稱，例如「劉羽希（海螺）」），Kelvin會在
+// 「續報表單填寫」用「姓名比對」手動把這筆填表對應到正確的正式生名單
+// 位子，存在crm_rv_stumatch這個手動對應表裡（_rvGetStuMatch）。劃位
+// 試排到處都是直接拿正式生名單上的姓名(座位的s.name)去查已填資料，如果
+// 只用問卷原始姓名當key，這種手動對應過的學員在劃位試排永遠查不到、會被
+// 誤判成未填（Kelvin反映：續報表單填寫顯示已填換班續報，劃位試排卻顯示
+// 未填）。
+// 2026-12-31修正：最初把這個別名直接加進_trialDedupedByName()本身的
+// out物件裡，結果害_rvMatchRoster()／RVformFillRender()這些到處用
+// Object.keys(dedupedByName)把「每一個key＝一筆獨立的問卷填表」的地方，
+// 把同一筆資料當成兩個不同的人處理了一次——出現「已經姓名比對過的學員
+// 又跑回待確認清單、列表檢視同一個人出現兩筆、刪除第1筆後第2筆也跟著
+// 消失、整個人退回未填」這種更嚴重的連鎖bug。改成獨立另外這一個函式，
+// 只給「拿正式生名單座位姓名去查已填資料」這種情境用（劃位試排本身、
+// 填單狀況一覽的點擊、續報表單填寫的代填安全檢查），_trialDedupedByName()
+// 本身完全不受影響，_rvMatchRoster()/RVformFillRender()還是只看得到原本
+// 問卷姓名當key，不會重複計算。
+function _trialDedupedByNameForSeat(){
+  var out=_trialDedupedByName();
   if(typeof _rvGetStuMatch==='function' && typeof _rvBuildFormalRoster==='function'){
     var _dedupOverrides=_rvGetStuMatch();
     var _dedupRosterByKey=null;
@@ -6811,7 +6831,7 @@ function _trialOccupySeat(hall, slotIdx, seatIdx, name, movedFrom, carryFields, 
   var sl=slots[slotIdx];
   var seat=sl.students[seatIdx];
   if(seat._trial==='keep' && !seat.empty){
-    var resolved=_trialDedupedByName()[seat.name];
+    var resolved=_trialDedupedByNameForSeat()[seat.name];
     var planStatus=resolved?resolved.plan:null;
     seat._vacated={name:seat.name, note: planStatus==='rest'?'不續報':'換班'};
   }
@@ -6872,7 +6892,7 @@ function _trialVacateSeat(hall, slotIdx, seatIdx){
     // 這裡才是他第一次真正離開原班——離開的動作要留下跟_trialOccupySeat
     // 頂替別人座位時同一套s._vacated備查紀錄，這樣原班格子底下才會繼續
     // 顯示「xxx(換班)」的灰字備註，不會因為候補成功補進新班就整個消失不見
-    var resolvedSelf=_trialDedupedByName()[seat.name];
+    var resolvedSelf=_trialDedupedByNameForSeat()[seat.name];
     var planSelf=resolvedSelf?resolvedSelf.plan:null;
     if(planSelf==='rest' || planSelf==='change'){
       seat._vacated={name:seat.name, note: planSelf==='rest'?'不續報':'換班'};
@@ -6892,7 +6912,7 @@ function _trialVacateSeat(hall, slotIdx, seatIdx){
 function RVtrialAssignCandidate(hall, name, slotIdx){
   var slots=hall==='X'?SLOTS_X:SLOTS_B;
   if(!slots[slotIdx]) return;
-  var dedupedByName=_trialDedupedByName();
+  var dedupedByName=_trialDedupedByNameForSeat();
   var already=_trialIsSeated(hall, name, true); // 拖曳這個人時要連keep座位也找出來，才能正確讓位
   if(already && already.slotIdx===slotIdx){
     // Kelvin反映候補換班生要能直接從候補名單拖回自己原本的原班格子，之前
@@ -6986,7 +7006,7 @@ function RVtrialUnassignCandidate(hall, name){
   // 拖到候補名單這一區)，人就整個從劃位試排消失。這裡直接當作沒有這次
   // 拖曳發生，維持原狀，不執行任何移除動作，名字留在原班
   if(destSeat._trial==='keep'){
-    var resolvedSelf=_trialDedupedByName()[name];
+    var resolvedSelf=_trialDedupedByNameForSeat()[name];
     var planSelf=resolvedSelf?resolvedSelf.plan:null;
     if(planSelf!=='change' && planSelf!=='rest'){
       return;
@@ -8308,8 +8328,8 @@ function RVformFillOpen(rosterKey){
   if(!r){ alert('找不到這筆正式生名單資料，請重新整理後再試'); return; }
   // 保險檢查：這個人其實已經有填表紀錄了（理論上代填按鈕只會出現在「未填」
   // 的人身上，但避免手滑連點兩下產生兩筆重複資料），改成直接打開既有那筆編輯
-  var _dedup=(typeof _trialDedupedByName==='function')?_trialDedupedByName():{};
-  if(_dedup[r.name]){ RVstuEditOpen(r.name, _dedup[r.name].submit); return; }
+  var _dedup=(typeof _trialDedupedByNameForSeat==='function')?_trialDedupedByNameForSeat():{};
+  if(_dedup[r.name]){ RVstuEditOpen(_dedup[r.name].name||r.name, _dedup[r.name].submit); return; }
   function pad2(n){ return String(n).padStart(2,'0'); }
   var now=new Date();
   var submit=now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds());

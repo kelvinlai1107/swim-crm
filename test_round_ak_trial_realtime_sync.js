@@ -44,6 +44,7 @@ global.localStorage = {
 };
 
 eval(extractFn('_trialDedupedByName'));
+eval(extractFn('_trialDedupedByNameForSeat'));
 eval(extractFn('_trialIsSeated'));
 eval(extractFn('_trialAvailableSeats'));
 eval(extractFn('_trialOccupySeat'));

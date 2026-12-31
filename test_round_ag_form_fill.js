@@ -85,6 +85,7 @@ const code =
   extractFn('_rvBuildFormalRoster') + '\n' +
   extractFn('_rvHistTagsHtml') + '\n' +
   extractFn('_trialDedupedByName') + '\n' +
+  extractFn('_trialDedupedByNameForSeat') + '\n' +
   extractFn('_rvStuMatchKey') + '\n' +
   extractFn('_rvGetStuMatch') + '\n' +
   extractFn('_rvSetStuMatch') + '\n' +

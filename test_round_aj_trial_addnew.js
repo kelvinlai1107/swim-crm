@@ -43,6 +43,7 @@ global.cmSaveLocal = function(){ calls.push('cmSaveLocal'); };
 global.formalGridRender = function(){ calls.push('formalGridRender'); };
 global.RVtrialRender = function(){ calls.push('RVtrialRender'); };
 global._trialDedupedByName = function(){ return global._dedupMock || {}; };
+global._trialDedupedByNameForSeat = function(){ return global._dedupMock || {}; };
 
 var elMap = {};
 function makeFakeEl(){ return { classList: { add: function(){}, remove: function(){} }, innerHTML: '', value: '' }; }

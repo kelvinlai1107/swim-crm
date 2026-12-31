@@ -39,6 +39,7 @@ function makeSandbox(){
   vm.createContext(sandbox);
   vm.runInContext(
     extractFn('_trialDedupedByName') + '\n' +
+    extractFn('_trialDedupedByNameForSeat') + '\n' +
     extractFn('_trialIsSeated') + '\n' +
     extractFn('_trialAvailableSeats') + '\n' +
     extractFn('_trialOccupySeat') + '\n' +

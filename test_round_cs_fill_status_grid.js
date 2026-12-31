@@ -84,6 +84,7 @@ vm.runInContext(
   extractFn('_rvGetStuMatch') + '\n' +
   extractFn('_rvSetStuMatch') + '\n' +
   extractFn('_trialDedupedByName') + '\n' +
+  extractFn('_trialDedupedByNameForSeat') + '\n' +
   extractFn('_rvBuildFormalRoster') + '\n' +
   extractFn('_rvMatchRoster') + '\n' +
   extractFn('_rvFollowupKey') + '\n' +
