@@ -54,16 +54,30 @@ function makeSandbox() {
   };
   const els = {};
   sandbox._els = els;
+  function makeClassList() {
+    const set = {};
+    return { add: (c) => { set[c] = true; }, remove: (c) => { delete set[c]; }, contains: (c) => !!set[c] };
+  }
   sandbox.document = {
     getElementById: (id) => {
-      if (!els[id]) els[id] = { value: '', style: {}, textContent: '', innerHTML: '', classList: { add() {}, remove() {} }, focus() {} };
+      if (!els[id]) els[id] = { value: '', style: {}, textContent: '', innerHTML: '', classList: makeClassList(), focus() {} };
       return els[id];
     },
-    createElement: () => ({ style: {}, className: '', appendChild() {}, classList: { add() {}, remove() {} } }),
+    createElement: () => ({ style: {}, className: '', appendChild() {}, classList: makeClassList() }),
     body: { appendChild: (el) => { els['rv-edit-modal'] = el; } },
     activeElement: null,
     querySelectorAll: () => []
   };
+  // 2026-12-31新增：RVeditFollowupSubmit()現在送出成功後會呼叫真正的
+  // RVstuEditSave()把視窗關閉並存檔，這裡把RVstuEditSave()內部會用到、
+  // 但跟這個測試驗證重點無關的幾個全域存檔/重繪函式做成no-op，避免
+  // 測試需要額外extract一大串不相關的依賴（_rvSaveRaw寫localStorage、
+  // RVrebuildDups/RVbuildWL/RVstuRender則是劃位試排相關的重繪，這個
+  // 測試不驗證那些畫面）
+  sandbox._rvSaveRaw = function () {};
+  sandbox.RVrebuildDups = function () {};
+  sandbox.RVbuildWL = function () {};
+  sandbox.RVstuRender = function () {};
   sandbox._curSeason = '27S1';
   sandbox._msalEmail = 'kelvin1107@lalasobaby.com';
   sandbox.CLS_TC = {};
@@ -118,7 +132,8 @@ function makeSandbox() {
     extractFn('_rvEditFollowupKeepDraftThenRerender') + '\n' +
     extractFn('RVeditFollowupUseTemplate') + '\n' +
     extractFn('RVeditFollowupAddTemplate') + '\n' +
-    extractFn('RVeditFollowupRemoveTemplate') + '\n';
+    extractFn('RVeditFollowupRemoveTemplate') + '\n' +
+    extractFn('RVstuEditSave') + '\n';
   vm.runInContext(code, sandbox);
   return sandbox;
 }
@@ -197,11 +212,12 @@ function makeSandbox() {
   assert(list[1].filled === true,
     '在「編輯填表資料」視窗（已填表的情境）送出追蹤紀錄，應該自動記錄filled:true，實際：' + JSON.stringify(list[1]));
 
-  const postfillHtmlAfter = sandbox.document.getElementById('rv-edit-followup-postfill').innerHTML;
-  assert(postfillHtmlAfter.indexOf('已再次致電確認換班意願') >= 0,
-    '送出後「填表後」容器應該要立刻顯示剛剛送出的內容');
-  assert(postfillHtmlAfter.indexOf('已傳Line訊息提醒，等待回覆') < 0,
-    '「填表後」容器送出新內容後，還是不應該出現「填表前」的紀錄');
+  // 2026-12-31新增：Kelvin反映在「編輯填表資料」視窗裡送出追蹤紀錄之後，
+  // 視窗應該直接關閉，不需要使用者再多按一次「關閉」或「儲存」——送出的
+  // 內容已經確認存進_rvGetFollowupList（上面的list/list[1]斷言），這裡
+  // 改成驗證視窗確實被關閉，而不是檢查已經關閉的視窗裡小容器的畫面內容
+  assert(!sandbox.document.getElementById('rv-edit-modal').classList.contains('open'),
+    '在「編輯填表資料」視窗裡送出追蹤紀錄成功後，視窗應該直接關閉');
 })();
 
 // ---- Part 3：常用文字——預設值、新增、重複檢查、點選帶入、刪除、草稿

@@ -70,10 +70,21 @@ var roster = sandbox._rvBuildFormalRoster();
 var xuKey = roster.find(function(r){ return r.name === '許小婷'; }).key;
 
 var elements = {};
+// classList要能實際記住'open'有沒有被加/移除，才能驗證2026-12-31新增的
+// 「送出追蹤紀錄後視窗直接關閉」行為（RVfollowupSubmit送出成功後會呼叫
+// modal.classList.remove('open')）
+function makeClassList(){
+  var set = {};
+  return {
+    add: function(cls){ set[cls] = true; },
+    remove: function(cls){ delete set[cls]; },
+    contains: function(cls){ return !!set[cls]; }
+  };
+}
 sandbox.document = {
   getElementById: function(id){ return elements[id]; },
   createElement: function(){
-    var el = { style:{}, className:'', appendChild:function(){}, classList:{ add:function(){}, remove:function(){} } };
+    var el = { style:{}, className:'', appendChild:function(){}, classList: makeClassList() };
     return el;
   },
   body: { appendChild: function(el){ elements['rv-followup-modal'] = el; } }
@@ -82,21 +93,25 @@ vm.runInContext(extractFn('RVfollowupOpen') + '\n' + extractFn('RVfollowupRender
 
 sandbox.RVfollowupOpen(xuKey);
 assert(elements['rv-followup-modal'], 'RVfollowupOpen應該建立出rv-followup-modal這個視窗元素');
-assert(elements['rv-followup-modal'].classList === undefined || true, '視窗元素本身建立即可（classList行為由瀏覽器處理，這裡只驗證innerHTML內容）');
+assert(elements['rv-followup-modal'].classList.contains('open'),
+  'RVfollowupOpen應該把視窗標記成open（打開視窗）');
 assert(elements['rv-followup-modal'].innerHTML.indexOf('追蹤紀錄：許小婷') >= 0,
   '視窗標題要顯示「追蹤紀錄：<姓名>」');
 assert(elements['rv-followup-modal'].innerHTML.indexOf('尚無追蹤紀錄') >= 0,
   '第一次開啟、還沒有任何追蹤紀錄時應該顯示「尚無追蹤紀錄」');
 
-// ---- 送出空白內容要擋下來 ----
+// ---- 送出空白內容要擋下來，而且視窗不能被關掉（根本沒送出任何東西） ----
 elements['rv-followup-note'] = { value: '   ' };
 sandbox.RVfollowupSubmit();
 assert(sandbox._lastAlert && sandbox._lastAlert.indexOf('請先填寫追蹤內容') >= 0,
   '送出空白追蹤內容應該跳出提醒，不能留下空白紀錄');
 assert(sandbox._rvGetFollowupList('27S1', xuKey).length === 0,
   '空白內容不應該真的被存成一筆追蹤紀錄');
+assert(elements['rv-followup-modal'].classList.contains('open'),
+  '送出空白內容被擋下來時，視窗應該維持開啟，不能被誤關掉');
 
-// ---- 送出一筆真正的追蹤內容 ----
+// ---- 2026-12-31新增：送出一筆真正的追蹤內容後，Kelvin反映視窗應該直接
+// 關閉，不需要使用者再多按一次「關閉」 ----
 elements['rv-followup-note'] = { value: '已傳Line訊息提醒，等待回覆' };
 sandbox.RVfollowupSubmit();
 var list1 = sandbox._rvGetFollowupList('27S1', xuKey);
@@ -104,24 +119,23 @@ assert(list1.length === 1, '送出一筆追蹤內容後應該查得到1筆紀錄
 assert(list1[0].note === '已傳Line訊息提醒，等待回覆', '追蹤紀錄要存到實際填寫的內容');
 assert(list1[0].by === 'yoyo1128@lalasobaby.com', '追蹤紀錄要記錄操作帳號(_msalEmail)');
 assert(!!list1[0].at, '追蹤紀錄要記錄時間');
-assert(elements['rv-followup-modal'].innerHTML.indexOf('已傳Line訊息提醒，等待回覆') >= 0,
-  '送出後視窗應該立刻顯示剛剛送出的追蹤內容');
-assert(elements['rv-followup-modal'].innerHTML.indexOf('尚無追蹤紀錄') < 0,
-  '已經有紀錄了，不應該再顯示「尚無追蹤紀錄」');
+assert(!elements['rv-followup-modal'].classList.contains('open'),
+  '送出追蹤紀錄成功後，視窗應該直接關閉，不需要使用者再按「關閉」');
 
-// ---- 同一個人再被追蹤第二次（模擬不同門市老師），歷程要完整保留、新的排最上面 ----
+// ---- 同一個人再被追蹤第二次（模擬不同門市老師重新開啟視窗），歷程要完整
+// 保留、新的排最上面；每次送出後一樣直接關閉視窗 ----
 sandbox._msalEmail = 'kelvin1107@lalasobaby.com';
+sandbox.RVfollowupOpen(xuKey);
+assert(elements['rv-followup-modal'].classList.contains('open'),
+  '重新開啟視窗要能再打開（上一次送出後關閉不代表之後都打不開）');
 elements['rv-followup-note'] = { value: '已電話聯繫，家長說週末前回覆' };
 sandbox.RVfollowupSubmit();
 var list2 = sandbox._rvGetFollowupList('27S1', xuKey);
 assert(list2.length === 2, '被追蹤第二次之後應該累積成2筆紀錄（追蹤歷程）');
 assert(list2[0].by === 'yoyo1128@lalasobaby.com' && list2[1].by === 'kelvin1107@lalasobaby.com',
-  '兩筆紀錄要分別記錄各自的操作帳號，不能互相覆蓋');
-var modalHtmlAfter2 = elements['rv-followup-modal'].innerHTML;
-var idxNew = modalHtmlAfter2.indexOf('已電話聯繫，家長說週末前回覆');
-var idxOld = modalHtmlAfter2.indexOf('已傳Line訊息提醒，等待回覆');
-assert(idxNew >= 0 && idxOld >= 0 && idxNew < idxOld,
-  '視窗裡新送出的那一筆要排在舊的前面（最新一筆在最上面）');
+  '兩筆紀錄要分別記錄各自的操作帳號，不能互相覆蓋（_rvGetFollowupList依照存入順序回傳，最早的一筆在最前面）');
+assert(!elements['rv-followup-modal'].classList.contains('open'),
+  '第二次送出追蹤紀錄後，視窗一樣要直接關閉');
 
 // ---- RVstuEditRender()：學員填表之後（已填），編輯填表資料視窗裡要能繼續
 // 看到填表前留下的追蹤歷程 ----

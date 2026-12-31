@@ -8036,10 +8036,14 @@ function RVfollowupSubmit(){
   if(!note){ alert('請先填寫追蹤內容再送出'); return; }
   var wasFilled = (typeof _rvRosterKeyIsFilled==='function') ? _rvRosterKeyIsFilled(r.key) : false;
   _rvAddFollowup(_curSeason, r.key, note, wasFilled);
-  RVfollowupRender();
+  // 2026-12-31修正：Kelvin反映送出追蹤紀錄後，視窗應該直接關閉，不需要
+  // 使用者再多按一次「關閉」——改成送出後直接把視窗關掉，不再重畫視窗
+  // 本身留著繼續開啟
+  var modal=document.getElementById('rv-followup-modal');
+  if(modal) modal.classList.remove('open');
   if(typeof RVformFillRender==='function') RVformFillRender();
-  // 「填單狀況一覽」(劃位試排課表式檢視)點名字送出追蹤紀錄後，姓名後面
-  // 的（未填）/（未確認）標記要立刻更新，不能留著舊狀態誤導門市老師
+  // 「填單狀況一覽」(劃位試排課表式檢視)送出追蹤紀錄後，姓名後面的
+  // （未填）/（未確認）標記要立刻更新，不能留著舊狀態誤導門市老師
   if(typeof RVformStatusGridRender==='function') RVformStatusGridRender();
 }
 
@@ -8254,8 +8258,12 @@ function RVeditFollowupRemoveTemplate(idx){
 
 // 「編輯填表資料」視窗裡新增一筆「填表後」追蹤紀錄——跟RVfollowupSubmit()
 // (獨立追蹤紀錄視窗，給未填表的人用)是同一套_rvAddFollowup/_rvRosterKeyIsFilled
-// 機制，只是操作對象換成這個視窗目前開著的那一筆(_rvEditFollowupKey)，
-// 送出之後只重畫這個小區塊跟外部的列表/填單狀況一覽，不動視窗其他欄位
+// 機制，只是操作對象換成這個視窗目前開著的那一筆(_rvEditFollowupKey)。
+// 2026-12-31修正：Kelvin反映送出追蹤紀錄後，這個「編輯填表資料」視窗要
+// 直接關閉，不需要使用者再多點「關閉」或「儲存」——這裡改成送出追蹤紀錄
+// 後直接呼叫跟按「儲存」鈕相同的RVstuEditSave()，把使用者在這個視窗裡其
+// 他欄位(特殊需求/換班候補志願/後備方案等)可能還沒存檔的修改一併存起來
+// 再關閉視窗，不會因為只點了「送出追蹤紀錄」而遺漏其他欄位的編輯內容
 function RVeditFollowupSubmit(){
   var key=window._rvEditFollowupKey;
   if(!key || key==='NONE') return;
@@ -8264,8 +8272,7 @@ function RVeditFollowupSubmit(){
   if(!note){ alert('請先填寫追蹤內容再送出'); return; }
   var wasFilled = (typeof _rvRosterKeyIsFilled==='function') ? _rvRosterKeyIsFilled(key) : false;
   _rvAddFollowup(_curSeason, key, note, wasFilled);
-  RVeditFollowupRender();
-  if(typeof RVformFillRender==='function') RVformFillRender();
+  if(typeof RVstuEditSave==='function') RVstuEditSave();
   if(typeof RVformStatusGridRender==='function') RVformStatusGridRender();
 }
 
