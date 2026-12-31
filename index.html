@@ -2491,7 +2491,18 @@ function applyRoleUI(roleKey, email, name){
   for(var i=0;i<PERM_FEATURES.length;i++){
     if(allowed[PERM_FEATURES[i].key]){ firstKey = PERM_FEATURES[i].key; break; }
   }
-  G(firstKey || "renewal");
+  // 2026-12-31新增：重新整理頁面後，優先依照網址列hash還原到重新整理之前
+  // 停留的畫面（見_navParseHash/_navHashSet），不是這個帳號有權限看的頁面
+  // 、或是hash是空的/格式不對，才退回原本「固定跳到第一個有權限頁面」
+  var _navRestore = (typeof _navParseHash==='function') ? _navParseHash(location.hash) : { page:null, subtab:null };
+  if(_navRestore.page && typeof _navPageAllowed==='function' && _navPageAllowed(_navRestore.page, allowed)){
+    G(_navRestore.page);
+    if(_navRestore.page==='renewal' && _navRestore.subtab && _navRestore.subtab!=='form' && typeof RVtab==='function'){
+      RVtab(_navRestore.subtab, document.getElementById('rv-tab-'+_navRestore.subtab));
+    }
+  } else {
+    G(firstKey || "renewal");
+  }
 }
 
 // ── Role / User Management ────────────────────────────────────────────────
@@ -2951,6 +2962,45 @@ function sStat(hist){
 }
 
 
+// 2026-12-31新增：Kelvin反映這個CRM是單一HTML檔案做的工具，不同功能頁沒
+// 有各自獨立的網址，每次重新整理瀏覽器都會固定跳回第一個有權限的頁面（通
+// 常是儀表板首頁），就算重新整理前明明停在「續報作業→劃位試排」這種比較
+// 深層的畫面也一樣，還要一頁一頁切回去，尤其是想重新整理讓劃位試排表更新
+// 的時候特別麻煩。
+// 這裡用網址列#後面那段（hash，單純改hash不會讓瀏覽器真的重新整理/發出
+// 請求）記住目前停在哪個主頁面、如果是「續報作業」頁則連同哪個分頁一起記
+// 下來，每次切換頁面/分頁都更新；重新整理後改成優先依照這個hash還原到原
+// 本停留的畫面（見下面applyRoleUI()結尾的還原邏輯），hash是空的、格式不
+// 對、或是這個帳號根本沒有權限看hash裡那個頁面，才退回原本「固定跳到第一
+// 個有權限頁面」的行為，不會因為hash而繞過權限限制
+var RV_TAB_NAMES = ['form','wl','heat','dups','upload','trial','deleted'];
+function _navParseHash(hash){
+  var raw = (hash || '').replace(/^#/, '');
+  if(!raw) return { page: null, subtab: null };
+  var parts = raw.split('/');
+  var page = parts[0] || null;
+  var subtab = (page === 'renewal' && parts[1] && RV_TAB_NAMES.indexOf(parts[1]) >= 0) ? parts[1] : null;
+  return { page: page, subtab: subtab };
+}
+function _navHashSet(page, subtab){
+  if(typeof history === 'undefined' || !history.replaceState) return;
+  var token = (page || '') + ((page === 'renewal' && subtab) ? ('/' + subtab) : '');
+  try{ history.replaceState(null, '', '#' + token); }catch(ex){}
+}
+// PERM_FEATURES一個feature的ni陣列可能對應好幾個不同的G()頁面(例如"students"
+// 這個feature同時涵蓋"students"/"formal"/"classmgmt"三個頁面)，不能直接拿
+// G()的頁面名稱去查allowed[]（那是用feature key存的），要先反查這個頁面屬於
+// 哪個feature，再去看那個feature允不允許
+function _navPageAllowed(page, allowed, features){
+  var list = features || (typeof PERM_FEATURES !== 'undefined' ? PERM_FEATURES : []);
+  for(var i=0;i<list.length;i++){
+    if((list[i].ni||[]).indexOf('ni-'+page) >= 0){
+      return !!(allowed && allowed[list[i].key]);
+    }
+  }
+  return false; // 不在任何已知功能底下的頁面(例如sysconfig)，不透過hash還原
+}
+
 function G(p){
   document.querySelectorAll("[id^=pg-]").forEach(function(el){el.style.display="none";});
   var el=document.getElementById("pg-"+p);
@@ -2963,6 +3013,7 @@ function G(p){
   if(p==="formal")  formalInit();
   if(p==="classmgmt") cmInit();
   if(p==="dashboard") dashInit();
+  _navHashSet(p, p==="renewal" ? "form" : null);
 }
 function SM(n){var el=document.getElementById("m-"+n);if(el)el.classList.add("open");}
 function HM(n){var el=document.getElementById("m-"+n);if(el)el.classList.remove("open");}
@@ -7647,6 +7698,7 @@ function RVtab(name,el){
   if(el) el.classList.add('active');
   _rvRenderCurrentTab();
   _rvTabAutoSync();
+  _navHashSet('renewal', name);
 }
 
 
