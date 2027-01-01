@@ -5969,7 +5969,8 @@ var RV_TRIAL_COLORS = {
   switchin: {label:'換班生（候補遞補進來）', bg:'#FFE0B2', fg:'#C62828'},
   transferIn: {label:'換館生（候補遞補進來）', bg:'#EEF4FB', fg:'#3370C4'},
   backHome: {label:'候補沒成功回原班', bg:'#fff', fg:'#722ED1'},
-  keepName: {label:'原班續報（紅字）', bg:'#fff', fg:'#C62828'}
+  keepName: {label:'原班續報（紅字）', bg:'#fff', fg:'#C62828'},
+  switched: {label:'已換班成功（原班下方備註橘字）', bg:'#fff', fg:'#E65100'}
 };
 
 // 特殊生圓形「特」小標籤——跟正式生名單/劃位表(formalGridRender的
@@ -6205,7 +6206,8 @@ function RVtrialLegendRender(){
     swatch(RV_TRIAL_COLORS.keepName.bg, RV_TRIAL_COLORS.keepName.fg, RV_TRIAL_COLORS.keepName.label, true),
     swatch(RV_TRIAL_COLORS.switchin.bg, RV_TRIAL_COLORS.switchin.fg, RV_TRIAL_COLORS.switchin.label, false),
     swatch(RV_TRIAL_COLORS.transferIn.bg, RV_TRIAL_COLORS.transferIn.fg, RV_TRIAL_COLORS.transferIn.label, false),
-    swatch(RV_TRIAL_COLORS.backHome.bg, RV_TRIAL_COLORS.backHome.fg, RV_TRIAL_COLORS.backHome.label, true)
+    swatch(RV_TRIAL_COLORS.backHome.bg, RV_TRIAL_COLORS.backHome.fg, RV_TRIAL_COLORS.backHome.label, true),
+    swatch(RV_TRIAL_COLORS.switched.bg, RV_TRIAL_COLORS.switched.fg, RV_TRIAL_COLORS.switched.label, true)
   ];
   Object.keys(RV_TRIAL_NEW_STATUS).forEach(function(k){
     var s=RV_TRIAL_NEW_STATUS[k];
@@ -6469,7 +6471,8 @@ function RVtrialRender(){
     // 候補志願（attachTrialFootnoteTooltips 負責掛上去）
     disp.footnotes.forEach(function(f){
       if(f.note==='換班'){
-        h+='<div class="trial-fn-change" data-fn-name="'+f.name+'" style="padding:1px 5px;font-size:10.5px;color:#8a8a8a;font-weight:700;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:help">'+f.name+'（換班）</div>';
+        var _fnColor = _trialSwitchedElsewhere(f.name, sl, dedupedByName) ? RV_TRIAL_COLORS.switched.fg : '#8a8a8a';
+        h+='<div class="trial-fn-change" data-fn-name="'+f.name+'" style="padding:1px 5px;font-size:10.5px;color:'+_fnColor+';font-weight:700;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:help">'+f.name+'（換班）</div>';
       } else if(f.note==='不續報'){
         // 不續報的原班學員原本沒有掛任何滑鼠提示（跟換班的不一樣），滑鼠移
         // 上去看不到不續報原因；補上跟換班同一套 class+cursor:help 的寫法，
@@ -6761,6 +6764,26 @@ function _trialIsSeated(hall, name, includeKeep){
     }
   }
   return null;
+}
+
+// 2027-01-01新增：Kelvin要從原班格子下面的「XXX（換班）」備註，直接看出誰
+// 已經換班成功（顯示橘字）、誰還在候補（維持灰字）。判斷標準是這個人現在
+// 有沒有真的以換班生(switchin)坐在「原班以外」的班級：
+//   - 兩館都要找，因為換館生會坐在另一館
+//   - 排除原班自己(fromSlot)，被拖回原班代表候補沒談成，不算成功
+//   - 候補卡片用的是問卷姓名，可能跟座位姓名不一樣（例如「劉羽希（海螺）」），
+//     所以姓名不同時，再比對兩邊查到的是不是同一筆填表資料
+function _trialSwitchedElsewhere(name, fromSlot, dedupedByName){
+  var entry=dedupedByName[name];
+  return [SLOTS_X, SLOTS_B].some(function(slots){
+    return (slots||[]).some(function(sl){
+      if(sl===fromSlot) return false;
+      return sl.students.some(function(s){
+        if(s.empty || s._trial!=='switchin') return false;
+        return s.name===name || !!(entry && dedupedByName[s.name]===entry);
+      });
+    });
+  });
 }
 
 // 這個班次目前還空著幾個座位（原本就空的 + 因不續報/換班而讓出來、還沒

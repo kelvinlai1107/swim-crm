@@ -68,7 +68,8 @@ sandbox.RV_TRIAL_COLORS = {
   keepName: { label:'原班續報（紅字）', bg:'#fff', fg:'#C62828' },
   switchin: { label:'換班生（候補遞補進來）', bg:'#FFE0B2', fg:'#C62828' },
   transferIn: { label:'換館生（候補遞補進來）', bg:'#EEF4FB', fg:'#3370C4' },
-  backHome: { label:'候補沒成功回原班', bg:'#fff', fg:'#722ED1' }
+  backHome: { label:'候補沒成功回原班', bg:'#fff', fg:'#722ED1' },
+  switched: { label:'已換班成功（原班下方備註橘字）', bg:'#fff', fg:'#E65100' }
 };
 sandbox.RV_TRIAL_NEW_STATUS = {
   newStu: { label:'新生', bg:'#E8F5E9', fg:'#2E7D32' }
