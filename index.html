@@ -1940,55 +1940,11 @@ function cmSaveLocal(){
   }catch(e){}
 }
 
-window.addEventListener("load", function(){
-  _msalApp = new msal.PublicClientApplication({
-    auth:{
-      clientId: MSAL_CLIENT_ID,
-      authority: "https://login.microsoftonline.com/" + MSAL_TENANT_ID,
-      redirectUri: MSAL_REDIRECT,
-      navigateToLoginRequestUrl: true
-    },
-    cache:{ cacheLocation:"localStorage", storeAuthStateInCookie:true }
-  });
-
-  document.getElementById("msal-loading").classList.add("show");
-
-  _msalApp.handleRedirectPromise()
-    .then(function(resp){
-      if(resp && resp.account){
-        _msalEmail = (resp.account.username||"").toLowerCase();
-        _msalName  = resp.account.name || resp.account.username;
-        msalApplyAccess();
-        return;
-      }
-      var accounts = _msalApp.getAllAccounts();
-      if(accounts.length > 0){
-        _msalEmail = (accounts[0].username||"").toLowerCase();
-        _msalName  = accounts[0].name || accounts[0].username;
-        if(getUserRole(_msalEmail) !== "none"){ msalApplyAccess(); return; }
-      }
-      // Not signed in
-      document.getElementById("msal-loading").classList.remove("show");
-      document.getElementById("msal-login-screen").classList.add("show");
-    })
-    .catch(function(err){
-      console.error("MSAL init error:", err);
-      // state_not_found = stale redirect state in sessionStorage → clear and retry
-      if(err.errorCode === 'state_not_found' || (err.message && err.message.indexOf('state_not_found') >= 0)){
-        // Clear all MSAL keys from sessionStorage
-        Object.keys(sessionStorage).forEach(function(k){
-          if(k.indexOf('msal') >= 0 || k.indexOf('login') >= 0) sessionStorage.removeItem(k);
-        });
-        // Also clear the URL hash/query so MSAL doesn't try to process it again
-        if(window.history && window.history.replaceState){
-          window.history.replaceState({}, document.title, window.location.pathname);
-        }
-        // Show login screen (user clicks again to re-initiate)
-      }
-      document.getElementById("msal-loading").classList.remove("show");
-      document.getElementById("msal-login-screen").classList.add("show");
-    });
-});
+// 2027-01-01修正：這裡原本有一段跟下面「正式版」一模一樣的登入初始化
+// (window load → new msal.PublicClientApplication → handleRedirectPromise)，
+// 等於每次開頁登入流程都跑兩遍。iPhone/Safari走整頁導向登入，認證完回來時
+// 第一遍正在處理登入結果，第二遍就把暫存的登入狀態清掉，結果報state_not_found
+// 、又跳回登入頁。登入初始化整個檔案只能有一份，請不要再加回來
 
 
 
@@ -2933,7 +2889,11 @@ window.addEventListener("load", function(){
       if(accounts.length > 0){
         _msalEmail = (accounts[0].username||"").toLowerCase();
         _msalName  = accounts[0].name || accounts[0].username;
-        if(getUserRole(_msalEmail) !== "none"){ msalApplyAccess(); return; }
+        // 權限名單要等msalApplyAccess()裡的permLoad()從雲端讀回來才準，這裡
+        // 不能先用內建預設名單判斷，否則只設定在雲端名單裡的帳號，每次重新整理
+        // 都會被當成沒權限、跳回登入頁
+        msalApplyAccess();
+        return;
       }
       // Not signed in
       document.getElementById("msal-loading").classList.remove("show");
