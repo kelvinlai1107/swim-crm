@@ -12,7 +12,7 @@ function extractFn(name) {
 }
 let passed = 0, failed = 0;
 function assert(cond, msg) { if (cond) passed++; else { failed++; console.log('FAIL: ' + msg); } }
-const ORANGE = '#E65100', GREY = '#8a8a8a';
+const ORANGE = '#E65100', GREY = '#6b6b6b';
 
 const body = { innerHTML: '', querySelectorAll: () => [] };
 const hallEl = { value: 'X' };
@@ -105,6 +105,13 @@ sb.RV_RAW.push(change('丙生'));
 sb.RVtrialAssignCandidate('X', '丙生', 0);
 sb.RVtrialUnassignCandidate('X', '丙生');
 assert(where('甲生') === 'C1,D0,D0' && color('甲生') === GREY, '還沒換成功的人，頂替者離開後要放回原班：' + where('甲生'));
+
+// ---- 正式生跟下面換班/不續報要有區隔線；沒有備註的班級不能多出空的灰色區塊 ----
+setup();
+sb.RVtrialRender();
+assert(body.innerHTML.split('trial-fn-zone').length - 1 === 1, '只有有換班/不續報備註的班級才要有區隔區塊');
+assert(body.innerHTML.indexOf('trial-fn-zone') < body.innerHTML.indexOf('trial-fn-change'), '備註要包在區隔區塊裡');
+assert(body.innerHTML.split('<div').length === body.innerHTML.split('</div>').length, 'div開關標籤要成對');
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
