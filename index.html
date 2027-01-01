@@ -6466,22 +6466,28 @@ function RVtrialRender(){
       var cursorStyle = r.trial==='keep' ? ';cursor:grab' : (_keepResolved ? ';cursor:pointer' : '');
       h+='<div'+(r.trial==='keep'?' draggable="true" ondragstart="RVtrialDragStart(event,\''+r.name.replace(/'/g,"\\'")+'\')"':'')+_keepClickAttr+' style="height:'+SH+'px;border-bottom:1px solid #f0f0f0;padding:1px 5px;font-size:11px;'+nameColor+cursorStyle+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+r.name+_keepUnfilledTag+_rvSpecialBadge(r.special)+'</div>';
     });
-    // 不續報／換班的原班學員，小灰字列在下面備查——換班的字體稍大一點、顏色
-    // 深一點並加粗，跟不續報做出區隔；換班的姓名滑鼠移上去還會顯示他換班的
-    // 候補志願（attachTrialFootnoteTooltips 負責掛上去）
+    // 不續報／換班的原班學員，列在下面備查，兩種字體大小、粗細一樣；換班的
+    // 姓名滑鼠移上去還會顯示他換班的候補志願（attachTrialFootnoteTooltips
+    // 負責掛上去）。由上而下固定排：還在候補的換班(灰)→換班成功(橘)→不續報，
+    // 同一類維持原本的座位順序
+    disp.footnotes.forEach(function(f){
+      f.switched = f.note==='換班' && _trialSwitchedElsewhere(f.name, sl, dedupedByName);
+      f.rank = f.note==='換班' ? (f.switched?1:0) : 2;
+    });
+    disp.footnotes.sort(function(a,b){ return a.rank-b.rank; });
     // 2027-01-01新增：Kelvin反映上面的正式生跟下面這區要有明顯區隔，整區用
     // 一條灰色粗線＋淺灰底包起來；沒有換班/不續報的班級不會出現這一區
     if(disp.footnotes.length) h+='<div class="trial-fn-zone" style="border-top:2px solid #9aa0a6;background:#ECEFF1;padding:2px 0">';
     disp.footnotes.forEach(function(f){
       if(f.note==='換班'){
-        var _fnColor = _trialSwitchedElsewhere(f.name, sl, dedupedByName) ? RV_TRIAL_COLORS.switched.fg : '#6b6b6b';
+        var _fnColor = f.switched ? RV_TRIAL_COLORS.switched.fg : '#6b6b6b';
         h+='<div class="trial-fn-change" data-fn-name="'+f.name+'" style="padding:1px 5px;font-size:10.5px;color:'+_fnColor+';font-weight:700;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:help">'+f.name+'（換班）</div>';
       } else if(f.note==='不續報'){
         // 不續報的原班學員原本沒有掛任何滑鼠提示（跟換班的不一樣），滑鼠移
         // 上去看不到不續報原因；補上跟換班同一套 class+cursor:help 的寫法，
         // 只是用獨立的 class(trial-fn-rest) 區分，彈窗內容也不一樣（顯示
         // 不續報原因，不是候補志願）
-        h+='<div class="trial-fn-rest" data-fn-name="'+f.name+'" style="padding:1px 5px;font-size:9px;color:#8a8a8a;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:help">'+f.name+'（不續報）</div>';
+        h+='<div class="trial-fn-rest" data-fn-name="'+f.name+'" style="padding:1px 5px;font-size:10.5px;color:#8a8a8a;font-weight:700;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:help">'+f.name+'（不續報）</div>';
       } else {
         h+='<div style="padding:1px 5px;font-size:9px;color:#8a8a8a;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+f.name+'（'+f.note+'）</div>';
       }

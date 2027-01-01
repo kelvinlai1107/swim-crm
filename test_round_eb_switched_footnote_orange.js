@@ -113,5 +113,16 @@ assert(body.innerHTML.split('trial-fn-zone').length - 1 === 1, '只有有換班/
 assert(body.innerHTML.indexOf('trial-fn-zone') < body.innerHTML.indexOf('trial-fn-change'), '備註要包在區隔區塊裡');
 assert(body.innerHTML.split('<div').length === body.innerHTML.split('</div>').length, 'div開關標籤要成對');
 
+// ---- 備註排序：候補中換班(灰) → 換班成功(橘) → 不續報；不續報字體大小粗細跟換班一樣 ----
+setup();
+sb.SLOTS_X[0].students = ['戊生', '甲生', '乙生', '己生'].map(seat);
+sb.RV_RAW = [Object.assign(change('戊生'), { plan: 'rest' }), change('甲生'), change('乙生'), change('己生')];
+sb.RVtrialAssignCandidate('X', '甲生', 1);
+sb.RVtrialRender();
+const fns = [...body.innerHTML.matchAll(/data-fn-name="([^"]+)" style="([^"]*)"/g)];
+assert(fns.map((x) => x[1]).join() === '乙生,己生,甲生,戊生', '備註排序不對：' + fns.map((x) => x[1]).join());
+const font = (x) => x[2].match(/font-size:[^;]+|font-weight:[^;]+/g).join();
+assert(font(fns[0]) === font(fns[3]), '不續報的字體大小/粗細要跟換班一樣：' + font(fns[0]) + ' / ' + font(fns[3]));
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
