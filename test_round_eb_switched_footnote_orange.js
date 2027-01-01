@@ -74,12 +74,37 @@ assert(color('甲生') === GREY, '姓名比對的學員還在候補要是灰字�
 sb.RVtrialAssignCandidate('X', '甲生（小名）', 1);
 assert(color('甲生') === ORANGE, '姓名比對的學員換成功要變橘字：' + color('甲生'));
 
-// 觀察用：頂替者離開後的狀態
-if (process.env.PROBE) {
-  setup(); sb.RV_RAW.push(change('丙生'));
-  sb.RVtrialAssignCandidate('X', '甲生', 1); sb.RVtrialAssignCandidate('X', '丙生', 0); sb.RVtrialUnassignCandidate('X', '丙生');
-  console.log('PROBE', JSON.stringify(sb.SLOTS_X.map((s) => s.students)), color('甲生'));
-  sb.RVtrialUnassignCandidate('X', '甲生'); console.log('PROBE2', JSON.stringify(sb.SLOTS_X.map((s) => s.students)));
-}
+// ---- 換班成功後，原班座位不能再把本人放回去（同一個人佔兩個班） ----
+const where = (name) => [].concat(sb.SLOTS_X, sb.SLOTS_B).map((s) => s.cls + s.students.filter((x) => x.name === name && !x.empty).length).join(',');
+setup(); // 丙生補進甲生的原座位、又被移走
+sb.RV_RAW.push(change('丙生'));
+sb.RVtrialAssignCandidate('X', '甲生', 1);
+sb.RVtrialAssignCandidate('X', '丙生', 0);
+sb.RVtrialUnassignCandidate('X', '丙生');
+assert(where('甲生') === 'C0,D1,D0', '頂替者離開後，甲生只能坐在新班：' + where('甲生'));
+assert(color('甲生') === ORANGE, '備註要留著而且是橘字：' + color('甲生'));
+sb.RVtrialUnassignCandidate('X', '甲生');
+assert(where('甲生') === 'C1,D0,D0', '之後甲生要能正常退回候補、復原到原班：' + where('甲生'));
+assert(color('甲生') === GREY, '退回候補後是灰字、而且只有一筆備註：' + color('甲生'));
+
+setup(); // 換成功 → 拖回原班 → 又換到別班
+sb.SLOTS_X.push({ day: '五', time: '09:30', cls: 'E', teacher: 'TC', col: 0, students: [seat('')] });
+sb.RVtrialAssignCandidate('X', '甲生', 1);
+sb.RVtrialAssignCandidate('X', '甲生', 0);
+sb.RVtrialAssignCandidate('X', '甲生', 2);
+assert(where('甲生') === 'C0,D0,E1,D0', '來回搬動後只能佔一個座位：' + where('甲生'));
+assert(color('甲生') === ORANGE, '來回搬動後備註仍是橘字：' + color('甲生'));
+
+setup(); // 先標成留在原班，後來又換成功
+sb.RVtrialAssignCandidate('X', '甲生', 0);
+sb.RVtrialAssignCandidate('X', '甲生', 1);
+assert(where('甲生') === 'C0,D1,D0' && color('甲生') === ORANGE, '先留原班後換成功，備註不能消失：' + where('甲生') + ' ' + color('甲生'));
+
+setup(); // 甲生沒換成功、座位被頂替，頂替者離開後要照舊放回原班
+sb.RV_RAW.push(change('丙生'));
+sb.RVtrialAssignCandidate('X', '丙生', 0);
+sb.RVtrialUnassignCandidate('X', '丙生');
+assert(where('甲生') === 'C1,D0,D0' && color('甲生') === GREY, '還沒換成功的人，頂替者離開後要放回原班：' + where('甲生'));
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

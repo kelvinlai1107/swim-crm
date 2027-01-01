@@ -6866,7 +6866,14 @@ function _trialVacateSeat(hall, slotIdx, seatIdx){
     var r=seatArr[i];
     if(r.day===sl.day&&r.time===sl.time&&r.cls===sl.cls&&r.teacher===sl.teacher&&r.order===String(seat.order)&&r.name===seat.name){ removed=r; seatArr.splice(i,1); break; }
   }
-  if(seat._vacated){
+  // 2027-01-01修正：原本的續報學員如果自己還坐在別的班（已經換班成功）、或
+  // 現在要離開的就是他本人，就不能再把他放回這個座位，不然同一個人會佔兩個
+  // 班、之後也退不回候補。這種情況只把座位清空，_vacated備註留著，原班下面
+  // 才會繼續顯示「XXX（換班）」；他真的退回候補時，RVtrialUnassignCandidate
+  // 會自己依movedFrom把原班座位復原
+  if(seat._vacated && _trialIsSeated(hall, seat._vacated.name, true)){
+    seat.name=''; seat.empty=true; seat._trial=undefined;
+  } else if(seat._vacated){
     seat.name=seat._vacated.name; seat.empty=false; seat._trial='keep';
     seat._vacated=undefined;
   } else if(seat._trial==='keep'){
@@ -6882,6 +6889,12 @@ function _trialVacateSeat(hall, slotIdx, seatIdx){
     }
     seat.name=''; seat.empty=true; seat._trial=undefined;
   } else {
+    // 先被標成「候補沒成功回原班」(backHome)、後來又換班成功的，原班下面
+    // 一樣要留下「XXX（換班）」備註
+    var mf=seat._movedFrom;
+    if(seat._trial==='switchin' && mf && mf.day===sl.day && mf.time===sl.time && mf.cls===sl.cls && mf.teacher===sl.teacher){
+      seat._vacated={name:seat.name, note:'換班'};
+    }
     seat.name=''; seat.empty=true; seat._trial=undefined;
   }
   seat._newStatus=undefined;
