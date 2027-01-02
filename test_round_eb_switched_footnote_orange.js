@@ -124,5 +124,27 @@ assert(fns.map((x) => x[1]).join() === '乙生,己生,甲生,戊生', '備註排
 const font = (x) => x[2].match(/font-size:[^;]+|font-weight:[^;]+/g).join();
 assert(font(fns[0]) === font(fns[3]), '不續報的字體大小/粗細要跟換班一樣：' + font(fns[0]) + ' / ' + font(fns[3]));
 
+// ---- 候補沒成功回原班：不管是怎麼回來的，都要是白底紫字，不能是換班成功的橘底 ----
+const seatStyle = (name) => { sb.RVtrialRender(); const x = new RegExp('trial-seat-switchin" data-name="' + name + '"[^>]*?background:(#\\w+);color:(#\\w+)').exec(body.innerHTML); return x ? x[1] + '/' + x[2] : 'none'; };
+setup(); // 張睿恩的情況：原班座位先被丙生頂替，之後本人才從候補名單拖回原班
+sb.RV_RAW.push(change('丙生'));
+sb.RVtrialAssignCandidate('X', '丙生', 0);
+assert(seatStyle('丙生') === '#FFE0B2/#C62828', '真正換進來的人維持橘底：' + seatStyle('丙生'));
+sb.RVtrialAssignCandidate('X', '甲生', 0);
+assert(seatStyle('甲生') === '#fff/#722ED1', '座位被頂替後才回原班，要是白底紫字：' + seatStyle('甲生'));
+assert(seatStyle('丙生') === '#FFE0B2/#C62828', '同班真正換進來的人不受影響：' + seatStyle('丙生'));
+
+setup(); // 換到別班後再拖回原班
+sb.RVtrialAssignCandidate('X', '甲生', 1);
+assert(seatStyle('甲生') === '#FFE0B2/#C62828', '換到別班是橘底：' + seatStyle('甲生'));
+sb.RVtrialAssignCandidate('X', '甲生', 0);
+assert(seatStyle('甲生') === '#fff/#722ED1', '拖回原班是白底紫字：' + seatStyle('甲生'));
+
+setup(); // 問卷姓名跟座位姓名不同（姓名比對）的人拖回原班
+sb.RV_RAW = [change('甲生（小名）'), change('乙生')];
+sb._rvGetStuMatch = () => ({ '甲生（小名）': 'k' }); sb._rvBuildFormalRoster = () => [{ key: 'k', name: '甲生' }];
+sb.RVtrialAssignCandidate('X', '甲生（小名）', 0);
+assert(seatStyle('甲生（小名）') === '#fff/#722ED1', '姓名比對的人拖回原班也要白底紫字：' + seatStyle('甲生（小名）'));
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

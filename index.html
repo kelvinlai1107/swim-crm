@@ -6428,7 +6428,14 @@ function RVtrialRender(){
         // 那個班級/時段（例如試著換到別班結果沒談成，又挪回來），這其實不是
         // 「候補名單換班進來的新生」，繼續用橘底紅字會讓Kelvin誤以為是真的
         // 換班生——改用淺紫色區分「移來移去但最後還是原班」這種狀態
-        var isBackHome = r.movedFrom && r.movedFrom.day===sl.day && r.movedFrom.time===sl.time && r.movedFrom.cls===sl.cls && r.movedFrom.teacher===sl.teacher;
+        var isBackHome = !!(r.movedFrom && r.movedFrom.day===sl.day && r.movedFrom.time===sl.time && r.movedFrom.cls===sl.cls && r.movedFrom.teacher===sl.teacher);
+        // 2027-01-02修正：原班座位先被別人頂替、之後才從候補名單被拖回原班的
+        // 學員，身上沒有movedFrom（拖的當下他沒坐在任何座位），會被誤判成
+        // 換班成功的橘底。改成同時看這一班下面的備註：備註裡有他的「（換班）」
+        // 就代表這裡是他的原班
+        if(!isBackHome) isBackHome = disp.footnotes.some(function(f){
+          return f.note==='換班' && (f.name===r.name || !!(_switchinResolved && dedupedByName[f.name]===_switchinResolved));
+        });
         var _trialColorKey = isBackHome ? 'backHome' : (r.crossHall ? 'transferIn' : 'switchin');
         var switchinBg = RV_TRIAL_COLORS[_trialColorKey].bg;
         var switchinFg = RV_TRIAL_COLORS[_trialColorKey].fg;
