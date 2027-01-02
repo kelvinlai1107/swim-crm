@@ -7306,20 +7306,24 @@ function attachTrialSeatTooltips(dedupedByName){
       // (原本坐在原班續報座位、被手動拖來這裡協調換班)就要顯示原班是哪一班、
       // 哪個時段、哪個老師——Kelvin反映之前兩段是互斥的if/else，有填表資料
       // 時反而看不到原班資訊，但這兩個其實不衝突，應該都顯示
-      if(el.dataset.movedfrom){
-        if(!(resolved && resolved.plan==='change')) th+="<div style='font-size:11px;color:var(--tx3)'>原本是原班續報，由門市老師手動安排換班</div>";
+      // 2027-01-02修正：原班一律以上一季正式生名單(例如26S3)為準。movedfrom記
+      // 的是這一季班表上的位置，班級管理把同一班從C改成D之後，會把原班顯示
+      // 成D班（蘇湘甯、陳祈翰）。上一季名單對不到人時才退回用movedfrom
+      if(el.dataset.movedfrom && !(resolved && resolved.plan==='change')) th+="<div style='font-size:11px;color:var(--tx3)'>原本是原班續報，由門市老師手動安排換班</div>";
+      var _seatMatched = _rvMatch.matchedByName[name] || (resolved && _rvMatch.matchedByName[resolved.name]);
+      if(!_seatMatched && el.dataset.movedfrom){
+        // 沒填表的人不在matchedByName裡，改用姓名＋館別找；同名超過一位就
+        // 不猜。movedfrom只會在同一館內搬動時出現，所以館別就是目前這一館
+        var _tipHallZh = (document.getElementById('rv-trial-hall')||{}).value==='B' ? '北屯' : '西屯';
+        var _sameName = (_rvMatch.roster||[]).filter(function(r){ return r.name===name && r.hallZh===_tipHallZh; });
+        if(_sameName.length===1) _seatMatched = _sameName[0];
+      }
+      if(_seatMatched){
+        var _seatCurSlot = '週'+_seatMatched.day+' '+_seatMatched.time+' '+_seatMatched.teacher;
+        var _seatCurCls = _TRIAL_LETTER_LABEL[_seatMatched.letter] || _seatMatched.letter;
+        th+="<div style='font-size:11px;color:var(--tx3);margin-top:4px'>原班："+_seatCurCls+"（"+_seatCurSlot+"）</div>";
+      } else if(el.dataset.movedfrom){
         th+="<div style='font-size:11px;color:var(--tx3);margin-top:4px'>原班："+el.dataset.movedfrom+"</div>";
-      } else {
-        // 真的從候補名單拖進來的換班生（不是手動搬原班續報學員），movedfrom
-        // 是空的——之前只有movedfrom有值時才顯示原班資訊，導致這種最常見的
-        // 情況反而看不到。改成對照正式生名單比對出來的原班資料，跟候補名單
-        // 那張卡片彈窗的原班顯示方式一致
-        var _seatMatched = _rvMatch.matchedByName[name];
-        if(_seatMatched){
-          var _seatCurSlot = '週'+_seatMatched.day+' '+_seatMatched.time+' '+_seatMatched.teacher;
-          var _seatCurCls = _TRIAL_LETTER_LABEL[_seatMatched.letter] || _seatMatched.letter;
-          th+="<div style='font-size:11px;color:var(--tx3);margin-top:4px'>原班："+_seatCurCls+"（"+_seatCurSlot+"）</div>";
-        }
       }
       if(resolved && resolved.special_note) th+="<div style='font-size:11px;color:var(--rd);margin-top:7px'>⚠ 特殊需求："+resolved.special_note+"</div>";
       tip.innerHTML=th;
